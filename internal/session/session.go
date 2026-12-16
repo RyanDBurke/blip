@@ -15,13 +15,17 @@ import (
 // State is a session's status as the hook last saw it.
 type State string
 
-// The states the hook writes. ("Stopped" isn't here: Claude Code sends no
-// event when the user presses Esc, so the tray works that out itself.)
+// The states the hook writes, plus Stopped.
 const (
 	Ready   State = "ready"   // session started, no prompt yet
 	Working State = "working" // a prompt is running
 	Needs   State = "needs"   // waiting on the user: permission, a question, a plan
 	Done    State = "done"    // Claude finished its reply
+
+	// Stopped means the user pressed Esc. Claude Code sends no event for
+	// that, so the hook never writes it: the tray works it out from the
+	// history file.
+	Stopped State = "stopped"
 )
 
 // Status is one status file's contents.

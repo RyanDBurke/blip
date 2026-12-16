@@ -94,6 +94,8 @@ setup, focus, transcript, session → win (as needed)
 - All window and tray work happens on **one OS thread**: the tray's `main` calls `runtime.LockOSThread()` before creating the window and runs the message loop there. Other goroutines send work to it rather than touching windows directly.
 - **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. This avoids a resource-file tool and dependency.
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
+- Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
+- The tray re-adds its icon on the `TaskbarCreated` broadcast (Explorer restarted) and retries on a timer if adding fails at startup.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
 - Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray`. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
 

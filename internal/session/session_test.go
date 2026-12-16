@@ -77,3 +77,35 @@ func TestWriteRejectsBadID(t *testing.T) {
 		t.Error("wrote outside the folder")
 	}
 }
+
+// Broken or half-written status files are skipped, never fatal.
+func TestReadAllSkipsBadFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := Write(dir, Status{SessionID: "good", State: Done}); err != nil {
+		t.Fatal(err)
+	}
+	bad := map[string]string{
+		"empty.json":       "",
+		"half.json":        `{"sessionId":"half","state":"wor`,
+		"garbage.json":     "\x00\xff not json",
+		"wrong-shape.json": `["a","b"]`,
+		"no-id.json":       `{"state":"working"}`,
+		"bad-id.json":      `{"sessionId":"..\\evil","state":"working"}`,
+		"good.abc123.tmp":  `{"sessionId":"good","state":"working"}`,
+		"notes.txt":        "hello",
+	}
+	for name, content := range bad {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.Mkdir(filepath.Join(dir, "folder.json"), 0o755)
+
+	all := ReadAll(dir)
+	if len(all) != 1 || all[0].SessionID != "good" || all[0].State != Done {
+		t.Errorf("ReadAll = %+v, want only the good file", all)
+	}
+	if ReadAll(filepath.Join(dir, "missing")) != nil {
+		t.Error("a missing folder should read as no sessions")
+	}
+}
