@@ -1,0 +1,10 @@
+# Keep line endings consistent: LF in the repo (Go tooling expects it).
+* text=auto eol=lf
+
+# Windows PowerShell 5.1 prefers CRLF scripts.
+*.ps1 text eol=crlf
+
+# Binary files: never touch.
+*.png binary
+*.ico binary
+*.syso binary
