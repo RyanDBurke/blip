@@ -1,0 +1,4 @@
+{"type":"user","message":{"content":"hi"}}
+{"type":"ai-title","aiTitle":"First title","sessionId":"x"}
+{"type":"assistant","message":{"content":"ok"}}
+{"type":"ai-title","aiTitle":"Better title","sessionId":"x"}

@@ -19,6 +19,7 @@ const ClassName = "BlipTrayWindow"
 const (
 	iconID     = 1              // our only tray icon
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
+	wmRefresh  = win.WM_APP + 2 // posted by the watcher: sessions may have changed
 	pulseTimer = 1              // timer ID for the working dot's pulse
 	pulseMs    = 500            // time per pulse frame
 	menuFlags  = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | win.TPM_BOTTOMALIGN
@@ -26,9 +27,16 @@ const (
 
 // Menu item IDs.
 const (
-	menuExit       = 1
-	menuStateFirst = 100 // menuStateFirst + int(state) picks a state (testing only)
+	menuExit = 1
 )
+
+// Source says what the tray should show. Current is called on the tray's own
+// thread; Watch runs on its own goroutine and calls changed whenever Current
+// may give a new answer.
+type Source interface {
+	Current() (art.State, string)
+	Watch(changed func())
+}
 
 // state is the running tray. Windows calls wndProc as a plain function with no
 // way to pass a Go value, so the one tray lives in a package variable. Only the
@@ -36,14 +44,15 @@ const (
 var state struct {
 	hwnd  windows.HWND
 	icons *art.Icons
+	src   Source
 	tip   string
 	shown art.State
 	frame int // which of the state's frames is showing
 }
 
-// Run shows Blip in the tray in the given state, and blocks until the user
-// picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-func Run(icons *art.Icons, initial art.State) error {
+// Run shows Blip in the tray, keeps it in step with src, and blocks until the
+// user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
+func Run(icons *art.Icons, src Source) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
@@ -72,14 +81,18 @@ func Run(icons *art.Icons, initial art.State) error {
 	if err != nil {
 		return err
 	}
-	state.hwnd, state.icons, state.shown = hwnd, icons, initial
-	state.tip = tipFor(initial)
+	state.hwnd, state.icons, state.src = hwnd, icons, src
+	state.shown, state.tip = src.Current()
 
 	if err := addIcon(); err != nil {
 		win.DestroyWindow(hwnd)
 		return err
 	}
-	show(initial)
+	show(state.shown, state.tip)
+
+	// The watcher runs on another thread, so it can't touch the tray itself:
+	// it posts a message, and this thread does the work in wndProc.
+	go src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
 	// PostQuitMessage.
@@ -98,18 +111,23 @@ func Run(icons *art.Icons, initial art.State) error {
 	}
 }
 
-// tipFor is the hover text for a state.
-//
-// TODO024: one line per session with its title and state.
-// TODO046: final wording for each state.
-func tipFor(s art.State) string {
-	return "Blip: " + s.String()
+// refresh asks the source again and updates the icon if anything changed.
+func refresh() {
+	s, tip := state.src.Current()
+	if s == state.shown && tip == state.tip {
+		return
+	}
+	if s == state.shown {
+		state.tip = tip
+		updateIcon() // same state: keep the pulse where it is
+		return
+	}
+	show(s, tip)
 }
 
 // show switches the tray icon to state s, starting or stopping the pulse.
-func show(s art.State) {
-	state.shown, state.frame = s, 0
-	state.tip = tipFor(s)
+func show(s art.State, tip string) {
+	state.shown, state.frame, state.tip = s, 0, tip
 	updateIcon()
 	if len(state.icons.Frames(s)) > 1 {
 		win.SetTimer(state.hwnd, pulseTimer, pulseMs)
@@ -164,6 +182,9 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 			showMenu(hwnd)
 		}
 		return 0
+	case wmRefresh:
+		refresh()
+		return 0
 	case win.WM_TIMER:
 		if wParam == pulseTimer {
 			state.frame++
@@ -184,28 +205,13 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 // showMenu shows the right-click menu at the mouse pointer.
 //
 // TODO026: the full menu (sessions, Clear finished, Open icons folder,
-// Start with Windows), replacing the "Show state" test submenu.
+// Start with Windows).
 func showMenu(hwnd windows.HWND) {
 	menu, err := win.CreatePopupMenu()
 	if err != nil {
 		return
 	}
-	defer win.DestroyMenu(menu) // also destroys the submenu
-
-	// Testing aid until real sessions drive the icon (TODO024).
-	states, err := win.CreatePopupMenu()
-	if err != nil {
-		return
-	}
-	for _, s := range art.States {
-		flags := uint32(win.MF_STRING)
-		if s == state.shown {
-			flags |= win.MF_CHECKED
-		}
-		win.AppendMenu(states, flags, uintptr(menuStateFirst+int(s)), s.String())
-	}
-	win.AppendMenu(menu, win.MF_POPUP, uintptr(states), "Show state (test)")
-	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
+	defer win.DestroyMenu(menu)
 	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
 
 	pt, err := win.GetCursorPos()
@@ -219,11 +225,8 @@ func showMenu(hwnd windows.HWND) {
 	cmd := win.TrackPopupMenu(menu, menuFlags, pt.X, pt.Y, hwnd)
 	win.PostMessage(hwnd, win.WM_NULL, 0, 0)
 
-	switch {
-	case cmd == menuExit:
+	if cmd == menuExit {
 		win.PostMessage(hwnd, win.WM_CLOSE, 0, 0)
-	case cmd >= menuStateFirst && cmd < menuStateFirst+uint32(len(art.States)):
-		show(art.State(cmd - menuStateFirst))
 	}
 }
 

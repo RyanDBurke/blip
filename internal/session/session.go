@@ -131,3 +131,25 @@ func Read(dir, id string) (Status, error) {
 	}
 	return s, nil
 }
+
+// ReadAll loads every status file in dir. Files that can't be read or parsed
+// (say, one being replaced right now) are skipped; the next read catches up.
+func ReadAll(dir string) []Status {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var all []Status
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || filepath.Ext(name) != ".json" {
+			continue // includes the hook's *.tmp files
+		}
+		s, err := Read(dir, name[:len(name)-len(".json")])
+		if err != nil || !ValidID(s.SessionID) {
+			continue
+		}
+		all = append(all, s)
+	}
+	return all
+}

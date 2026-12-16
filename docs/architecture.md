@@ -36,6 +36,7 @@ blip/
 │   ├── hook/            parse a hook event, write the status file, start the tray
 │   ├── session/         status file format, atomic reads and writes
 │   ├── transcript/      titles and interrupt detection from Claude Code history files
+│   ├── overview/        all sessions → one icon state + hover text; watches the sessions folder
 │   ├── tray/            hidden window, message loop, tray icon, menus, timers
 │   ├── art/             art → Windows icons: trim, scale, state dot; custom overrides
 │   ├── focus/           find and focus the right terminal window
@@ -62,9 +63,10 @@ Rules:
 
 ```
 cmd/blip       → hook, setup
-cmd/blip-tray  → tray, art, win
+cmd/blip-tray  → tray, overview, session, art, win
 tools/preview  → art
-tray           → art, win (later also session, transcript, focus, setup)
+tray           → art, win (later also focus, setup); gets its state through the `tray.Source` interface, which `overview` satisfies
+overview       → session, transcript, art
 hook           → session, win
 art            → assets, win
 setup, focus, transcript, session → win (as needed)
