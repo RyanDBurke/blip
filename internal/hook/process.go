@@ -1,0 +1,108 @@
+package hook
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// trayMutex must match the name blip-tray locks (cmd/blip-tray).
+const trayMutex = `Local\Blip.Tray`
+
+// FindClaude walks up from this process's parent until it finds claude.exe,
+// and returns its process ID and start time. Claude Code may run the hook
+// through a shell (claude.exe → cmd.exe → blip.exe), so it looks a few levels
+// up. It returns 0 if there's no claude.exe above us.
+//
+// It asks Windows about each ancestor directly rather than listing every
+// process on the PC, which took ~15 ms.
+func FindClaude() (uint32, time.Time) {
+	pid := uint32(os.Getppid())
+	for depth := 0; depth < 8 && pid != 0; depth++ {
+		info, ok := lookup(pid)
+		if !ok {
+			break
+		}
+		if strings.EqualFold(info.name, "claude.exe") {
+			return pid, info.started
+		}
+		pid = info.parent
+	}
+	return 0, time.Time{}
+}
+
+type procInfo struct {
+	name    string    // exe file name, e.g. "claude.exe"
+	parent  uint32    // parent process ID
+	started time.Time // when the process started
+}
+
+// lookup asks Windows for one process's exe name, parent and start time.
+func lookup(pid uint32) (procInfo, bool) {
+	var info procInfo
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return info, false
+	}
+	defer windows.CloseHandle(h)
+
+	buf := make([]uint16, windows.MAX_PATH)
+	n := uint32(len(buf))
+	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
+		return info, false
+	}
+	info.name = filepath.Base(windows.UTF16ToString(buf[:n]))
+
+	var pbi windows.PROCESS_BASIC_INFORMATION
+	if err := windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation,
+		unsafe.Pointer(&pbi), uint32(unsafe.Sizeof(pbi)), nil); err == nil {
+		info.parent = uint32(pbi.InheritedFromUniqueProcessId)
+	}
+
+	var created, exited, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(h, &created, &exited, &kernel, &user); err == nil {
+		info.started = time.Unix(0, created.Nanoseconds())
+	}
+	return info, true
+}
+
+// EnsureTray starts blip-tray.exe (from the same folder as blip.exe) if it
+// isn't already running. The tray is started detached, with no handles shared
+// with this process, so Claude Code never waits on it.
+func EnsureTray() {
+	if trayRunning() {
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(filepath.Join(filepath.Dir(exe), "blip-tray.exe"))
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
+	}
+	// With Stdin/Stdout/Stderr left nil, Go gives the child the NUL device,
+	// not our pipes from Claude Code.
+	if cmd.Start() == nil {
+		cmd.Process.Release()
+	}
+}
+
+// trayRunning reports whether blip-tray holds its single-instance mutex.
+func trayRunning() bool {
+	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, windows.StringToUTF16Ptr(trayMutex))
+	if err == windows.ERROR_FILE_NOT_FOUND {
+		return false
+	}
+	if err == nil {
+		windows.CloseHandle(h)
+	}
+	// Any other error (e.g. access denied) still means the mutex exists.
+	return true
+}

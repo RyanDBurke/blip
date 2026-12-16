@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO047`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO049`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -28,10 +28,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO019 Dot shapes per state as a color-blind aid, if faces aren't added.
 
 ### Build (in order; grouped into phases in `docs/phase.md`; don't start until the user says to begin coding)
-- [ ] TODO023 Step 3: reporter. Fake events per hook type; confirm real hook input fields (TODO031).
 - [ ] TODO024 Step 4: tray app. State icons, hover text, titles, sleeping.
 - [ ] TODO046 Write the hover text (tooltip) wording for every state: sleeping, done, stopped, working, needs you, plus the per-session line format and the "+N more" overflow. Replaces the test wording "Blip: <state>" in `internal/tray`. Must fit in 127 characters.
-- [ ] TODO025 Step 5: edge cases. Esc detection, closed-terminal cleanup, Explorer restart.
+- [ ] TODO025 Step 5: edge cases. Esc detection (confirmed 2026-12-16: Esc sends no hook event at all, so this is needed; also cover Esc while "needs you", e.g. rejecting a permission prompt), closed-terminal cleanup, Explorer restart.
 - [ ] TODO026 Step 6: clicks. Focus, menus, pinning, Start with Windows.
 - [ ] TODO027 Step 7: install and real-world test. **Checkpoint:** tell the user before `install` edits `settings.json`. Time the reporter.
 - [ ] TODO028 Step 8: CI workflow (`ci.yml`).
@@ -40,8 +39,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### To confirm during the build
-- [ ] TODO031 Real hook input fields (`session_id`, `transcript_path`, `cwd`, `hook_event_name`, `notification_type`, `tool_name`).
-- [ ] TODO032 Notification fires immediately for permission prompts, not after a delay.
+- [ ] TODO048 Find a faster signal for ordinary permission prompts: the `permission_prompt` Notification arrives ~6–7 s after the prompt appears (TODO032), so "needs you" lags for commands and file edits. Check whether Claude Code has a hook that fires the moment a permission prompt shows (e.g. a permission-request event); if so, add it to the hook mapping and `blip install`.
 - [ ] TODO033 GitHub Actions minute allowance for the private repo.
 
 ### Before going public
@@ -60,6 +58,10 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO023 Phase 3 reporter: `blip hook` maps the seven events to states, writes status files atomically, finds `claude.exe` once per session, starts the tray detached, prints nothing, always exits 0. Blip's own work ~7 ms on top of ~19 ms program start (target revised to under ~10 ms on top). (2026-12-16)
+- [x] TODO047 Undid the capture setup: `settings.json` restored from its backup (verified identical), captures deleted, `--capture` removed from the code. The backup file is kept. (2026-12-16)
+- [x] TODO032 Measured: the `permission_prompt` Notification arrives ~6–7 s after a permission prompt appears, not immediately. PreToolUse for questions and plan approvals is instant. Follow-up: TODO048. (2026-12-16)
+- [x] TODO031 Confirmed real hook input (Claude Code 2.1.348): field names match; permission message is "Claude needs your permission"; idle reminders are `idle_prompt` ~60 s after Stop; Esc sends no event; SessionEnd reasons seen: `prompt_input_exit`, `other`. Fixtures updated. (2026-12-16)
 - [x] TODO022 Phase 2 icons and dots: smooth shrinking, state dot with light ring, one icon per state (working and needs you blink), stopped shares green, custom art from `%LOCALAPPDATA%\Blip\icons`, `tools/preview` sheet, temporary "Show state (test)" menu. User approved the preview and every state in the tray. (2026-12-16)
 - [x] TODO017 Decided the `stopped` (Esc) dot reuses done's green; the hover text says "stopped". (2026-12-16)
 - [x] TODO021 Phase 1 skeleton: Go module, `blip.exe` (stub) + `blip-tray.exe` (tray icon, right-click → Exit, single instance, `--quit`), art trim-and-fit, `build.ps1`. Exit check passed; user confirmed the icon and Exit by hand. (2026-12-16)

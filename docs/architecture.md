@@ -109,7 +109,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - **Always exit 0**, and recover from panics. A failing hook must never disturb Claude Code.
 - **Print nothing** to stdout or stderr. On some events Claude Code passes hook output to the model.
-- **Be fast**: target under ~15 ms. No transcript parsing, no icon work, nothing slow.
+- **Be fast**: Blip's own work stays under ~10 ms on top of the cost of starting a program (about 19 ms on a typical PC, which Blip can't change). No transcript parsing, no icon work, nothing slow. Look up `claude.exe` once per session and reuse it from the status file. Benchmarks: `go test -bench . ./internal/hook`.
 - Start `blip-tray.exe` fully detached if it isn't running, so Claude Code never waits on it.
 
 ## Files and data

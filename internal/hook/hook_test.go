@@ -1,0 +1,174 @@
+package hook
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/RyanDBurke/blip/internal/session"
+)
+
+const testID = "0f91fc99-9661-47ac-ab7d-4a02b716a303"
+
+var (
+	testNow     = time.Date(2026, 12, 16, 18, 40, 5, 0, time.UTC)
+	testStarted = time.Date(2026, 12, 16, 18, 2, 11, 0, time.UTC)
+)
+
+// testDeps uses a temp folder, a fixed clock and a fake claude.exe, and
+// counts how often the tray would be started.
+func testDeps(t *testing.T) (Deps, *int) {
+	trayStarts := 0
+	return Deps{
+		Dir:        t.TempDir(),
+		Now:        func() time.Time { return testNow },
+		FindClaude: func() (uint32, time.Time) { return 4242, testStarted },
+		EnsureTray: func() { trayStarts++ },
+	}, &trayStarts
+}
+
+func fixture(t *testing.T, name string) *os.File {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+// Every sample event gives the right status file, or none.
+func TestFixtures(t *testing.T) {
+	tests := []struct {
+		file   string
+		state  session.State // "" = no status file written
+		detail string
+	}{
+		{"session-start.json", session.Ready, ""},
+		{"user-prompt-submit.json", session.Working, ""},
+		{"pre-tool-use-ask.json", session.Needs, "question"},
+		{"pre-tool-use-plan.json", session.Needs, "plan approval"},
+		{"pre-tool-use-other.json", "", ""},
+		{"notification-permission.json", session.Needs, "Claude needs your permission"},
+		{"notification-idle.json", "", ""},
+		{"post-tool-use.json", session.Working, ""},
+		{"stop.json", session.Done, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			d, trayStarts := testDeps(t)
+			if err := Handle(fixture(t, tt.file), d); err != nil {
+				t.Fatal(err)
+			}
+			got, err := session.Read(d.Dir, testID)
+			if tt.state == "" {
+				if err == nil {
+					t.Fatalf("wrote a status file (%s), want none", got.State)
+				}
+				if *trayStarts != 0 {
+					t.Errorf("started the tray for an ignored event")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.State != tt.state || got.Detail != tt.detail {
+				t.Errorf("state %q detail %q, want %q %q", got.State, got.Detail, tt.state, tt.detail)
+			}
+			if got.Cwd != `C:\work` || !strings.HasSuffix(got.TranscriptPath, testID+".jsonl") {
+				t.Errorf("cwd %q transcript %q", got.Cwd, got.TranscriptPath)
+			}
+			if got.ClaudePID != 4242 || !got.ClaudeStarted.Equal(testStarted) || !got.Updated.Equal(testNow) {
+				t.Errorf("pid %d started %v updated %v", got.ClaudePID, got.ClaudeStarted, got.Updated)
+			}
+			if *trayStarts != 1 {
+				t.Errorf("tray started %d times, want 1", *trayStarts)
+			}
+		})
+	}
+}
+
+func TestSessionEndDeletes(t *testing.T) {
+	d, _ := testDeps(t)
+	if err := Handle(fixture(t, "stop.json"), d); err != nil {
+		t.Fatal(err)
+	}
+	if err := Handle(fixture(t, "session-end.json"), d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Read(d.Dir, testID); err == nil {
+		t.Error("status file still there after SessionEnd")
+	}
+}
+
+func TestBadInput(t *testing.T) {
+	d, _ := testDeps(t)
+	for _, in := range []string{
+		"",
+		"not json",
+		`{"hook_event_name":"Stop"}`, // no session id
+		`{"session_id":"../../x","hook_event_name":"Stop"}`, // unsafe id
+	} {
+		if err := Handle(strings.NewReader(in), d); err == nil {
+			t.Errorf("input %q: want an error", in)
+		}
+	}
+	if entries, _ := os.ReadDir(d.Dir); len(entries) != 0 {
+		t.Errorf("bad input wrote files: %v", entries)
+	}
+}
+
+func TestNotificationWithoutType(t *testing.T) {
+	tests := []struct {
+		msg  string
+		want Action
+	}{
+		{"Claude needs your permission", Write},
+		{"Claude is waiting for your input", Ignore},
+	}
+	for _, tt := range tests {
+		got, _, _ := Decide(Event{HookEventName: "Notification", Message: tt.msg})
+		if got != tt.want {
+			t.Errorf("%q: action %v, want %v", tt.msg, got, tt.want)
+		}
+	}
+}
+
+func TestUnknownEventIgnored(t *testing.T) {
+	for _, name := range []string{"SubagentStop", "PreCompact", "SomethingNew"} {
+		if got, _, _ := Decide(Event{HookEventName: name}); got != Ignore {
+			t.Errorf("%s: action %v, want Ignore", name, got)
+		}
+	}
+}
+
+func TestTruncate(t *testing.T) {
+	if got := truncate("héllo", 10); got != "héllo" {
+		t.Errorf("short string changed: %q", got)
+	}
+	if got := truncate("abcdef", 4); got != "abc…" {
+		t.Errorf("truncate = %q", got)
+	}
+}
+
+// claude.exe is looked up once per session, then reused from the status file.
+func TestFindClaudeOncePerSession(t *testing.T) {
+	d, _ := testDeps(t)
+	lookups := 0
+	d.FindClaude = func() (uint32, time.Time) { lookups++; return 4242, testStarted }
+	for _, f := range []string{"session-start.json", "user-prompt-submit.json", "post-tool-use.json", "stop.json"} {
+		if err := Handle(fixture(t, f), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if lookups != 1 {
+		t.Errorf("looked up claude.exe %d times, want 1", lookups)
+	}
+	got, _ := session.Read(d.Dir, testID)
+	if got.ClaudePID != 4242 || !got.ClaudeStarted.Equal(testStarted) {
+		t.Errorf("pid %d started %v not carried forward", got.ClaudePID, got.ClaudeStarted)
+	}
+}
