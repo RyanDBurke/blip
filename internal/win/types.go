@@ -33,11 +33,14 @@ const (
 
 	// NIN_SELECT is sent (in the low word of lParam) when the icon is left-clicked.
 	NIN_SELECT = 0x0400
+	// NIN_KEYSELECT is sent when the icon is chosen with the keyboard.
+	NIN_KEYSELECT = 0x0401
 )
 
 // Menu flags.
 const (
 	MF_STRING       = 0x0000
+	MF_GRAYED       = 0x0001
 	MF_CHECKED      = 0x0008
 	MF_POPUP        = 0x0010
 	MF_SEPARATOR    = 0x0800

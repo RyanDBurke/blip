@@ -1,14 +1,16 @@
 // Package tray runs Blip's tray icon: a hidden window, its message loop, the
-// icon itself and its menu.
+// icon itself, its clicks and menus.
 package tray
 
 import (
 	"fmt"
+	"os"
 	"runtime"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -23,20 +25,16 @@ const (
 	pulseTimer = 1              // timer ID for the working dot's pulse
 	retryTimer = 2              // timer ID for retrying a failed icon add
 	retryMs    = 2000           // time between retries
+	pinTries   = 60             // refreshes (about a second apart) to wait for Windows to record the icon
 	pulseMs    = 500            // time per pulse frame
-	menuFlags  = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | win.TPM_BOTTOMALIGN
 )
 
-// Menu item IDs.
-const (
-	menuExit = 1
-)
-
-// Source says what the tray should show. Current is called on the tray's own
-// thread; Watch runs on its own goroutine and calls changed whenever Current
-// may give a new answer.
+// Source is where the tray gets its sessions. Entries and ClearFinished are
+// called on the tray's own thread; Watch runs on its own goroutine and calls
+// changed whenever Entries may give a new answer.
 type Source interface {
-	Current() (art.State, string)
+	Entries() []overview.Entry // every session, most urgent first
+	ClearFinished()            // drop the sessions that are done or stopped
 	Watch(changed func())
 }
 
@@ -54,11 +52,17 @@ var state struct {
 	// taskbarCreated is the message Explorer broadcasts when it starts, e.g.
 	// after a crash or restart. Its tray starts empty, so we add the icon again.
 	taskbarCreated uint32
+
+	exe      string // this program, for Start with Windows and pinning
+	iconsDir string // the custom art folder the menu opens
+	pinned   bool   // PinOnce has settled
+	pinTries int
 }
 
 // Run shows Blip in the tray, keeps it in step with src, and blocks until the
 // user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-func Run(icons *art.Icons, src Source) error {
+// iconsDir is the custom art folder, for the menu's "Open icons folder".
+func Run(icons *art.Icons, src Source, iconsDir string) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
@@ -87,8 +91,10 @@ func Run(icons *art.Icons, src Source) error {
 	if err != nil {
 		return err
 	}
-	state.hwnd, state.icons, state.src = hwnd, icons, src
-	state.shown, state.tip = src.Current()
+	state.hwnd, state.icons, state.src, state.iconsDir = hwnd, icons, src, iconsDir
+	state.exe, _ = os.Executable()
+	entries := src.Entries()
+	state.shown, state.tip = overview.Overall(entries), overview.Tip(entries)
 
 	// If this fails, Blip still works; it just won't come back by itself after
 	// Explorer restarts.
@@ -120,7 +126,9 @@ func Run(icons *art.Icons, src Source) error {
 
 // refresh asks the source again and updates the icon if anything changed.
 func refresh() {
-	s, tip := state.src.Current()
+	pinOnce()
+	entries := state.src.Entries()
+	s, tip := overview.Overall(entries), overview.Tip(entries)
 	if s == state.shown && tip == state.tip {
 		return
 	}
@@ -205,8 +213,12 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	}
 	switch msg {
 	case wmTray:
-		if uint32(lParam&0xFFFF) == win.WM_CONTEXTMENU {
-			showMenu(hwnd)
+		// With version 4, lParam's low word says what happened.
+		switch uint32(lParam & 0xFFFF) {
+		case win.NIN_SELECT, win.NIN_KEYSELECT: // left-click, or Enter/Space
+			leftClick()
+		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
+			fullMenu()
 		}
 		return 0
 	case wmRefresh:
@@ -230,34 +242,6 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	}
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
-}
-
-// showMenu shows the right-click menu at the mouse pointer.
-//
-// TODO026: the full menu (sessions, Clear finished, Open icons folder,
-// Start with Windows).
-func showMenu(hwnd windows.HWND) {
-	menu, err := win.CreatePopupMenu()
-	if err != nil {
-		return
-	}
-	defer win.DestroyMenu(menu)
-	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
-
-	pt, err := win.GetCursorPos()
-	if err != nil {
-		return
-	}
-
-	// Windows quirk: the menu only closes when you click elsewhere if our
-	// window is in the foreground first, and it needs a message afterwards.
-	win.SetForegroundWindow(hwnd)
-	cmd := win.TrackPopupMenu(menu, menuFlags, pt.X, pt.Y, hwnd)
-	win.PostMessage(hwnd, win.WM_NULL, 0, 0)
-
-	if cmd == menuExit {
-		win.PostMessage(hwnd, win.WM_CLOSE, 0, 0)
-	}
 }
 
 // Quit asks a running blip-tray to close. It reports whether one was found.

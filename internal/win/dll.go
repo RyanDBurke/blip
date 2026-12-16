@@ -9,9 +9,10 @@ import (
 // NewLazySystemDLL loads DLLs only from the Windows System32 folder, never from
 // the current folder, so a planted DLL can't be picked up.
 var (
-	user32  = windows.NewLazySystemDLL("user32.dll")
-	shell32 = windows.NewLazySystemDLL("shell32.dll")
-	gdi32   = windows.NewLazySystemDLL("gdi32.dll")
+	user32   = windows.NewLazySystemDLL("user32.dll")
+	shell32  = windows.NewLazySystemDLL("shell32.dll")
+	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 )
 
 // callErr turns the error from a failed proc.Call into a Go error that names

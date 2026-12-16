@@ -1,0 +1,111 @@
+// Package focus brings a Claude Code session's window to the front, starting
+// from the session's claude.exe process ID.
+package focus
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+
+	"github.com/RyanDBurke/blip/internal/win"
+)
+
+// ErrNotFound means no window could be found for the session.
+var ErrNotFound = errors.New("couldn't find the session's window")
+
+// Session brings the window running claude.exe (process pid) to the front,
+// restoring it if minimized. In Windows Terminal this picks the right window
+// but can't switch tabs inside it.
+func Session(pid uint32) error {
+	hwnd := Find(pid)
+	if hwnd == 0 {
+		return ErrNotFound
+	}
+	if win.IsMinimized(hwnd) {
+		win.ShowWindow(hwnd, win.SW_RESTORE)
+	}
+	win.SetForegroundWindow(hwnd)
+	return nil
+}
+
+// Find returns the top-level window that shows the session running in pid,
+// or 0. It tries, in order:
+//
+//  1. The owner of the process's console window. Windows Terminal gives each
+//     tab a hidden "pseudo console" window owned by the terminal's own window.
+//  2. The console window itself, for the classic console (conhost).
+//  3. The nearest parent process with a visible window, e.g. VS Code.
+func Find(pid uint32) windows.HWND {
+	if pid == 0 {
+		return 0
+	}
+	if console := win.ConsoleWindowOf(pid); console != 0 {
+		if owner := win.Owner(console); owner != 0 && windows.IsWindowVisible(owner) {
+			return owner
+		}
+		if win.ClassName(console) == "ConsoleWindowClass" && windows.IsWindowVisible(console) {
+			return console
+		}
+	}
+	for depth := 0; depth < 8 && pid != 0; depth++ {
+		name, parent := process(pid)
+		// Explorer's windows (taskbar, desktop) are never the session's.
+		if name == "" || strings.EqualFold(name, "explorer.exe") {
+			break
+		}
+		if hwnd := windowOf(pid); hwnd != 0 {
+			return hwnd
+		}
+		pid = parent
+	}
+	return 0
+}
+
+// process returns a process's exe name and its parent's ID.
+func process(pid uint32) (name string, parent uint32) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return "", 0
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, windows.MAX_PATH)
+	n := uint32(len(buf))
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
+		return "", 0
+	}
+	var pbi windows.PROCESS_BASIC_INFORMATION
+	if windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation,
+		unsafe.Pointer(&pbi), uint32(unsafe.Sizeof(pbi)), nil) == nil {
+		parent = uint32(pbi.InheritedFromUniqueProcessId)
+	}
+	return filepath.Base(windows.UTF16ToString(buf[:n])), parent
+}
+
+// search is what enumWindows looks for. Only the tray's thread calls Find,
+// so one shared value is safe.
+var search struct {
+	pid   uint32
+	found windows.HWND
+}
+
+// enumWindows is called by EnumWindows for each top-level window. It's made
+// once: Go can only create a limited number of callbacks.
+var enumWindows = windows.NewCallback(func(hwnd windows.HWND, _ uintptr) uintptr {
+	var pid uint32
+	windows.GetWindowThreadProcessId(hwnd, &pid)
+	if pid == search.pid && windows.IsWindowVisible(hwnd) && win.Owner(hwnd) == 0 {
+		search.found = hwnd
+		return 0 // stop
+	}
+	return 1 // keep going
+})
+
+// windowOf returns a visible, unowned top-level window of process pid, or 0.
+func windowOf(pid uint32) windows.HWND {
+	search.pid, search.found = pid, 0
+	windows.EnumWindows(enumWindows, nil) // "fails" when stopped early; fine
+	return search.found
+}

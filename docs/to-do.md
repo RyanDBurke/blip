@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO051`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO052`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -28,11 +28,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO019 Dot shapes per state as a color-blind aid, if faces aren't added.
 
 ### Build (in order; grouped into phases in `docs/phase.md`; don't start until the user says to begin coding)
-- [ ] TODO046 Write the hover text (tooltip) wording for every state: sleeping, done, stopped, working, needs you, plus the per-session line format and the "+N more" overflow. Replaces the test wording "Blip: <state>" in `internal/tray`. Must fit in 127 characters.
-- [ ] TODO026 Step 6: clicks. Focus, menus, pinning, Start with Windows.
-- [ ] TODO049 Click Blip to open that session's Claude Code window: bring its terminal to the front (restore it if minimized). With several sessions, a click picks the most urgent one, and the right-click menu lists every session to pick from. Part of TODO026 (Phase 6). Needs a way to find the terminal window from `claudePid`, for Windows Terminal, conhost and VS Code.
-- [ ] TODO050 One Blip per Claude Code session instead of one Blip for all of them: a tray icon for each session (added on SessionStart, removed on SessionEnd), each with its own dot and hover text, and a click opening that session (TODO049). Open questions: Windows puts every new icon in the `^` overflow, and its show-on-taskbar setting is stored per icon, so pinning each new one needs a fixed set of icon IDs or GUIDs to reuse; whether to keep an overall Blip too; a cap on how many icons to show.
-- [ ] TODO027 Step 7: install and real-world test. **Checkpoint:** tell the user before `install` edits `settings.json`. Time the reporter.
+- [ ] TODO050 One Blip per Claude Code session instead of one Blip for all of them: a tray icon for each session (added on SessionStart, removed on SessionEnd), each with its own dot and hover text, and a click opening that session (TODO049). Open questions: Windows puts every new icon in the `^` overflow, and its show-on-taskbar setting is stored per icon, so pinning each new one needs a fixed set of icon IDs or GUIDs to reuse; whether to keep an overall Blip too; a cap on how many icons to show. **Decided 2026-12-16:** keep one Blip for now; revisit after the real-world test in Phase 7.
+- [ ] TODO027 Step 7: install and real-world test. **Checkpoint:** tell the user before `install` edits `settings.json`. Time the reporter. Also: Start with Windows survives a sign-out/sign-in (moved from Phase 6).
+- [ ] TODO051 `blip uninstall` also removes Blip's registry entries: the `Blip` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and the `HKCU\Software\Blip` key (pin marker). Leave `NotifyIconSettings` alone: Windows owns it. Part of TODO027.
 - [ ] TODO028 Step 8: CI workflow (`ci.yml`).
 - [ ] TODO042 Add formatting and code checks to CI: fail if `gofmt -l` lists files; run `go vet` and `staticcheck`. Same checks runnable locally (docs/architecture.md).
 - [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop.
@@ -46,7 +44,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons).
 - [ ] TODO035 Repo settings: require approval for outside contributors' workflows; rulesets for `main` and `v*` tags; `release` environment with the user as reviewer.
 - [ ] TODO036 Pick the winget package ID (e.g. `RyanDBurke.Blip`); first winget submission.
-- [ ] TODO037 Decide on code signing (antivirus and SmartScreen warnings).
+- [ ] TODO037 Decide on code signing (antivirus and SmartScreen warnings). Note (2026-12-16): Defender flagged a throwaway unsigned test program that attached to other processes' consoles; `blip-tray` does the same to find terminal windows (`win.ConsoleWindowOf`), so watch for detections of it.
 - [ ] TODO038 Add a license.
 - [ ] TODO044 Embed a program icon and manifest in both exes (what Explorer and Task Manager show), e.g. a `.syso` resource. DPI awareness is already set in code, so this is cosmetic.
 - [ ] TODO045 Decide whether `blip-tray` writes a log file, and where (e.g. `%LOCALAPPDATA%\Blip\blip.log`). Today a startup failure shows a message box.
@@ -58,6 +56,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO026 Phase 6 clicks and Windows integration: left-click focuses the session's window (one session) or shows a picker (several); right-click menu lists sessions, then Clear finished, Open icons folder, Start with Windows, Exit. `internal/focus` finds the window from `claude.exe` (console owner → Windows Terminal; classic console; else nearest parent with a window). `internal/setup` pins Blip next to `^` once (`IsPromoted`, remembered in `HKCU\Software\Blip`) and toggles the `Run` entry. Can't switch Windows Terminal tabs. (2026-12-16)
+- [x] TODO049 Click Blip to open a session's window. Decided: several sessions → a picker menu (not the most urgent one). Done as part of TODO026. (2026-12-16)
+- [x] TODO046 Hover text wording: title first, short states, e.g. `[blip]: needs you`; nothing open → "Blip is sleeping"; a too-long title is shortened but keeps its state. (2026-12-16)
 - [x] TODO025 Phase 5 edge cases: Esc (or turning down a permission prompt) shows "stopped": while working or needs you, the history file's last user/assistant line is an interrupt newer than the last hook event. Every 5 s, sessions whose `claude.exe` is gone (PID + start time + exit code) are removed. The icon is re-added on `TaskbarCreated`, and retried if the taskbar isn't ready at start. Broken status files are skipped (tested). Exit check passed; user confirmed on screen, including an Explorer restart. (2026-12-16)
 - [x] TODO024 Phase 4 tray app core: the tray reads every status file, watches the sessions folder (plus a 1 s recheck), shows the most urgent state (needs you > working > done; ready or no sessions → sleeping), hover text has one line per session (most urgent first, "+N more" past 127 characters), titles come from `/rename`, then the generated title, then the folder name. Test menu removed. Exit check passed; user confirmed on screen. (2026-12-16)
 - [x] TODO023 Phase 3 reporter: `blip hook` maps the seven events to states, writes status files atomically, finds `claude.exe` once per session, starts the tray detached, prints nothing, always exits 0. Blip's own work ~7 ms on top of ~19 ms program start (target revised to under ~10 ms on top). (2026-12-16)
