@@ -28,7 +28,24 @@ var (
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
 	procGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
 	procGetSystemMetricsForDpi        = user32.NewProc("GetSystemMetricsForDpi")
+	procSetTimer                      = user32.NewProc("SetTimer")
+	procKillTimer                     = user32.NewProc("KillTimer")
 )
+
+// SetTimer makes Windows send WM_TIMER (with wParam = id) to hwnd every
+// interval milliseconds, until KillTimer. Setting the same id again restarts it.
+func SetTimer(hwnd windows.HWND, id uintptr, intervalMs uint32) error {
+	r, _, err := procSetTimer.Call(uintptr(hwnd), id, uintptr(intervalMs), 0)
+	if r == 0 {
+		return callErr("SetTimer", err)
+	}
+	return nil
+}
+
+// KillTimer stops a timer started by SetTimer.
+func KillTimer(hwnd windows.HWND, id uintptr) {
+	procKillTimer.Call(uintptr(hwnd), id)
+}
 
 // RegisterClassEx registers a window class and returns its atom.
 func RegisterClassEx(wc *WNDCLASSEXW) (uint16, error) {

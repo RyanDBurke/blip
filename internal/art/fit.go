@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/png"
 )
@@ -45,11 +46,9 @@ func Trim(img *image.NRGBA) *image.NRGBA {
 
 // Fit places img centered on a transparent size×size square.
 //
-// It uses the largest whole-number scale that fits (1×, 2×, 3×…), copying
-// pixels without blending so pixel art stays sharp. If img is bigger than the
-// square, it shrinks by skipping pixels as a stopgap.
-//
-// TODO022: shrink smoothly instead of skipping pixels.
+// If img fits at a whole-number scale (1×, 2×, 3×…), it uses the largest one,
+// copying pixels without blending so pixel art stays sharp. If img is bigger
+// than the square, it shrinks smoothly by averaging pixels instead.
 func Fit(img *image.NRGBA, size int) *image.NRGBA {
 	out := image.NewNRGBA(image.Rect(0, 0, size, size))
 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
@@ -57,26 +56,58 @@ func Fit(img *image.NRGBA, size int) *image.NRGBA {
 		return out
 	}
 
-	// Scaled width and height.
-	var dw, dh int
 	if scale := min(size/w, size/h); scale >= 1 {
-		dw, dh = w*scale, h*scale
-	} else if w >= h {
-		dw, dh = size, max(1, h*size/w)
-	} else {
-		dw, dh = max(1, w*size/h), size
+		dw, dh := w*scale, h*scale
+		offX, offY := (size-dw)/2, (size-dh)/2
+		ib := img.Bounds()
+		// Each output pixel copies the source pixel it lands on (nearest neighbor).
+		for y := 0; y < dh; y++ {
+			for x := 0; x < dw; x++ {
+				out.SetNRGBA(offX+x, offY+y, img.NRGBAAt(ib.Min.X+x/scale, ib.Min.Y+y/scale))
+			}
+		}
+		return out
 	}
 
-	// Each output pixel copies the source pixel it lands on (nearest neighbor).
-	offX, offY := (size-dw)/2, (size-dh)/2
+	// Too big: shrink to fit, keeping the aspect ratio.
+	dw, dh := size, max(1, h*size/w)
+	if h > w {
+		dw, dh = max(1, w*size/h), size
+	}
+	shrink(img, out, image.Rect((size-dw)/2, (size-dh)/2, (size-dw)/2+dw, (size-dh)/2+dh))
+	return out
+}
+
+// shrink averages img down into the rectangle r of out (a box filter): every
+// source pixel is added to the output pixel it falls in, then each output
+// pixel takes the average. Colors are weighted by alpha so transparent pixels
+// don't darken the edges.
+func shrink(img, out *image.NRGBA, r image.Rectangle) {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	dw, dh := r.Dx(), r.Dy()
+	type sum struct{ r, g, b, a, n uint32 }
+	sums := make([]sum, dw*dh)
 	ib := img.Bounds()
-	for y := 0; y < dh; y++ {
-		for x := 0; x < dw; x++ {
-			c := img.NRGBAAt(ib.Min.X+x*w/dw, ib.Min.Y+y*h/dh)
-			out.SetNRGBA(offX+x, offY+y, c)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := img.NRGBAAt(ib.Min.X+x, ib.Min.Y+y)
+			s := &sums[(y*dh/h)*dw+x*dw/w]
+			a := uint32(c.A)
+			s.r += uint32(c.R) * a
+			s.g += uint32(c.G) * a
+			s.b += uint32(c.B) * a
+			s.a += a
+			s.n++
 		}
 	}
-	return out
+	for i, s := range sums {
+		if s.n == 0 || s.a == 0 {
+			continue
+		}
+		out.SetNRGBA(r.Min.X+i%dw, r.Min.Y+i/dw, color.NRGBA{
+			R: uint8(s.r / s.a), G: uint8(s.g / s.a), B: uint8(s.b / s.a), A: uint8(s.a / s.n),
+		})
+	}
 }
 
 // BGRA returns img's pixels, top row first, as blue, green, red, alpha bytes:

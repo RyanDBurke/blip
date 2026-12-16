@@ -14,6 +14,7 @@ const (
 	WM_CLOSE       = 0x0010
 	WM_CONTEXTMENU = 0x007B
 	WM_COMMAND     = 0x0111
+	WM_TIMER       = 0x0113
 	WM_APP         = 0x8000
 )
 
@@ -37,6 +38,9 @@ const (
 // Menu flags.
 const (
 	MF_STRING       = 0x0000
+	MF_CHECKED      = 0x0008
+	MF_POPUP        = 0x0010
+	MF_SEPARATOR    = 0x0800
 	TPM_RIGHTBUTTON = 0x0002
 	TPM_BOTTOMALIGN = 0x0020
 	TPM_NONOTIFY    = 0x0080

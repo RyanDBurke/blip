@@ -43,6 +43,7 @@ blip/
 │   └── win/             Windows API declarations missing from x/sys/windows
 ├── assets/              package assets: embeds icons/ for any package to use
 │   └── icons/24/blip.png
+├── tools/preview/        developer tool: draws a sheet of every icon (`go run ./tools/preview`)
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
@@ -54,14 +55,16 @@ Rules:
 - **Few, meaningful packages.** A package is a responsibility, not a file type. Don't create `util`, `common`, `helpers` or `models`. Merge a package back if it ends up tiny.
 - **Embedded files live in `assets/`.** `//go:embed` can only reach files in the package's own folder or below, so the art sits in a small `assets` package that other packages import.
 - **Test samples go in `testdata/`** next to the code that uses them (e.g. `internal/hook/testdata/`). Go tools ignore those folders when building.
+- Developer-only programs (never shipped, not built by `build.ps1`) go in `tools/<name>/`, run with `go run ./tools/<name>`.
 - No `/src`, `/build`, `/scripts` or `/test` folders. `build.ps1` stays at the root because it's the one command developers run.
 
 ### Who imports whom
 
 ```
 cmd/blip       → hook, setup
-cmd/blip-tray  → tray
-tray           → session, transcript, art, focus, setup, win
+cmd/blip-tray  → tray, art, win
+tools/preview  → art
+tray           → art, win (later also session, transcript, focus, setup)
 hook           → session, win
 art            → assets, win
 setup, focus, transcript, session → win (as needed)
