@@ -3,16 +3,19 @@
 // Usage:
 //
 //	blip hook        called by Claude Code's hooks; reads the event on stdin
-//	blip install     add Blip's hooks to Claude Code's settings
-//	blip uninstall   remove Blip's hooks
+//	blip install [--yes]     add Blip's hooks to Claude Code's settings
+//	blip uninstall [--yes]   remove everything Blip added
 //	blip version     print the version
 package main
 
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/RyanDBurke/blip/internal/hook"
+	"github.com/RyanDBurke/blip/internal/setup"
 )
 
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
@@ -22,8 +25,9 @@ const usage = `Blip shows the state of your Claude Code sessions in the Windows 
 
 Usage:
   blip hook        called by Claude Code's hooks (reads the event on stdin)
-  blip install     add Blip's hooks to Claude Code's settings
-  blip uninstall   remove Blip's hooks
+  blip install     add Blip's hooks to Claude Code's settings (asks first)
+  blip uninstall   remove everything Blip added (asks first)
+  --yes            with install or uninstall: don't ask
   blip version     print the version
 `
 
@@ -37,9 +41,7 @@ func main() {
 	case "hook":
 		runHook()
 	case "install", "uninstall":
-		// TODO027: edit Claude Code's settings.json (with confirmation).
-		fmt.Fprintf(os.Stderr, "blip %s isn't implemented yet.\n", cmd)
-		os.Exit(1)
+		runSetup(cmd, os.Args[2:])
 	case "version", "--version":
 		fmt.Println("blip", version)
 	case "help", "-h", "--help":
@@ -61,4 +63,44 @@ func runHook() {
 
 	// TODO045: log errors somewhere instead of dropping them.
 	_ = hook.Handle(os.Stdin, hook.DefaultDeps())
+}
+
+// runSetup runs `blip install` or `blip uninstall`.
+func runSetup(cmd string, args []string) {
+	yes := false
+	for _, a := range args {
+		switch a {
+		case "--yes", "-y":
+			yes = true
+		default:
+			fmt.Fprintf(os.Stderr, "blip %s: unknown option %q\n\n%s", cmd, a, usage)
+			os.Exit(2)
+		}
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		exe, err = filepath.EvalSymlinks(exe)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "blip: can't tell where blip.exe is:", err)
+		os.Exit(1)
+	}
+	o := setup.Options{
+		Settings: setup.SettingsPath(),
+		BlipExe:  exe,
+		DataDir:  filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip"),
+		Yes:      yes,
+		In:       os.Stdin,
+		Out:      os.Stdout,
+		Now:      time.Now(),
+		System:   true,
+	}
+	run := setup.Install
+	if cmd == "uninstall" {
+		run = setup.Uninstall
+	}
+	if err := run(o); err != nil {
+		fmt.Fprintf(os.Stderr, "blip %s: %v\n", cmd, err)
+		os.Exit(1)
+	}
 }

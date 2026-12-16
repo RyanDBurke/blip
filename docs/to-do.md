@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO052`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO055`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -29,15 +29,15 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 
 ### Build (in order; grouped into phases in `docs/phase.md`; don't start until the user says to begin coding)
 - [ ] TODO050 One Blip per Claude Code session instead of one Blip for all of them: a tray icon for each session (added on SessionStart, removed on SessionEnd), each with its own dot and hover text, and a click opening that session (TODO049). Open questions: Windows puts every new icon in the `^` overflow, and its show-on-taskbar setting is stored per icon, so pinning each new one needs a fixed set of icon IDs or GUIDs to reuse; whether to keep an overall Blip too; a cap on how many icons to show. **Decided 2026-12-16:** keep one Blip for now; revisit after the real-world test in Phase 7.
-- [ ] TODO027 Step 7: install and real-world test. **Checkpoint:** tell the user before `install` edits `settings.json`. Time the reporter. Also: Start with Windows survives a sign-out/sign-in (moved from Phase 6).
-- [ ] TODO051 `blip uninstall` also removes Blip's registry entries: the `Blip` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and the `HKCU\Software\Blip` key (pin marker). Leave `NotifyIconSettings` alone: Windows owns it. Part of TODO027.
+- [ ] TODO052 Clicking a session in a Windows Terminal window with several tabs should switch to that session's tab, not just bring the window forward (found in the Phase 7 real test, 2026-12-16). Windows Terminal has no API mapping a process to a tab; `wt focus-tab` needs a tab number. Likely approach: UI Automation (COM, no cgo): list the window's tab items and select the one whose name matches the session title (Claude Code sets the tab title to it, e.g. `◑ [blip]`). Ambiguous when two tabs share a title. Phase: after Phase 7, before release, or later; user's call.
+- [ ] TODO053 Check for an `Interrupt` hook event: a summary of the hooks docs (2026-12-16) mentions one that fires when Esc ends a turn, but the name wasn't found in Claude Code 2.1.348. If a later version has it, hook it for an instant "stopped" and keep the history-file check as a fallback. Don't add an event name Claude Code doesn't know: it may reject the settings file.
+- [ ] TODO054 Check that Start with Windows survives a sign-out/sign-in: tick it in Blip's menu, sign out and back in, and Blip should be in the tray before any Claude Code session starts. (Moved from Phase 6, then out of Phase 7 at the user's request, 2026-12-16; the registry entry itself is tested.)
 - [ ] TODO028 Step 8: CI workflow (`ci.yml`).
 - [ ] TODO042 Add formatting and code checks to CI: fail if `gofmt -l` lists files; run `go vet` and `staticcheck`. Same checks runnable locally (docs/architecture.md).
 - [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop.
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### To confirm during the build
-- [ ] TODO048 Find a faster signal for ordinary permission prompts: the `permission_prompt` Notification arrives ~6–7 s after the prompt appears (TODO032), so "needs you" lags for commands and file edits. Check whether Claude Code has a hook that fires the moment a permission prompt shows (e.g. a permission-request event); if so, add it to the hook mapping and `blip install`.
 - [ ] TODO033 GitHub Actions minute allowance for the private repo.
 
 ### Before going public
@@ -56,6 +56,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO027 Phase 7 install and real-world test: `blip install` shows exactly what changes, asks y/N (`--yes` skips), backs up `settings.json`, adds Blip's hooks keeping every other key and hook in order, and says "update" when replacing older Blip hooks. `blip uninstall` removes exactly Blip's hooks (file byte-for-byte equal to the pre-Blip backup on this PC), the Run entry and `HKCU\Software\Blip`, closes the tray and deletes status files. `build.ps1` runs `blip install`. Real test with two sessions passed every transition. Hook timing in real use: ~24 ms per event, ~2 ms of it Blip's own work. (2026-12-16)
+- [x] TODO051 Uninstall removes Blip's registry entries (Run value, `HKCU\Software\Blip`). Done as part of TODO027. (2026-12-16)
+- [x] TODO048 Faster "needs you" for permission prompts: Blip now also hooks `PermissionRequest`, which Claude Code sends just before a permission prompt appears (the `permission_prompt` Notification comes ~6 s later). `blip hook` prints nothing, so the prompt is unchanged. Real test: prompt looked normal, Blip turned red instantly. (2026-12-16)
 - [x] TODO026 Phase 6 clicks and Windows integration: left-click focuses the session's window (one session) or shows a picker (several); right-click menu lists sessions, then Clear finished, Open icons folder, Start with Windows, Exit. `internal/focus` finds the window from `claude.exe` (console owner → Windows Terminal; classic console; else nearest parent with a window). `internal/setup` pins Blip next to `^` once (`IsPromoted`, remembered in `HKCU\Software\Blip`) and toggles the `Run` entry. Can't switch Windows Terminal tabs. (2026-12-16)
 - [x] TODO049 Click Blip to open a session's window. Decided: several sessions → a picker menu (not the most urgent one). Done as part of TODO026. (2026-12-16)
 - [x] TODO046 Hover text wording: title first, short states, e.g. `[blip]: needs you`; nothing open → "Blip is sleeping"; a too-long title is shortened but keeps its state. (2026-12-16)
