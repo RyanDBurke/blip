@@ -1,0 +1,189 @@
+// Package overview turns every session's status file into what the tray shows:
+// one overall state for the icon, and hover text with a line per session.
+package overview
+
+import (
+	"cmp"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/session"
+	"github.com/RyanDBurke/blip/internal/transcript"
+)
+
+// maxTip is the longest hover text Windows shows (128 UTF-16 units with the
+// terminating zero).
+const maxTip = 127
+
+// Entry is one session as the tray shows it.
+type Entry struct {
+	Title   string
+	State   session.State
+	Updated time.Time
+}
+
+// rank orders states by urgency: higher needs the user's attention sooner.
+func rank(s session.State) int {
+	switch s {
+	case session.Needs:
+		return 3
+	case session.Working:
+		return 2
+	case session.Done:
+		return 1
+	}
+	return 0 // ready, or unknown
+}
+
+// iconFor maps a session state to the dot it shows.
+func iconFor(s session.State) art.State {
+	switch s {
+	case session.Needs:
+		return art.Needs
+	case session.Working:
+		return art.Working
+	case session.Done:
+		return art.Done
+	}
+	// A session that hasn't been given a prompt yet has nothing to report.
+	return art.Sleeping
+}
+
+// label is how a state reads in the hover text.
+//
+// TODO046: final wording for every state.
+func label(s session.State) string {
+	switch s {
+	case session.Needs:
+		return "needs you"
+	case session.Working:
+		return "working"
+	case session.Done:
+		return "done"
+	}
+	return "ready"
+}
+
+// Sort puts the most urgent sessions first; among equals, the most recently
+// updated first.
+func Sort(entries []Entry) {
+	slices.SortStableFunc(entries, func(a, b Entry) int {
+		if c := cmp.Compare(rank(b.State), rank(a.State)); c != 0 {
+			return c
+		}
+		return b.Updated.Compare(a.Updated)
+	})
+}
+
+// Overall is the icon for all sessions together: the most urgent one wins.
+// No sessions means Blip is asleep.
+func Overall(entries []Entry) art.State {
+	best := art.Sleeping
+	top := -1
+	for _, e := range entries {
+		if r := rank(e.State); r > top {
+			top, best = r, iconFor(e.State)
+		}
+	}
+	return best
+}
+
+// Tip is the hover text: one line per session, most urgent first, cut to
+// what Windows can show with "+N more" for the rest. Entries must be sorted.
+func Tip(entries []Entry) string {
+	if len(entries) == 0 {
+		return "Blip: no sessions"
+	}
+	lines := make([]string, len(entries))
+	for i, e := range entries {
+		lines[i] = label(e.State) + ": " + e.Title
+	}
+	for n := len(lines); n > 0; n-- {
+		tip := strings.Join(lines[:n], "\n")
+		if n < len(lines) {
+			tip += fmt.Sprintf("\n+%d more", len(lines)-n)
+		}
+		if utf16Len(tip) <= maxTip {
+			return tip
+		}
+	}
+	// Even one line is too long: shorten it.
+	more := ""
+	if len(lines) > 1 {
+		more = fmt.Sprintf("\n+%d more", len(lines)-1)
+	}
+	return cut(lines[0], maxTip-utf16Len(more)) + more
+}
+
+// utf16Len is a string's length as Windows counts it.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r > 0xFFFF {
+			n++
+		}
+	}
+	return n
+}
+
+// cut shortens s to at most max UTF-16 units, ending in "…".
+func cut(s string, max int) string {
+	if utf16Len(s) <= max {
+		return s
+	}
+	out := []rune{}
+	n := 1 // room for "…"
+	for _, r := range s {
+		w := 1
+		if r > 0xFFFF {
+			w = 2
+		}
+		if n+w > max {
+			break
+		}
+		out = append(out, r)
+		n += w
+	}
+	return string(out) + "…"
+}
+
+// Reader builds entries from the status files, remembering transcript titles
+// between reads.
+type Reader struct {
+	Dir    string
+	titles transcript.Titles
+}
+
+// Entries reads every session, sorted most urgent first.
+func (r *Reader) Entries() []Entry {
+	statuses := session.ReadAll(r.Dir)
+	entries := make([]Entry, 0, len(statuses))
+	for _, s := range statuses {
+		entries = append(entries, Entry{Title: r.title(s), State: s.State, Updated: s.Updated})
+	}
+	Sort(entries)
+	return entries
+}
+
+// Current is the tray's icon and hover text right now.
+func (r *Reader) Current() (art.State, string) {
+	entries := r.Entries()
+	return Overall(entries), Tip(entries)
+}
+
+// title is the session's name: its /rename or generated title, else the
+// folder it runs in.
+func (r *Reader) title(s session.Status) string {
+	if t := r.titles.Title(s.TranscriptPath); t != "" {
+		return t
+	}
+	if s.Cwd != "" {
+		return filepath.Base(s.Cwd)
+	}
+	return "session " + s.SessionID[:min(8, len(s.SessionID))]
+}

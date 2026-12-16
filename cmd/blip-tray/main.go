@@ -17,6 +17,8 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/overview"
+	"github.com/RyanDBurke/blip/internal/session"
 	"github.com/RyanDBurke/blip/internal/tray"
 	"github.com/RyanDBurke/blip/internal/win"
 )
@@ -59,8 +61,8 @@ func main() {
 	}
 	defer icons.Destroy()
 
-	// TODO024: start from the sessions' real state instead of sleeping.
-	if err := tray.Run(icons, art.Sleeping); err != nil {
+	// The tray shows every session's status file, kept current as they change.
+	if err := tray.Run(icons, &overview.Reader{Dir: session.Dir()}); err != nil {
 		fatal(err)
 	}
 }
