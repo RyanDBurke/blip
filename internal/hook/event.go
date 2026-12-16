@@ -21,7 +21,7 @@ type Event struct {
 	TranscriptPath   string `json:"transcript_path"`
 	Cwd              string `json:"cwd"`
 	HookEventName    string `json:"hook_event_name"`
-	ToolName         string `json:"tool_name"`         // PreToolUse, PostToolUse
+	ToolName         string `json:"tool_name"`         // PreToolUse, PostToolUse, PermissionRequest
 	Message          string `json:"message"`           // Notification
 	NotificationType string `json:"notification_type"` // Notification
 }
@@ -53,6 +53,11 @@ func Decide(e Event) (Action, session.State, string) {
 			return Write, session.Needs, "plan approval"
 		}
 		return Ignore, "", ""
+	case "PermissionRequest":
+		// Sent just before a permission prompt appears, so "needs you" shows at
+		// once. (The permission_prompt Notification only comes ~6 s later.)
+		// `blip hook` prints nothing, so Claude Code asks the user as usual.
+		return Write, session.Needs, "permission: " + e.ToolName
 	case "Notification":
 		if needsUser(e) {
 			return Write, session.Needs, e.Message

@@ -51,6 +51,7 @@ func TestFixtures(t *testing.T) {
 		{"pre-tool-use-ask.json", session.Needs, "question"},
 		{"pre-tool-use-plan.json", session.Needs, "plan approval"},
 		{"pre-tool-use-other.json", "", ""},
+		{"permission-request.json", session.Needs, "permission: Bash"},
 		{"notification-permission.json", session.Needs, "Claude needs your permission"},
 		{"notification-idle.json", "", ""},
 		{"post-tool-use.json", session.Working, ""},

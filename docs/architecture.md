@@ -69,7 +69,7 @@ tray           → art, win, overview, focus, setup; gets its sessions through t
 overview       → session, transcript, art
 hook           → session, win
 art            → assets, win
-setup, focus, transcript, session → win (as needed)
+setup, focus, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
 ```
 
 - `win` and `assets` import nothing from this module.

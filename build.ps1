@@ -5,9 +5,10 @@
 .DESCRIPTION
     Checks and tests the code, builds blip.exe and blip-tray.exe into dist\<arch>\,
     then (for this PC's processor) stops the running Blip, copies both programs to
-    %LOCALAPPDATA%\Blip and starts the tray.
+    %LOCALAPPDATA%\Blip, starts the tray and runs `blip install`.
 
-    It does not change Claude Code's settings. (TODO027: run `blip install` here.)
+    `blip install` shows what it would change in Claude Code's settings and asks
+    first; once Blip's hooks are in, it just says so.
 
 .PARAMETER Arch
     x64 or arm64. Defaults to this PC's processor. Building for the other processor
@@ -96,3 +97,7 @@ Write-Host "Installed to $dest"
 
 Start-Process $destTray
 Write-Host 'Started Blip.'
+
+# Add Blip's hooks to Claude Code's settings (asks first; does nothing once done).
+Write-Host ''
+& (Join-Path $dest 'blip.exe') install
