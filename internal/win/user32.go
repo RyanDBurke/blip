@@ -30,6 +30,7 @@ var (
 	procGetSystemMetricsForDpi        = user32.NewProc("GetSystemMetricsForDpi")
 	procSetTimer                      = user32.NewProc("SetTimer")
 	procKillTimer                     = user32.NewProc("KillTimer")
+	procRegisterWindowMessageW        = user32.NewProc("RegisterWindowMessageW")
 )
 
 // SetTimer makes Windows send WM_TIMER (with wParam = id) to hwnd every
@@ -206,4 +207,15 @@ func SmallIconSize() int {
 		return 16
 	}
 	return int(r)
+}
+
+// RegisterWindowMessage returns the message number for a name shared by every
+// program, such as "TaskbarCreated", which Explorer broadcasts when it
+// (re)starts.
+func RegisterWindowMessage(name string) (uint32, error) {
+	r, _, err := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(name))))
+	if r == 0 {
+		return 0, callErr("RegisterWindowMessageW", err)
+	}
+	return uint32(r), nil
 }

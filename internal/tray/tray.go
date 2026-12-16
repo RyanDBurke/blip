@@ -21,6 +21,8 @@ const (
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
 	wmRefresh  = win.WM_APP + 2 // posted by the watcher: sessions may have changed
 	pulseTimer = 1              // timer ID for the working dot's pulse
+	retryTimer = 2              // timer ID for retrying a failed icon add
+	retryMs    = 2000           // time between retries
 	pulseMs    = 500            // time per pulse frame
 	menuFlags  = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | win.TPM_BOTTOMALIGN
 )
@@ -48,6 +50,10 @@ var state struct {
 	tip   string
 	shown art.State
 	frame int // which of the state's frames is showing
+
+	// taskbarCreated is the message Explorer broadcasts when it starts, e.g.
+	// after a crash or restart. Its tray starts empty, so we add the icon again.
+	taskbarCreated uint32
 }
 
 // Run shows Blip in the tray, keeps it in step with src, and blocks until the
@@ -75,7 +81,7 @@ func Run(icons *art.Icons, src Source) error {
 
 	// A hidden top-level window, never shown. (A message-only window would be
 	// lighter, but it can't receive the TaskbarCreated broadcast that tells us
-	// to re-add the icon after Explorer restarts. TODO025.)
+	// to re-add the icon after Explorer restarts.)
 	hwnd, err := win.CreateWindowEx(0, className, windows.StringToUTF16Ptr("Blip"), 0,
 		0, 0, 0, 0, 0, 0, inst)
 	if err != nil {
@@ -84,11 +90,12 @@ func Run(icons *art.Icons, src Source) error {
 	state.hwnd, state.icons, state.src = hwnd, icons, src
 	state.shown, state.tip = src.Current()
 
-	if err := addIcon(); err != nil {
-		win.DestroyWindow(hwnd)
-		return err
-	}
+	// If this fails, Blip still works; it just won't come back by itself after
+	// Explorer restarts.
+	state.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
+
 	show(state.shown, state.tip)
+	addIconOrRetry()
 
 	// The watcher runs on another thread, so it can't touch the tray itself:
 	// it posts a message, and this thread does the work in wndProc.
@@ -159,23 +166,43 @@ func addIcon() error {
 	return win.ShellNotifyIcon(win.NIM_SETVERSION, &nid)
 }
 
+// addIconOrRetry adds the icon to the tray, or if that fails (say, Blip
+// started at login before the taskbar was ready), tries again every couple of
+// seconds until it works.
+func addIconOrRetry() {
+	// An add also fails if the icon is already there (Windows sends
+	// TaskbarCreated for some display changes too); then updating it works.
+	if addIcon() == nil || updateIcon() == nil {
+		win.KillTimer(state.hwnd, retryTimer)
+		return
+	}
+	win.SetTimer(state.hwnd, retryTimer, retryMs)
+}
+
 // updateIcon sends the current frame and hover text to the tray.
-func updateIcon() {
+func updateIcon() error {
 	nid := iconData()
 	nid.UFlags = win.NIF_ICON | win.NIF_TIP | win.NIF_SHOWTIP
 	nid.HIcon = currentIcon()
 	nid.SetTip(state.tip)
-	win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
+	return win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
 }
 
 func removeIcon() {
 	win.KillTimer(state.hwnd, pulseTimer)
+	win.KillTimer(state.hwnd, retryTimer)
 	nid := iconData()
 	win.ShellNotifyIcon(win.NIM_DELETE, &nid)
 }
 
 // wndProc handles every message sent to the hidden window.
 func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	// Explorer restarted, and its new tray doesn't have our icon.
+	// (Registered message numbers aren't constants, so this can't be a case.)
+	if state.taskbarCreated != 0 && msg == state.taskbarCreated {
+		addIconOrRetry()
+		return 0
+	}
 	switch msg {
 	case wmTray:
 		if uint32(lParam&0xFFFF) == win.WM_CONTEXTMENU {
@@ -186,9 +213,12 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		refresh()
 		return 0
 	case win.WM_TIMER:
-		if wParam == pulseTimer {
+		switch wParam {
+		case pulseTimer:
 			state.frame++
 			updateIcon()
+		case retryTimer:
+			addIconOrRetry()
 		}
 		return 0
 	case win.WM_CLOSE:

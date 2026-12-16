@@ -33,7 +33,7 @@ func rank(s session.State) int {
 		return 3
 	case session.Working:
 		return 2
-	case session.Done:
+	case session.Done, session.Stopped:
 		return 1
 	}
 	return 0 // ready, or unknown
@@ -48,6 +48,8 @@ func iconFor(s session.State) art.State {
 		return art.Working
 	case session.Done:
 		return art.Done
+	case session.Stopped:
+		return art.Stopped
 	}
 	// A session that hasn't been given a prompt yet has nothing to report.
 	return art.Sleeping
@@ -64,6 +66,8 @@ func label(s session.State) string {
 		return "working"
 	case session.Done:
 		return "done"
+	case session.Stopped:
+		return "stopped"
 	}
 	return "ready"
 }
@@ -152,11 +156,12 @@ func cut(s string, max int) string {
 	return string(out) + "…"
 }
 
-// Reader builds entries from the status files, remembering transcript titles
-// between reads.
+// Reader builds entries from the status files, remembering what it read from
+// history files between reads.
 type Reader struct {
-	Dir    string
-	titles transcript.Titles
+	Dir        string
+	titles     transcript.Titles
+	interrupts transcript.Interrupts
 }
 
 // Entries reads every session, sorted most urgent first.
@@ -164,10 +169,23 @@ func (r *Reader) Entries() []Entry {
 	statuses := session.ReadAll(r.Dir)
 	entries := make([]Entry, 0, len(statuses))
 	for _, s := range statuses {
-		entries = append(entries, Entry{Title: r.title(s), State: s.State, Updated: s.Updated})
+		entries = append(entries, Entry{Title: r.title(s), State: r.state(s), Updated: s.Updated})
 	}
 	Sort(entries)
 	return entries
+}
+
+// state is the session's state, with one correction the hook can't make:
+// a session that's working or waiting on the user, whose history file ends in
+// an interrupt newer than the last hook event, was stopped with Esc.
+func (r *Reader) state(s session.Status) session.State {
+	if s.State != session.Working && s.State != session.Needs {
+		return s.State
+	}
+	if r.interrupts.Since(s.TranscriptPath, s.Updated) {
+		return session.Stopped
+	}
+	return s.State
 }
 
 // Current is the tray's icon and hover text right now.

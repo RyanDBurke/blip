@@ -1,6 +1,8 @@
 package overview
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -77,5 +79,29 @@ func TestReaderTitles(t *testing.T) {
 	icon, tip := r.Current()
 	if icon != art.Needs || tip != "needs you: [blip]\nworking: api" {
 		t.Errorf("got %v %q", icon, tip)
+	}
+}
+
+// A working session whose history file ends in an interrupt shows as stopped.
+func TestReaderStopped(t *testing.T) {
+	dir := t.TempDir()
+	history := filepath.Join(dir, "history.jsonl")
+	os.WriteFile(history, []byte(
+		`{"type":"user","timestamp":"2026-12-16T09:00:05Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`+"\n"), 0o644)
+	session.Write(dir, session.Status{SessionID: "aaaa1111", State: session.Working,
+		TranscriptPath: history, Cwd: `C:\work\api`, Updated: t0})
+	session.Write(dir, session.Status{SessionID: "bbbb2222", State: session.Done, Cwd: `C:\work\web`, Updated: t0})
+
+	r := Reader{Dir: dir}
+	icon, tip := r.Current()
+	if icon != art.Stopped || tip != "stopped: api\ndone: web" {
+		t.Errorf("got %v %q", icon, tip)
+	}
+
+	// A later hook event (a new prompt) wins over the old interrupt.
+	session.Write(dir, session.Status{SessionID: "aaaa1111", State: session.Working,
+		TranscriptPath: history, Cwd: `C:\work\api`, Updated: t0.Add(time.Minute)})
+	if icon, _ := r.Current(); icon != art.Working {
+		t.Errorf("after a new prompt got %v, want working", icon)
 	}
 }
