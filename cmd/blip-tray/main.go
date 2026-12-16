@@ -12,10 +12,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/windows"
 
-	"github.com/RyanDBurke/blip/assets"
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/tray"
 	"github.com/RyanDBurke/blip/internal/win"
@@ -47,14 +47,20 @@ func main() {
 	}
 	defer windows.CloseHandle(mutex)
 
-	icon, err := art.Icon(assets.Blip24, win.SmallIconSize())
+	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
+	// TODO045: log unreadable custom icons (they're skipped for now).
+	sources, err := art.LoadSources(filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "icons"))
+	if sources == nil {
+		fatal(err)
+	}
+	icons, err := art.NewIcons(sources, win.SmallIconSize(), art.DefaultRing)
 	if err != nil {
 		fatal(err)
 	}
-	defer win.DestroyIcon(icon)
+	defer icons.Destroy()
 
-	// TODO024: hover text from the sessions' titles and states.
-	if err := tray.Run(icon, "Blip"); err != nil {
+	// TODO024: start from the sessions' real state instead of sleeping.
+	if err := tray.Run(icons, art.Sleeping); err != nil {
 		fatal(err)
 	}
 }

@@ -1,20 +1,94 @@
 package art
 
 import (
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"os"
+	"path/filepath"
+
 	"golang.org/x/sys/windows"
 
+	"github.com/RyanDBurke/blip/assets"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// Icon makes a size×size Windows icon from PNG art: it trims the art's empty
-// margin, then fits it to the square. Free the icon with win.DestroyIcon.
+// Custom art file names, looked for in the user's icons folder.
+var overrideFiles = []string{"blip-24.png", "blip-16.png"}
+
+// LoadSources returns Blip's art, trimmed of empty margins, biggest first.
 //
-// TODO022: add the state dot and custom icon overrides.
-func Icon(pngBytes []byte, size int) (windows.Handle, error) {
-	img, err := Decode(pngBytes)
-	if err != nil {
-		return 0, err
+// If dir holds custom art (blip-24.png and/or blip-16.png), that replaces the
+// built-in art entirely. Custom files that can't be read are skipped and
+// reported in the returned error; the built-in art is used if none work.
+func LoadSources(dir string) ([]*image.NRGBA, error) {
+	var custom []*image.NRGBA
+	var problems []error
+	if dir != "" {
+		for _, name := range overrideFiles {
+			path := filepath.Join(dir, name)
+			b, err := os.ReadFile(path)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err == nil {
+				var img *image.NRGBA
+				if img, err = Decode(b); err == nil {
+					custom = append(custom, Trim(img))
+					continue
+				}
+			}
+			problems = append(problems, fmt.Errorf("custom icon %s: %w", path, err))
+		}
 	}
-	fitted := Fit(Trim(img), size)
-	return win.CreateIconFromBGRA(size, size, BGRA(fitted))
+	if len(custom) > 0 {
+		return custom, errors.Join(problems...)
+	}
+
+	builtIn, err := Decode(assets.Blip24)
+	if err != nil {
+		return nil, fmt.Errorf("built-in art: %w", err) // only if the build is broken
+	}
+	return []*image.NRGBA{Trim(builtIn)}, errors.Join(problems...)
+}
+
+// Icons holds a Windows icon for every frame of every state, at one size.
+type Icons struct {
+	Size   int
+	frames map[State][]windows.Handle
+}
+
+// NewIcons renders every state's frames at size and makes Windows icons of
+// them. Call Destroy when done.
+func NewIcons(sources []*image.NRGBA, size int, ringColor color.NRGBA) (*Icons, error) {
+	ic := &Icons{Size: size, frames: map[State][]windows.Handle{}}
+	for _, s := range States {
+		for _, fill := range Frames(s) {
+			img := Render(sources, size, fill, ringColor)
+			h, err := win.CreateIconFromBGRA(size, size, BGRA(img))
+			if err != nil {
+				ic.Destroy()
+				return nil, fmt.Errorf("icon for %s: %w", s, err)
+			}
+			ic.frames[s] = append(ic.frames[s], h)
+		}
+	}
+	return ic, nil
+}
+
+// Frames returns a state's icons: two for Working and Needs, which
+// alternate, one for the rest.
+func (ic *Icons) Frames(s State) []windows.Handle {
+	return ic.frames[s]
+}
+
+// Destroy frees all the icons.
+func (ic *Icons) Destroy() {
+	for _, hs := range ic.frames {
+		for _, h := range hs {
+			win.DestroyIcon(h)
+		}
+	}
+	ic.frames = nil
 }

@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO046`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO047`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -21,17 +21,16 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 ### Art
 - [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it.
 - [ ] TODO015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
-- [ ] TODO016 Pick the dot's ring color once the coat color is known.
-- [ ] TODO017 Decide the `stopped` (Esc) dot: reuse green, or its own color.
+- [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison.
 
 ### Later, maybe
 - [ ] TODO018 Faces per state (working, needs you, done, sleeping) on top of the dot.
 - [ ] TODO019 Dot shapes per state as a color-blind aid, if faces aren't added.
 
 ### Build (in order; grouped into phases in `docs/phase.md`; don't start until the user says to begin coding)
-- [ ] TODO022 Step 2: art. Trim-and-scale the art, add the state dots, preview sheet on dark and light. **Checkpoint:** user approves.
 - [ ] TODO023 Step 3: reporter. Fake events per hook type; confirm real hook input fields (TODO031).
 - [ ] TODO024 Step 4: tray app. State icons, hover text, titles, sleeping.
+- [ ] TODO046 Write the hover text (tooltip) wording for every state: sleeping, done, stopped, working, needs you, plus the per-session line format and the "+N more" overflow. Replaces the test wording "Blip: <state>" in `internal/tray`. Must fit in 127 characters.
 - [ ] TODO025 Step 5: edge cases. Esc detection, closed-terminal cleanup, Explorer restart.
 - [ ] TODO026 Step 6: clicks. Focus, menus, pinning, Start with Windows.
 - [ ] TODO027 Step 7: install and real-world test. **Checkpoint:** tell the user before `install` edits `settings.json`. Time the reporter.
@@ -61,6 +60,8 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO022 Phase 2 icons and dots: smooth shrinking, state dot with light ring, one icon per state (working and needs you blink), stopped shares green, custom art from `%LOCALAPPDATA%\Blip\icons`, `tools/preview` sheet, temporary "Show state (test)" menu. User approved the preview and every state in the tray. (2026-12-16)
+- [x] TODO017 Decided the `stopped` (Esc) dot reuses done's green; the hover text says "stopped". (2026-12-16)
 - [x] TODO021 Phase 1 skeleton: Go module, `blip.exe` (stub) + `blip-tray.exe` (tray icon, right-click → Exit, single instance, `--quit`), art trim-and-fit, `build.ps1`. Exit check passed; user confirmed the icon and Exit by hand. (2026-12-16)
 - [x] TODO041 Added `.gitattributes`: LF in the repo, CRLF for `.ps1`, PNG/ICO/SYSO binary; renormalized tracked files. (2026-12-16)
 - [x] TODO020 Installed Go 1.27.5 with winget. (2026-12-16)
