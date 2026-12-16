@@ -1,0 +1,146 @@
+// Package win declares the Windows API functions, structs and constants that
+// golang.org/x/sys/windows doesn't provide.
+//
+// Every raw call into a Windows DLL stays inside this package. Callers get
+// small typed Go functions that return a Go error instead.
+package win
+
+import "golang.org/x/sys/windows"
+
+// Window messages.
+const (
+	WM_NULL        = 0x0000
+	WM_DESTROY     = 0x0002
+	WM_CLOSE       = 0x0010
+	WM_CONTEXTMENU = 0x007B
+	WM_COMMAND     = 0x0111
+	WM_APP         = 0x8000
+)
+
+// Shell_NotifyIcon messages and flags.
+const (
+	NIM_ADD        = 0x0
+	NIM_MODIFY     = 0x1
+	NIM_DELETE     = 0x2
+	NIM_SETVERSION = 0x4
+
+	NIF_MESSAGE   = 0x01
+	NIF_ICON      = 0x02
+	NIF_TIP       = 0x04
+	NIF_SHOWTIP   = 0x80
+	NOTIFYICON_V4 = 4 // NOTIFYICON_VERSION_4
+
+	// NIN_SELECT is sent (in the low word of lParam) when the icon is left-clicked.
+	NIN_SELECT = 0x0400
+)
+
+// Menu flags.
+const (
+	MF_STRING       = 0x0000
+	TPM_RIGHTBUTTON = 0x0002
+	TPM_BOTTOMALIGN = 0x0020
+	TPM_NONOTIFY    = 0x0080
+	TPM_RETURNCMD   = 0x0100
+)
+
+// System metrics and DPI.
+const (
+	SM_CXSMICON = 49
+
+	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is the handle value -4.
+	DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ^uintptr(3)
+)
+
+// GDI constants.
+const (
+	BI_RGB         = 0
+	DIB_RGB_COLORS = 0
+)
+
+// POINT is a screen position in pixels.
+type POINT struct {
+	X, Y int32
+}
+
+// MSG is a message from a thread's message queue.
+type MSG struct {
+	Hwnd     windows.HWND
+	Message  uint32
+	WParam   uintptr
+	LParam   uintptr
+	Time     uint32
+	Pt       POINT
+	LPrivate uint32
+}
+
+// WNDCLASSEXW describes a window class for RegisterClassEx.
+type WNDCLASSEXW struct {
+	CbSize     uint32
+	Style      uint32
+	WndProc    uintptr
+	ClsExtra   int32
+	WndExtra   int32
+	Instance   windows.Handle
+	Icon       windows.Handle
+	Cursor     windows.Handle
+	Background windows.Handle
+	MenuName   *uint16
+	ClassName  *uint16
+	IconSm     windows.Handle
+}
+
+// NOTIFYICONDATAW describes a tray icon for Shell_NotifyIcon.
+// Go lays out struct fields with the same padding as C, so this matches the
+// Windows header on both x64 and ARM64 (checked in types_test.go).
+type NOTIFYICONDATAW struct {
+	CbSize           uint32
+	Hwnd             windows.HWND
+	UID              uint32
+	UFlags           uint32
+	UCallbackMessage uint32
+	HIcon            windows.Handle
+	SzTip            [128]uint16
+	DwState          uint32
+	DwStateMask      uint32
+	SzInfo           [256]uint16
+	UVersion         uint32 // a union with uTimeout in C
+	SzInfoTitle      [64]uint16
+	DwInfoFlags      uint32
+	GuidItem         windows.GUID
+	HBalloonIcon     windows.Handle
+}
+
+// SetTip copies s into SzTip, cut to fit (Windows allows 127 characters).
+func (n *NOTIFYICONDATAW) SetTip(s string) {
+	u := windows.StringToUTF16(s) // includes the trailing zero
+	if len(u) > len(n.SzTip) {
+		u = u[:len(n.SzTip)]
+		u[len(u)-1] = 0
+	}
+	n.SzTip = [128]uint16{}
+	copy(n.SzTip[:], u)
+}
+
+// BITMAPINFOHEADER describes a device-independent bitmap.
+type BITMAPINFOHEADER struct {
+	Size          uint32
+	Width         int32
+	Height        int32
+	Planes        uint16
+	BitCount      uint16
+	Compression   uint32
+	SizeImage     uint32
+	XPelsPerMeter int32
+	YPelsPerMeter int32
+	ClrUsed       uint32
+	ClrImportant  uint32
+}
+
+// ICONINFO describes an icon for CreateIconIndirect.
+type ICONINFO struct {
+	FIcon    int32 // 1 = icon, 0 = cursor
+	XHotspot uint32
+	YHotspot uint32
+	HbmMask  windows.Handle
+	HbmColor windows.Handle
+}

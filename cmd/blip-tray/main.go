@@ -1,0 +1,70 @@
+// Command blip-tray shows Blip in the Windows taskbar tray.
+//
+// It's built as a GUI program (-ldflags -H=windowsgui), so it never opens a
+// console window. Only one copy runs at a time.
+//
+// Usage:
+//
+//	blip-tray          start (or do nothing if already running)
+//	blip-tray --quit   ask the running copy to close
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"golang.org/x/sys/windows"
+
+	"github.com/RyanDBurke/blip/assets"
+	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/tray"
+	"github.com/RyanDBurke/blip/internal/win"
+)
+
+// version is set at build time by build.ps1 (-ldflags -X main.version=...).
+var version = "dev"
+
+// mutexName is a named lock in this Windows session; whichever copy creates
+// it first is the one that runs.
+const mutexName = `Local\Blip.Tray`
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--quit" {
+		tray.Quit()
+		return
+	}
+
+	// Must happen before any window exists. Failure only means blurrier
+	// scaling on high-DPI screens, so carry on.
+	_ = win.SetPerMonitorDPIAware()
+
+	mutex, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(mutexName))
+	if err == windows.ERROR_ALREADY_EXISTS {
+		return // another copy is already running
+	}
+	if err != nil {
+		fatal(fmt.Errorf("create mutex: %w", err))
+	}
+	defer windows.CloseHandle(mutex)
+
+	icon, err := art.Icon(assets.Blip24, win.SmallIconSize())
+	if err != nil {
+		fatal(err)
+	}
+	defer win.DestroyIcon(icon)
+
+	// TODO024: hover text from the sessions' titles and states.
+	if err := tray.Run(icon, "Blip"); err != nil {
+		fatal(err)
+	}
+}
+
+// fatal shows the error in a message box (a GUI program has no console to
+// print to) and exits.
+//
+// TODO045: decide whether errors also go to a log file.
+func fatal(err error) {
+	text := windows.StringToUTF16Ptr(fmt.Sprintf("Blip %s couldn't start:\n\n%v", version, err))
+	windows.MessageBox(0, text, windows.StringToUTF16Ptr("Blip"), windows.MB_OK|windows.MB_ICONERROR)
+	os.Exit(1)
+}

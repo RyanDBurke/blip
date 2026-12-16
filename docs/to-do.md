@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO041`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO046`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -19,8 +19,8 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 ## Open
 
 ### Art
-- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it.
-- [ ] TODO015 **User:** make a hand-tuned 16×16 version, `icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
+- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it.
+- [ ] TODO015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
 - [ ] TODO016 Pick the dot's ring color once the coat color is known.
 - [ ] TODO017 Decide the `stopped` (Esc) dot: reuse green, or its own color.
 
@@ -29,8 +29,6 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO019 Dot shapes per state as a color-blind aid, if faces aren't added.
 
 ### Build (in order; grouped into phases in `docs/phase.md`; don't start until the user says to begin coding)
-- [ ] TODO020 Install Go: `winget install GoLang.Go`.
-- [ ] TODO021 Step 1: skeleton. Go module, `blip.exe` + `blip-tray.exe`, static tray icon from `icons/24/blip.png`, `build.ps1`.
 - [ ] TODO022 Step 2: art. Trim-and-scale the art, add the state dots, preview sheet on dark and light. **Checkpoint:** user approves.
 - [ ] TODO023 Step 3: reporter. Fake events per hook type; confirm real hook input fields (TODO031).
 - [ ] TODO024 Step 4: tray app. State icons, hover text, titles, sleeping.
@@ -38,6 +36,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO026 Step 6: clicks. Focus, menus, pinning, Start with Windows.
 - [ ] TODO027 Step 7: install and real-world test. **Checkpoint:** tell the user before `install` edits `settings.json`. Time the reporter.
 - [ ] TODO028 Step 8: CI workflow (`ci.yml`).
+- [ ] TODO042 Add formatting and code checks to CI: fail if `gofmt -l` lists files; run `go vet` and `staticcheck`. Same checks runnable locally (docs/architecture.md).
 - [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop.
 - [ ] TODO030 Step 10: go public (user's call).
 
@@ -52,6 +51,8 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO036 Pick the winget package ID (e.g. `RyanDBurke.Blip`); first winget submission.
 - [ ] TODO037 Decide on code signing (antivirus and SmartScreen warnings).
 - [ ] TODO038 Add a license.
+- [ ] TODO044 Embed a program icon and manifest in both exes (what Explorer and Task Manager show), e.g. a `.syso` resource. DPI awareness is already set in code, so this is cosmetic.
+- [ ] TODO045 Decide whether `blip-tray` writes a log file, and where (e.g. `%LOCALAPPDATA%\Blip\blip.log`). Today a startup failure shows a message box.
 
 ## Shelved
 - TODO013 Showing state with body color, a collar/bandana, an outline, or expression only. Corner dot chosen instead. (2026-12-16)
@@ -60,6 +61,10 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO021 Phase 1 skeleton: Go module, `blip.exe` (stub) + `blip-tray.exe` (tray icon, right-click → Exit, single instance, `--quit`), art trim-and-fit, `build.ps1`. Exit check passed; user confirmed the icon and Exit by hand. (2026-12-16)
+- [x] TODO041 Added `.gitattributes`: LF in the repo, CRLF for `.ps1`, PNG/ICO/SYSO binary; renormalized tracked files. (2026-12-16)
+- [x] TODO020 Installed Go 1.27.5 with winget. (2026-12-16)
+- [x] TODO043 Adopted the Go layout conventions (`cmd/`, `internal/`, `assets/`, `testdata/`; no `pkg/`), moved the art to `assets/icons/24/blip.png`, and started `docs/architecture.md` for coding conventions. (2026-12-16)
 - [x] TODO040 Decided one branch per phase, named `phase-<3-digit number>-<name>`; created and checked out `phase-001-setup-and-skeleton`. (2026-12-16)
 - [x] TODO039 Wrote the phase plan, `docs/phase.md` (gitignored): Phases 1–10 plus an Art track, each with its to-do IDs and exit check. (2026-12-16)
 - [x] TODO009 Took in the 24×24 art as `icons/24/blip.png`; decided one 24×24 source is used on all devices and scaled to fit. Removed the old 16×16 draft (identical to the new art's center). (2026-12-16)

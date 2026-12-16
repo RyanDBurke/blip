@@ -1,0 +1,154 @@
+# Architecture and coding conventions
+
+How Blip's code is organized and the rules it follows. Read this before writing code. When a coding decision is made or changed, update this file in the same change.
+
+Task IDs like `TODO042` refer to `docs/to-do.md`.
+
+## Overview
+
+Blip is two Windows programs built from one Go module:
+
+```
+Claude Code ──(event JSON on stdin)──▶ blip.exe hook
+                                            │ writes
+                                            ▼
+                      %LOCALAPPDATA%\Blip\sessions\<session-id>.json
+                                            │ watches
+                                            ▼
+                            blip-tray.exe ──▶ tray icon + hover text
+```
+
+- **`blip.exe`**: a console program. `blip hook` is run by Claude Code's hooks on every event; `blip install` and `blip uninstall` manage those hooks.
+- **`blip-tray.exe`**: a GUI program with no visible window. It owns the tray icon and reads the status files.
+- They talk only through the status files, never directly. Either can run without the other.
+
+## Layout
+
+Follows the Go team's guide, [Organizing a Go module](https://go.dev/doc/modules/layout): `cmd/` for each program, `internal/` for everything else. `assets/` and `docs/` are borrowed from [golang-standards/project-layout](https://github.com/golang-standards/project-layout), a popular community layout that is **not** an official standard.
+
+```
+blip/
+├── go.mod
+├── cmd/
+│   ├── blip/            console program: hook, install, uninstall
+│   └── blip-tray/       tray program (GUI subsystem)
+├── internal/            all real code; can't be imported by other modules
+│   ├── hook/            parse a hook event, write the status file, start the tray
+│   ├── session/         status file format, atomic reads and writes
+│   ├── transcript/      titles and interrupt detection from Claude Code history files
+│   ├── tray/            hidden window, message loop, tray icon, menus, timers
+│   ├── art/             art → Windows icons: trim, scale, state dot; custom overrides
+│   ├── focus/           find and focus the right terminal window
+│   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
+│   └── win/             Windows API declarations missing from x/sys/windows
+├── assets/              package assets: embeds icons/ for any package to use
+│   └── icons/24/blip.png
+├── docs/
+├── build.ps1            local build and install
+└── .github/workflows/
+```
+
+Rules:
+- **`cmd/*/main.go` stays thin**: parse arguments, call into `internal/`, exit. No logic worth testing lives there.
+- **Everything else goes in `internal/`.** Blip is an app, not a library, so there is **no `pkg/`**.
+- **Few, meaningful packages.** A package is a responsibility, not a file type. Don't create `util`, `common`, `helpers` or `models`. Merge a package back if it ends up tiny.
+- **Embedded files live in `assets/`.** `//go:embed` can only reach files in the package's own folder or below, so the art sits in a small `assets` package that other packages import.
+- **Test samples go in `testdata/`** next to the code that uses them (e.g. `internal/hook/testdata/`). Go tools ignore those folders when building.
+- No `/src`, `/build`, `/scripts` or `/test` folders. `build.ps1` stays at the root because it's the one command developers run.
+
+### Who imports whom
+
+```
+cmd/blip       → hook, setup
+cmd/blip-tray  → tray
+tray           → session, transcript, art, focus, setup, win
+hook           → session, win
+art            → assets, win
+setup, focus, transcript, session → win (as needed)
+```
+
+- `win` and `assets` import nothing from this module.
+- `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
+- No import cycles (Go refuses to build them anyway).
+
+## Dependencies
+
+- Go standard library, plus **`golang.org/x/sys/windows`** (maintained by the Go team).
+- Adding any other module needs a reason written here, in this section.
+- **No cgo** (`CGO_ENABLED=0`). This keeps builds free of a C compiler and lets any machine build both x64 and ARM64.
+- Developer tools (e.g. `staticcheck`) are recorded with `go.mod`'s `tool` directive, so everyone runs the same version with `go tool <name>`.
+
+## Windows API calls
+
+"Windows API" here means functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32). They are local calls; **Blip makes no network calls at all.**
+
+- Use `golang.org/x/sys/windows` when it already has the function or constant.
+- Otherwise declare it in `internal/win`, loading DLLs with `windows.NewLazySystemDLL` (System32 only, never the current folder).
+- Wrap every raw call in a small typed Go function that converts arguments and returns a Go `error`. Raw `uintptr` calls don't leave `internal/win`.
+- Check every return value that can signal failure.
+- All window and tray work happens on **one OS thread**: the tray's `main` calls `runtime.LockOSThread()` before creating the window and runs the message loop there. Other goroutines send work to it rather than touching windows directly.
+- **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. This avoids a resource-file tool and dependency.
+- The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
+- Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
+- Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray`. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
+
+## The two programs
+
+| | `blip.exe` | `blip-tray.exe` |
+|---|---|---|
+| Windows subsystem | console | GUI (`-ldflags "-H=windowsgui"`) |
+| Runs | per hook event, or by hand | continuously, one copy (named mutex) |
+| Output | `install`/`uninstall` print to the terminal; `hook` prints **nothing** | none |
+
+Why two: a GUI program can't print to the terminal or ask `y/N`, and a console program started at login flashes a window.
+
+### Hard rules for `blip hook`
+
+- **Always exit 0**, and recover from panics. A failing hook must never disturb Claude Code.
+- **Print nothing** to stdout or stderr. On some events Claude Code passes hook output to the model.
+- **Be fast**: target under ~15 ms. No transcript parsing, no icon work, nothing slow.
+- Start `blip-tray.exe` fully detached if it isn't running, so Claude Code never waits on it.
+
+## Files and data
+
+- Status files are JSON, one per session, in `%LOCALAPPDATA%\Blip\sessions\`.
+- **Write atomically:** write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
+- Treat unreadable or partial files as "skip for now", never as a crash.
+- Use `encoding/json` with explicit struct tags (`json:"sessionId"`).
+- When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing).
+
+## Errors
+
+- Return errors; don't panic for expected failures (missing file, closed process, denied registry key).
+- Add context when passing an error up: `fmt.Errorf("read status %s: %w", path, err)`.
+- Panics are for programmer mistakes only; the hook and the tray's top level recover from them.
+
+## Style
+
+- **`gofmt`** on every file; CI rejects unformatted code (TODO042).
+- **`go vet`** and **`staticcheck`** clean (TODO042).
+- Names follow [Effective Go](https://go.dev/doc/effective_go#names) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): short lowercase package names, no underscores, `MixedCaps`, no stutter (`session.File`, not `session.SessionFile`).
+- Every exported identifier has a doc comment starting with its name.
+- Keep code plain. Add a short comment where a Go idiom or a Windows quirk isn't obvious from the code.
+- **Task comments carry an ID:** `// TODO015: <short note>`, never a bare `TODO`. See `CLAUDE.md`.
+- Line endings are LF in the repo (`.gitattributes`, TODO041).
+
+## Testing
+
+- `go test ./...` runs everything. The project is Windows-only, so tests and CI run on Windows.
+- Prefer table-driven tests for anything with several cases (hook event → state, title selection, interrupt detection, icon fitting).
+- Sample inputs (hook payloads, transcript snippets, PNGs) go in the package's `testdata/`.
+- Code that needs real windows, the tray or the registry is kept thin and checked by hand in the phase's exit check; the logic around it is pulled out into plain functions that can be unit tested.
+
+## Building
+
+- `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
+- `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored).
+- Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
+- The version is `git describe --tags --always --dirty`, stamped into both programs with `-X main.version=...`.
+- Releases are built by GitHub Actions, not by hand.
+
+## Open decisions
+
+- How to embed a program icon and manifest in the exes (what Explorer shows for the file). Not needed to run; decide before going public (TODO044).
+- Whether the tray writes a log file, and where (TODO045). For now, a startup failure shows a message box.
