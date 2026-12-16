@@ -11,6 +11,8 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/RyanDBurke/blip/internal/hook"
 )
 
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
@@ -33,9 +35,7 @@ func main() {
 
 	switch cmd := os.Args[1]; cmd {
 	case "hook":
-		// TODO023: write the session's status file and start the tray.
-		// Whatever it does, `blip hook` must print nothing and exit 0.
-		return
+		runHook()
 	case "install", "uninstall":
 		// TODO027: edit Claude Code's settings.json (with confirmation).
 		fmt.Fprintf(os.Stderr, "blip %s isn't implemented yet.\n", cmd)
@@ -48,4 +48,17 @@ func main() {
 		fmt.Fprintf(os.Stderr, "blip: unknown command %q\n\n%s", cmd, usage)
 		os.Exit(2)
 	}
+}
+
+// runHook handles one Claude Code hook event. Whatever happens, it prints
+// nothing and exits 0: some hook output reaches Claude, and a failing hook
+// must never disturb a session.
+func runHook() {
+	defer func() {
+		recover() // a bug in Blip must not break Claude Code
+		os.Exit(0)
+	}()
+
+	// TODO045: log errors somewhere instead of dropping them.
+	_ = hook.Handle(os.Stdin, hook.DefaultDeps())
 }
