@@ -40,17 +40,17 @@ func TestOverall(t *testing.T) {
 
 func TestSortAndTip(t *testing.T) {
 	entries := []Entry{
-		{"old done", session.Done, t0},
-		{"api", session.Working, t0},
-		{"new done", session.Done, t0.Add(time.Minute)},
-		{"blip", session.Needs, t0},
+		{Title: "old done", State: session.Done, Updated: t0},
+		{Title: "api", State: session.Working, Updated: t0},
+		{Title: "new done", State: session.Done, Updated: t0.Add(time.Minute)},
+		{Title: "blip", State: session.Needs, Updated: t0},
 	}
 	Sort(entries)
-	want := "needs you: blip\nworking: api\ndone: new done\ndone: old done"
+	want := "blip: needs you\napi: working\nnew done: done\nold done: done"
 	if got := Tip(entries); got != want {
 		t.Errorf("tip:\n%s\nwant:\n%s", got, want)
 	}
-	if got := Tip(nil); got != "Blip: no sessions" {
+	if got := Tip(nil); got != "Blip is sleeping" {
 		t.Errorf("empty tip %q", got)
 	}
 }
@@ -65,7 +65,7 @@ func TestTipFitsWindowsLimit(t *testing.T) {
 		t.Errorf("tip too long or missing +N more (%d): %q", utf16Len(tip), tip)
 	}
 	long := Tip([]Entry{{Title: strings.Repeat("é", 300), State: session.Done}, {Title: "b", State: session.Done}})
-	if utf16Len(long) > maxTip || !strings.Contains(long, "…\n+1 more") {
+	if utf16Len(long) > maxTip || !strings.Contains(long, "…: done\n+1 more") {
 		t.Errorf("long title not cut (%d): %q", utf16Len(long), long)
 	}
 }
@@ -77,7 +77,7 @@ func TestReaderTitles(t *testing.T) {
 		TranscriptPath: "../transcript/testdata/renamed.jsonl", Cwd: `C:\work\blip`, Updated: t0})
 	r := Reader{Dir: dir}
 	icon, tip := r.Current()
-	if icon != art.Needs || tip != "needs you: [blip]\nworking: api" {
+	if icon != art.Needs || tip != "[blip]: needs you\napi: working" {
 		t.Errorf("got %v %q", icon, tip)
 	}
 }
@@ -94,7 +94,7 @@ func TestReaderStopped(t *testing.T) {
 
 	r := Reader{Dir: dir}
 	icon, tip := r.Current()
-	if icon != art.Stopped || tip != "stopped: api\ndone: web" {
+	if icon != art.Stopped || tip != "api: stopped\nweb: done" {
 		t.Errorf("got %v %q", icon, tip)
 	}
 
@@ -103,5 +103,29 @@ func TestReaderStopped(t *testing.T) {
 		TranscriptPath: history, Cwd: `C:\work\api`, Updated: t0.Add(time.Minute)})
 	if icon, _ := r.Current(); icon != art.Working {
 		t.Errorf("after a new prompt got %v, want working", icon)
+	}
+}
+
+func TestClearFinished(t *testing.T) {
+	dir := t.TempDir()
+	history := filepath.Join(dir, "history.jsonl")
+	os.WriteFile(history, []byte(
+		`{"type":"user","timestamp":"2026-12-16T09:00:05Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`+"\n"), 0o644)
+	for id, st := range map[string]session.State{
+		"done1": session.Done, "work1": session.Working, "need1": session.Needs, "ready1": session.Ready,
+	} {
+		session.Write(dir, session.Status{SessionID: id, State: st, Cwd: `C:\w\` + id, Updated: t0})
+	}
+	// Working per the hook, but stopped with Esc: counts as finished.
+	session.Write(dir, session.Status{SessionID: "stop1", State: session.Working, TranscriptPath: history, Updated: t0})
+
+	r := Reader{Dir: dir}
+	r.ClearFinished()
+	var left []string
+	for _, e := range r.Entries() {
+		left = append(left, e.ID)
+	}
+	if strings.Join(left, " ") != "need1 work1 ready1" {
+		t.Errorf("left %v, want [need1 work1 ready1]", left)
 	}
 }

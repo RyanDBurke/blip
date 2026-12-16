@@ -65,7 +65,7 @@ Rules:
 cmd/blip       → hook, setup
 cmd/blip-tray  → tray, overview, session, art, win
 tools/preview  → art
-tray           → art, win (later also focus, setup); gets its state through the `tray.Source` interface, which `overview` satisfies
+tray           → art, win, overview, focus, setup; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art
 hook           → session, win
 art            → assets, win
@@ -78,7 +78,7 @@ setup, focus, transcript, session → win (as needed)
 
 ## Dependencies
 
-- Go standard library, plus **`golang.org/x/sys/windows`** (maintained by the Go team).
+- Go standard library, plus **`golang.org/x/sys/windows`** (maintained by the Go team). Its `registry` subpackage is used for registry access.
 - Adding any other module needs a reason written here, in this section.
 - **No cgo** (`CGO_ENABLED=0`). This keeps builds free of a C compiler and lets any machine build both x64 and ARM64.
 - Developer tools (e.g. `staticcheck`) are recorded with `go.mod`'s `tool` directive, so everyone runs the same version with `go tool <name>`.
@@ -95,6 +95,8 @@ setup, focus, transcript, session → win (as needed)
 - **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. This avoids a resource-file tool and dependency.
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
 - Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
+- **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code). It can't switch Windows Terminal tabs.
+- **Registry:** Blip's own settings live under `HKCU\Software\Blip`. Pinning sets `IsPromoted` in `HKCU\Control Panel\NotifyIconSettings` **once** (first run) so a later choice by the user sticks. Start with Windows is the `Blip` value under `HKCU\...\CurrentVersion\Run`.
 - The tray re-adds its icon on the `TaskbarCreated` broadcast (Explorer restarted) and retries on a timer if adding fails at startup.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
 - Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray`. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
