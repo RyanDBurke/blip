@@ -5,14 +5,20 @@
 //
 // Usage:
 //
-//	blip-tray          start (or do nothing if already running)
-//	blip-tray --quit   ask the running copy to close
+//	blip-tray            start (or do nothing if already running)
+//	blip-tray --quit     ask the running copy to close
+//	blip-tray --replace  start once the running copy has exited (used when
+//	                     a tray hands over to another copy of itself)
+//
+// Installed with winget, it runs from a copy in %LOCALAPPDATA%\Blip so
+// winget can upgrade and uninstall it (see internal/setup/winget.go).
 package main
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -20,6 +26,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/session"
+	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/tray"
 	"github.com/RyanDBurke/blip/internal/win"
 )
@@ -41,27 +48,72 @@ func main() {
 		}
 	}()
 
-	if len(os.Args) > 1 && os.Args[1] == "--quit" {
-		tray.Quit()
-		return
+	replacing := false // started by a tray that's restarting: wait for it to go
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--quit":
+			tray.Quit()
+			return
+		case "--replace":
+			replacing = true
+		}
 	}
 
 	// Must happen before any window exists. Failure only means blurrier
 	// scaling on high-DPI screens, so carry on.
 	_ = win.SetPerMonitorDPIAware()
 
-	mutex, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(mutexName))
-	if err == windows.ERROR_ALREADY_EXISTS {
+	mutex := takeTurn(replacing)
+	if mutex == 0 {
 		return // another copy is already running
 	}
-	if err != nil {
-		fatal(fmt.Errorf("create mutex: %w", err))
+	defer func() {
+		if mutex != 0 {
+			windows.CloseHandle(mutex)
+		}
+	}()
+
+	// Installed with winget? Run from a copy in Blip's home folder, so
+	// winget can upgrade and uninstall (TODO061; see internal/setup/winget.go).
+	home := filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip")
+	exe, _ := os.Executable()
+	wingetTray := setup.WingetTray()
+	var other string // where to hand over to, if anywhere
+	switch setup.PlanTrayStart(exe, home, wingetTray) {
+	case setup.MoveHome:
+		if err := setup.MoveTrayHome(exe, home); err != nil {
+			logfile.Printf("copy tray home: %v (running from %s)", err, exe)
+		} else {
+			other = setup.HomeTray(home)
+		}
+	case setup.Refresh:
+		other = wingetTray
 	}
-	defer windows.CloseHandle(mutex)
+	if other != "" {
+		var err error
+		if mutex, err = handOver(mutex, other); err == nil {
+			return // the other copy runs now
+		}
+		logfile.Printf("start %s: %v", other, err)
+		if mutex == 0 {
+			return // something else took over meanwhile
+		}
+	}
+	if wingetTray != "" {
+		// When winget upgrades or uninstalls Blip, restart or close.
+		go setup.WatchTray(wingetTray, 5*time.Second, func(gone bool) {
+			if !gone {
+				if err := setup.StartProgram(wingetTray, "--replace"); err != nil {
+					logfile.Printf("restart after upgrade: %v", err)
+				}
+			}
+			tray.Quit()
+		})
+	}
 
 	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
 	// Unreadable custom files are skipped and logged.
-	iconsDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "icons")
+	iconsDir := filepath.Join(home, "icons")
 	sources, err := art.LoadSources(iconsDir)
 	if sources == nil {
 		fatal(err)
@@ -79,6 +131,40 @@ func main() {
 	if err := tray.Run(icons, &overview.Reader{Dir: session.Dir()}, iconsDir); err != nil {
 		fatal(err)
 	}
+}
+
+// takeTurn takes the single-instance lock and returns it, or returns 0 if
+// another copy holds it. When wait is set (a tray restarting hands over to
+// this one), it waits up to 10 seconds for the other copy to exit.
+func takeTurn(wait bool) windows.Handle {
+	for range 50 {
+		h, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(mutexName))
+		if err == nil {
+			return h
+		}
+		if h != 0 {
+			windows.CloseHandle(h)
+		}
+		if err != windows.ERROR_ALREADY_EXISTS {
+			fatal(fmt.Errorf("create mutex: %w", err))
+		}
+		if !wait {
+			return 0
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return 0
+}
+
+// handOver lets go of the lock and starts exe to run in this tray's place,
+// returning 0. If exe can't start, it returns the error and the lock taken
+// back (0 if another copy got it first), so this tray can keep running.
+func handOver(mutex windows.Handle, exe string) (windows.Handle, error) {
+	windows.CloseHandle(mutex)
+	if err := setup.StartProgram(exe, "--replace"); err != nil {
+		return takeTurn(false), err
+	}
+	return 0, nil
 }
 
 // fatal logs the error, shows it in a message box (a GUI program has no

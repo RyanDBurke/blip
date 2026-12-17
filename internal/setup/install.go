@@ -108,6 +108,9 @@ func Install(o Options) error {
 			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
 		}
 		fmt.Fprintf(w, "Copied Blip's programs to %s.\n", o.DataDir)
+		if o.System {
+			forgetWingetTray() // the home tray is now this install's, not winget's copy
+		}
 		if restart {
 			startTray(o.DataDir)
 		}

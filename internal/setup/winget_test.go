@@ -1,0 +1,133 @@
+package setup
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// wingetLayout makes a fake winget package folder and a Blip home folder,
+// each with a blip-tray.exe holding the given contents ("" for none).
+func wingetLayout(t *testing.T, wingetContents, homeContents string) (wingetTray, home string) {
+	t.Helper()
+	root := t.TempDir()
+	pkg := filepath.Join(root, "Microsoft", "WinGet", "Packages", "RyanDBurke.Blip_Microsoft.Winget.Source_8wekyb3d8bbwe")
+	home = filepath.Join(root, "Blip")
+	for dir, contents := range map[string]string{pkg: wingetContents, home: homeContents} {
+		os.MkdirAll(dir, 0o755)
+		if contents != "" {
+			os.WriteFile(filepath.Join(dir, "blip-tray.exe"), []byte(contents), 0o755)
+		}
+	}
+	return filepath.Join(pkg, "blip-tray.exe"), home
+}
+
+func TestPlanTrayStart(t *testing.T) {
+	tests := []struct {
+		name           string
+		winget, inHome string // blip-tray.exe contents in each folder
+		exeInWinget    bool   // the starting tray is winget's (else the home copy)
+		recorded       bool   // MoveTrayHome has recorded winget's tray
+		want           TrayStart
+	}{
+		{"zip install", "", "v1", false, false, RunHere},
+		{"started from winget's folder", "v1", "", true, false, MoveHome},
+		{"winget's, home copy already current", "v1", "v1", true, true, MoveHome},
+		{"home copy of winget's, current", "v1", "v1", false, true, RunHere},
+		{"home copy, winget upgraded meanwhile", "v2", "v1", false, true, Refresh},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wingetTray, home := wingetLayout(t, tt.winget, tt.inHome)
+			exe := HomeTray(home)
+			if tt.exeInWinget {
+				exe = wingetTray
+			}
+			recorded := ""
+			if tt.recorded {
+				recorded = wingetTray
+			}
+			if got := PlanTrayStart(exe, home, recorded); got != tt.want {
+				t.Errorf("PlanTrayStart = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlanTrayStartElsewhere(t *testing.T) {
+	// A tray outside both folders (e.g. dist\x64 while developing) runs
+	// where it is, even if a winget tray is recorded.
+	wingetTray, home := wingetLayout(t, "v2", "v1")
+	other := filepath.Join(t.TempDir(), "blip-tray.exe")
+	os.WriteFile(other, []byte("v1"), 0o755)
+	if got := PlanTrayStart(other, home, wingetTray); got != RunHere {
+		t.Errorf("PlanTrayStart = %v, want RunHere", got)
+	}
+}
+
+func TestCopyTrayHome(t *testing.T) {
+	wingetTray, home := wingetLayout(t, "v1", "")
+
+	copied, err := copyTrayHome(wingetTray, home)
+	if err != nil || !copied {
+		t.Fatalf("first copy: copied=%v err=%v", copied, err)
+	}
+	if got, _ := os.ReadFile(HomeTray(home)); string(got) != "v1" {
+		t.Errorf("home copy = %q", got)
+	}
+
+	// The same again: nothing to copy.
+	if copied, err := copyTrayHome(wingetTray, home); err != nil || copied {
+		t.Errorf("second copy: copied=%v err=%v, want no copy", copied, err)
+	}
+
+	// After an upgrade: copied again.
+	os.WriteFile(wingetTray, []byte("v2"), 0o755)
+	if copied, err := copyTrayHome(wingetTray, home); err != nil || !copied {
+		t.Errorf("after upgrade: copied=%v err=%v", copied, err)
+	}
+	if got, _ := os.ReadFile(HomeTray(home)); string(got) != "v2" {
+		t.Errorf("home copy after upgrade = %q", got)
+	}
+}
+
+func TestWatchTray(t *testing.T) {
+	tests := []struct {
+		name     string
+		change   func(path string)
+		wantGone bool
+	}{
+		{"upgraded", func(p string) { os.WriteFile(p, []byte("a newer, longer version"), 0o755) }, false},
+		{"uninstalled", func(p string) { os.Remove(p) }, true},
+		{"upgraded by delete, then write", func(p string) {
+			os.Remove(p)
+			time.Sleep(15 * time.Millisecond) // missing for about one check
+			os.WriteFile(p, []byte("a newer, longer version"), 0o755)
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wingetTray, _ := wingetLayout(t, "v1", "")
+			result := make(chan bool, 1)
+			go WatchTray(wingetTray, 10*time.Millisecond, func(gone bool) { result <- gone })
+
+			time.Sleep(30 * time.Millisecond) // nothing has changed yet
+			select {
+			case gone := <-result:
+				t.Fatalf("reported a change (gone=%v) before anything changed", gone)
+			default:
+			}
+
+			tt.change(wingetTray)
+			select {
+			case gone := <-result:
+				if gone != tt.wantGone {
+					t.Errorf("gone = %v, want %v", gone, tt.wantGone)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("change not noticed")
+			}
+		})
+	}
+}

@@ -67,7 +67,7 @@ Rules:
 
 ```
 cmd/blip       → hook, setup, logfile, win
-cmd/blip-tray  → tray, overview, session, art, win, logfile
+cmd/blip-tray  → tray, overview, session, art, win, logfile, setup
 tools/preview  → art
 tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art
@@ -136,6 +136,8 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Blip's home is `%LOCALAPPDATA%\Blip`**: programs, status files, custom icons and the log.
 - `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
 - **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
+- **The winget tray runs from a copy** (`internal/setup/winget.go`, TODO061). winget can't replace or delete files a running program has open, so a tray started from winget's folder copies itself to `%LOCALAPPDATA%\Blip\blip-tray.exe`, records winget's original (`WingetTray` in `HKCU\Software\Blip`) and hands over to the copy. The copy checks the original every 5 s: replaced (an upgrade) → it starts the original, which copies the new version home; missing for 3 checks (an uninstall; upgrades may delete before writing) → it exits. At start it also restarts through the original if that's newer (upgraded while Blip wasn't running). Installing from a zip clears the record.
+- **Handing over:** a tray that hands over releases the single-instance lock and starts the other copy with `--replace`, which waits up to 10 s for the lock. If the other copy can't start, the first takes the lock back and keeps running. The tray's path is the same for winget and zip installs, so pinning and Start with Windows stay put across upgrades.
 - **Double-click:** `blip.exe` with no arguments checks whether it has a console window of its own (`win.OwnConsole`: it's the only process attached, so Explorer started it). If so it runs `install` and waits for Enter before the window closes; from a terminal it prints usage.
 
 ## Errors
