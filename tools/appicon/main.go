@@ -6,9 +6,10 @@
 // scaled with the same rules as the tray icon (art.Fit), so pixel art stays
 // sharp instead of blurring.
 //
-// The README's pictures (docs/images/*.png) are the 24 px tray icon, without
-// a dot at the top and with each state dot in the table, enlarged by whole
-// pixels: GitHub would blur the 24 px art.
+// The README's pictures (docs/images/*.png), enlarged by whole pixels because
+// GitHub would blur 24 px art: at the top, assets/icons/24/blip-outline.png
+// (Blip with a 1 px outline, no dot); in the dot table, the tray icon with
+// each state dot.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
 // docs/images/ and the .syso files (from the repo root):
@@ -79,26 +80,37 @@ func run(out string) error {
 	return readmeImages(img)
 }
 
-// The README's pictures: Blip as the tray shows him at 24 px, enlarged by
-// whole pixels so nothing blurs. Each is saved at twice the size the README
-// shows it, so it stays sharp on high-DPI screens too (and halving it on
-// ordinary screens is exact).
+// The README's pictures, enlarged by whole pixels so nothing blurs. Each is
+// saved at twice the size the README shows it, so it stays sharp on
+// high-DPI screens too (and halving it on ordinary screens is exact).
 var readmeImageList = []struct {
-	name  string
-	dot   bool      // paint a state dot
-	state art.State // which dot
-	scale int       // 24 px × scale; the README shows it at half that
+	name   string
+	source string    // art drawn just for this picture, used as drawn; "" for the tray icon
+	dot    bool      // paint a state dot
+	state  art.State // which dot
+	scale  int       // 24 px × scale; the README shows it at half that
 }{
-	{"blip.png", false, 0, 16},              // the top of the README, no dot: shown at 192 px
-	{"state-needs.png", true, art.Needs, 4}, // the dot table: shown at 48 px
-	{"state-working.png", true, art.Working, 4},
-	{"state-done.png", true, art.Done, 4},
-	{"state-sleeping.png", true, art.Sleeping, 4},
+	// The top of the README: Blip with a 1 px outline, no dot. Shown at 192 px.
+	{"blip.png", filepath.Join("assets", "icons", "24", "blip-outline.png"), false, 0, 16},
+	// The dot table: the tray icon with each dot. Shown at 48 px.
+	{"state-needs.png", "", true, art.Needs, 4},
+	{"state-working.png", "", true, art.Working, 4},
+	{"state-done.png", "", true, art.Done, 4},
+	{"state-sleeping.png", "", true, art.Sleeping, 4},
 }
 
 func readmeImages(img *image.NRGBA) error {
 	for _, ri := range readmeImageList {
 		icon := art.Fit(img, 24)
+		if ri.source != "" {
+			b, err := os.ReadFile(ri.source)
+			if err != nil {
+				return err
+			}
+			if icon, err = art.Decode(b); err != nil {
+				return fmt.Errorf("%s: %w", ri.source, err)
+			}
+		}
 		if ri.dot {
 			fill := art.Frames(ri.state)[0] // the bright frame of a blinking dot
 			art.PaintDot(icon, fill, art.DefaultRing)

@@ -19,7 +19,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 ## Open
 
 ### Art
-- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it. Afterwards, regenerate the program icon and the README's pictures (`tools/appicon`, TODO044).
+- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it. Also redraw the README's outlined version, `assets/icons/24/blip-outline.png` (1 px white outline). Afterwards, regenerate the program icon and the README's pictures (`tools/appicon`, TODO044).
 - [ ] TODO015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
 - [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison. Afterwards, regenerate the README's pictures (`tools/appicon`).
 
