@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/RyanDBurke/blip/internal/art"
@@ -169,6 +170,9 @@ type Reader struct {
 	Dir        string
 	titles     transcript.Titles
 	interrupts transcript.Interrupts
+
+	mu      sync.Mutex // guards stopped, and Watch creating Dir
+	stopped bool
 }
 
 // Entries reads every session, sorted most urgent first.

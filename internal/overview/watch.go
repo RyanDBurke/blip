@@ -16,7 +16,7 @@ const pruneEvery = 5 * time.Second
 // and also about once a second regardless, so nothing is missed (for example
 // an Esc, which only shows in the history file, or a folder that doesn't exist
 // yet). Every few seconds it also removes sessions whose claude.exe has gone
-// away. It never returns; run it on its own goroutine.
+// away. It runs until Stop; run it on its own goroutine.
 func (r *Reader) Watch(changed func()) {
 	dir := r.Dir
 	lastPrune := time.Time{}
@@ -28,7 +28,9 @@ func (r *Reader) Watch(changed func()) {
 		changed()
 	}
 	for {
-		os.MkdirAll(dir, 0o755)
+		if !r.makeDir() {
+			return
+		}
 		h, err := windows.FindFirstChangeNotification(dir, false,
 			windows.FILE_NOTIFY_CHANGE_FILE_NAME|windows.FILE_NOTIFY_CHANGE_LAST_WRITE)
 		if err != nil {
@@ -50,4 +52,25 @@ func (r *Reader) Watch(changed func()) {
 		}
 		windows.FindCloseChangeNotification(h)
 	}
+}
+
+// makeDir creates the folder Watch watches, unless Stop has been called:
+// then it reports false.
+func (r *Reader) makeDir() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stopped {
+		return false
+	}
+	os.MkdirAll(r.Dir, 0o755)
+	return true
+}
+
+// Stop makes Watch stop recreating the folder, so it can be deleted (when
+// winget has uninstalled Blip). Once Stop returns, Watch won't create it again;
+// it returns the next time it would.
+func (r *Reader) Stop() {
+	r.mu.Lock()
+	r.stopped = true
+	r.mu.Unlock()
 }
