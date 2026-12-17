@@ -136,12 +136,14 @@ func main() {
 	defer icons.Destroy()
 
 	// The tray shows every session's status file, kept current as they change.
-	if err := tray.Run(icons, &overview.Reader{Dir: session.Dir()}, iconsDir); err != nil {
+	sessions := &overview.Reader{Dir: session.Dir()}
+	if err := tray.Run(icons, sessions, iconsDir); err != nil {
 		fatal(err)
 	}
 	if uninstalled.Load() {
-		// Only now: the tray's folder watcher would have recreated it.
-		if err := os.RemoveAll(session.Dir()); err != nil {
+		// Stop the folder watcher first, or it would recreate the folder.
+		sessions.Stop()
+		if err := os.RemoveAll(sessions.Dir); err != nil {
 			logfile.Printf("delete status files: %v", err)
 		}
 	}
