@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -99,13 +100,20 @@ func main() {
 			return // something else took over meanwhile
 		}
 	}
+	var uninstalled atomic.Bool // winget uninstalled Blip and its setup was undone
 	if wingetTray != "" {
-		// When winget upgrades or uninstalls Blip, restart or close.
+		// When winget upgrades Blip, restart on the new version. When it
+		// uninstalls Blip (also while this wasn't running), undo what
+		// `blip install` set up (TODO062), then close.
 		go setup.WatchTray(wingetTray, 5*time.Second, func(gone bool) {
-			if !gone {
-				if err := setup.StartProgram(wingetTray, "--replace"); err != nil {
-					logfile.Printf("restart after upgrade: %v", err)
+			if gone {
+				cleaned, err := setup.AfterWingetUninstall(wingetTray, time.Now())
+				if err != nil {
+					logfile.Printf("clean up after winget uninstall: %v", err)
 				}
+				uninstalled.Store(cleaned)
+			} else if err := setup.StartProgram(wingetTray, "--replace"); err != nil {
+				logfile.Printf("restart after upgrade: %v", err)
 			}
 			tray.Quit()
 		})
@@ -130,6 +138,12 @@ func main() {
 	// The tray shows every session's status file, kept current as they change.
 	if err := tray.Run(icons, &overview.Reader{Dir: session.Dir()}, iconsDir); err != nil {
 		fatal(err)
+	}
+	if uninstalled.Load() {
+		// Only now: the tray's folder watcher would have recreated it.
+		if err := os.RemoveAll(session.Dir()); err != nil {
+			logfile.Printf("delete status files: %v", err)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -129,5 +130,90 @@ func TestWatchTray(t *testing.T) {
 				t.Fatal("change not noticed")
 			}
 		})
+	}
+}
+
+func TestWatchTrayMissingAtStart(t *testing.T) {
+	// Blip starts while winget is mid-upgrade: the file reappearing is an
+	// upgrade, not an uninstall.
+	wingetTray, _ := wingetLayout(t, "", "")
+	result := make(chan bool, 1)
+	go WatchTray(wingetTray, 10*time.Millisecond, func(gone bool) { result <- gone })
+	time.Sleep(30 * time.Millisecond)
+	os.WriteFile(wingetTray, []byte("v2"), 0o755)
+	select {
+	case gone := <-result:
+		if gone {
+			t.Error("reported gone, want upgraded")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("change not noticed")
+	}
+}
+
+func TestAfterWingetUninstall(t *testing.T) {
+	now := time.Date(2026, 12, 17, 18, 0, 0, 0, time.UTC)
+	const userHook = `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-own-script.cmd"}]}]}}`
+	tests := []struct {
+		name        string
+		blipExeGone bool   // winget's blip.exe was deleted
+		hooksRun    string // which blip.exe the hooks run: "winget", "other" or "" (no Blip hooks)
+		wantCleaned bool
+		wantHooks   bool // Blip's hooks are still in settings.json afterwards
+	}{
+		{"uninstalled, hooks run winget's", true, "winget", true, false},
+		{"uninstalled, no Blip hooks", true, "", true, false},
+		{"uninstalled, hooks run another Blip", true, "other", false, true},
+		{"still installed", false, "winget", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wingetTray, _ := wingetLayout(t, "v1", "")
+			wingetBlip := filepath.Join(filepath.Dir(wingetTray), "blip.exe")
+			if !tt.blipExeGone {
+				os.WriteFile(wingetBlip, []byte("blip"), 0o755)
+			}
+			settingsPath := filepath.Join(t.TempDir(), "settings.json")
+			settings := []byte(userHook)
+			switch tt.hooksRun {
+			case "winget":
+				settings, _ = AddHooks(settings, HookCommand(wingetBlip))
+			case "other":
+				settings, _ = AddHooks(settings, HookCommand(`C:\Program Files\Blip\blip.exe`))
+			}
+			os.WriteFile(settingsPath, settings, 0o600)
+
+			cleaned, err := afterWingetUninstall(wingetTray, settingsPath, now, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cleaned != tt.wantCleaned {
+				t.Errorf("cleaned = %v, want %v", cleaned, tt.wantCleaned)
+			}
+			after, _ := os.ReadFile(settingsPath)
+			if got := hasBlipHooks(after); got != tt.wantHooks {
+				t.Errorf("Blip hooks left = %v, want %v:\n%s", got, tt.wantHooks, after)
+			}
+			if !strings.Contains(string(after), "my-own-script.cmd") {
+				t.Errorf("the user's own hook was removed:\n%s", after)
+			}
+			backup := BackupPath(settingsPath, now)
+			_, statErr := os.Stat(backup)
+			if wantBackup := tt.wantCleaned && tt.hooksRun != ""; (statErr == nil) != wantBackup {
+				t.Errorf("backup made = %v, want %v", statErr == nil, wantBackup)
+			}
+		})
+	}
+}
+
+func TestRunsCommand(t *testing.T) {
+	for _, exe := range []string{`C:\Users\a\blip.exe`, `C:\Users\R&D Team\blip.exe`} {
+		settings, _ := AddHooks(nil, HookCommand(exe))
+		if !runsCommand(settings, HookCommand(exe)) {
+			t.Errorf("%s: not found in\n%s", exe, settings)
+		}
+		if runsCommand(settings, HookCommand(`C:\elsewhere\blip.exe`)) {
+			t.Errorf("%s: matched another blip.exe", exe)
+		}
 	}
 }
