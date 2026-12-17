@@ -52,6 +52,18 @@ func ConsoleWindowOf(pid uint32) windows.HWND {
 	return windows.HWND(hwnd)
 }
 
+var procGetConsoleProcessList = kernel32.NewProc("GetConsoleProcessList")
+
+// OwnConsole reports whether this console program got a console window of
+// its own, as when it's double-clicked in File Explorer, rather than sharing
+// a terminal's. It counts the processes attached to the console: just this
+// one means Windows made the console for it, and it closes when we exit.
+func OwnConsole() bool {
+	var pids [2]uint32
+	n, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
+	return n == 1
+}
+
 var procGetClassNameW = user32.NewProc("GetClassNameW")
 
 // ClassName returns a window's class name, e.g. "ConsoleWindowClass".

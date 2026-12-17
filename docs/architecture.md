@@ -41,10 +41,12 @@ blip/
 │   ├── art/             art → Windows icons: trim, scale, state dot; custom overrides
 │   ├── focus/           find and focus the right terminal window
 │   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
+│   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
 │   └── win/             Windows API declarations missing from x/sys/windows
 ├── assets/              package assets: embeds icons/ for any package to use
 │   └── icons/24/blip.png
 ├── tools/preview/        developer tool: draws a sheet of every icon (`go run ./tools/preview`)
+├── tools/appicon/        developer tool: the program icon → .syso files in cmd/*/, and the README's pictures in docs/images/ (see Building)
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
@@ -64,17 +66,17 @@ Rules:
 ### Who imports whom
 
 ```
-cmd/blip       → hook, setup
-cmd/blip-tray  → tray, overview, session, art, win
+cmd/blip       → hook, setup, logfile, win
+cmd/blip-tray  → tray, overview, session, art, win, logfile
 tools/preview  → art
-tray           → art, win, overview, focus, setup; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
+tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art
 hook           → session, win
 art            → assets, win
 setup, focus, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
 ```
 
-- `win` and `assets` import nothing from this module.
+- `win`, `assets` and `logfile` import nothing from this module.
 - `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
 - No import cycles (Go refuses to build them anyway).
 
@@ -95,7 +97,7 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - Wrap every raw call in a small typed Go function that converts arguments and returns a Go `error`. Raw `uintptr` calls don't leave `internal/win`.
 - Check every return value that can signal failure.
 - All window and tray work happens on **one OS thread**: the tray's `main` calls `runtime.LockOSThread()` before creating the window and runs the message loop there. Other goroutines send work to it rather than touching windows directly.
-- **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. This avoids a resource-file tool and dependency.
+- **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. The exes do embed a resource, but only the program icon (see Building).
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
 - Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
 - **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code). It can't switch Windows Terminal tabs.
@@ -129,11 +131,27 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Use `encoding/json` with explicit struct tags (`json:"sessionId"`).
 - When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing).
 
+### Installing
+
+- **Blip's home is `%LOCALAPPDATA%\Blip`**: programs, status files, custom icons and the log.
+- `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
+- **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
+- **Double-click:** `blip.exe` with no arguments checks whether it has a console window of its own (`win.OwnConsole`: it's the only process attached, so Explorer started it). If so it runs `install` and waits for Enter before the window closes; from a terminal it prints usage.
+
 ## Errors
 
 - Return errors; don't panic for expected failures (missing file, closed process, denied registry key).
 - Add context when passing an error up: `fmt.Errorf("read status %s: %w", path, err)`.
-- Panics are for programmer mistakes only; the hook and the tray's top level recover from them.
+- Panics are for programmer mistakes only. `blip hook` recovers from them (logs, exits 0); `blip-tray`'s `main` recovers panics on its own thread (logs, shows the error box, exits). A panic in another goroutine still ends the tray unlogged.
+
+### The log file
+
+- Errors that can't be shown go to **`%LOCALAPPDATA%\Blip\blip.log`** (`internal/logfile`), one line each: time, program and version, message. Only errors: a working Blip writes nothing.
+- `blip hook` logs `hook.Handle`'s error and any recovered panic, still printing nothing and exiting 0. It only opens the file when something failed, so the fast path is unchanged.
+- `blip-tray` logs startup failures (and still shows the message box, which now names the log), unreadable custom icons, and failed clicks and menu actions (focusing a window, Start with Windows).
+- At 1 MiB the log moves to `blip.log.1`, replacing the older one, so it stays under about 2 MiB.
+- Logging never fails loudly: if the file can't be written, the entry is dropped.
+- `blip install`/`uninstall` print errors to the terminal instead.
 
 ## Style
 
@@ -157,6 +175,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
 - `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). These are the same checks CI runs.
 - Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
+- **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (the art at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`. `tools/appicon` also writes the README's pictures to `docs/images/`: 24 px art enlarged by whole pixels, all from `assets/icons/24/blip-outline.png` (Blip with a 1 px white outline, drawn by the user; README only, not used by the programs): `blip.png` at the top with no dot, `state-*.png` in the dot table with each dot. **Rerun when the art or the dot colors change**; the commands are in `tools/appicon/main.go`.
 - The version is `git describe --tags --always --dirty`, stamped into both programs with `-X main.version=...`.
 - Releases are built by GitHub Actions, not by hand.
 
@@ -179,8 +198,3 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Only the release job gets `contents: write`; everything else is read-only.
 - No `release` environment yet: GitHub Free can't use environments or required reviewers on a private repo. Added when the repo goes public (TODO035).
 - To release: merge to `main`, then `git tag v0.1.0` on `main` and `git push origin v0.1.0`.
-
-## Open decisions
-
-- How to embed a program icon and manifest in the exes (what Explorer shows for the file). Not needed to run; decide before going public (TODO044).
-- Whether the tray writes a log file, and where (TODO045). For now, a startup failure shows a message box.

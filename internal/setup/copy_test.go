@@ -1,0 +1,141 @@
+package setup
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// unzipped puts fake programs in a "downloaded" folder, as if a release zip
+// had been unzipped there, and points o.BlipExe at it.
+func unzipped(t *testing.T, o *Options, contents string) string {
+	t.Helper()
+	dir := filepath.Join(filepath.Dir(o.DataDir), "Downloads", "Blip-0.2.0-x64")
+	os.MkdirAll(dir, 0o755)
+	for _, name := range Programs {
+		os.WriteFile(filepath.Join(dir, name), []byte(name+" "+contents), 0o755)
+	}
+	o.BlipExe = filepath.Join(dir, "blip.exe")
+	return dir
+}
+
+func TestInstallFrom(t *testing.T) {
+	dst := `C:\Users\me\AppData\Local\Blip`
+	tests := []struct {
+		src  string
+		copy bool
+	}{
+		{`C:\Users\me\AppData\Local\Blip`, false},  // already installed (build.ps1)
+		{`c:\users\ME\appdata\local\blip\`, false}, // same folder, other spelling
+		{`C:\Users\me\Downloads\Blip-0.2.0-x64`, true},
+		{`C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\RyanDBurke.Blip_Microsoft.Winget.Source_8wekyb3d8bbwe`, false},
+		{`C:\Program Files\WinGet\Packages\RyanDBurke.Blip_Microsoft.Winget.Source_8wekyb3d8bbwe`, false},
+		{`C:\Users\me\WinGetStuff\Blip`, true}, // only a real packages folder counts
+	}
+	for _, tt := range tests {
+		if got := installFrom(tt.src, dst); got != tt.copy {
+			t.Errorf("installFrom(%q) = %v, want %v", tt.src, got, tt.copy)
+		}
+	}
+}
+
+func TestInstallCopiesFromDownload(t *testing.T) {
+	o, out := testOptions(t, "y\n")
+	src := unzipped(t, &o, "v1")
+
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range Programs {
+		got, err := os.ReadFile(filepath.Join(o.DataDir, name))
+		if err != nil || string(got) != name+" v1" {
+			t.Errorf("%s not copied: %q, %v", name, got, err)
+		}
+	}
+	settings, _ := os.ReadFile(o.Settings)
+	installed := HookCommand(filepath.Join(o.DataDir, "blip.exe"))
+	if !strings.Contains(string(settings), jsonString(installed)) {
+		t.Errorf("hooks don't run the installed copy %s:\n%s", installed, settings)
+	}
+	if strings.Contains(string(settings), "Downloads") {
+		t.Errorf("hooks still point at the download:\n%s", settings)
+	}
+	for _, want := range []string{"copy its programs", "You can delete " + src} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output doesn't say %q:\n%s", want, out)
+		}
+	}
+
+	// The same download again: nothing to do, no question asked.
+	o.In, out = strings.NewReader(""), &strings.Builder{}
+	o.Out = out
+	if err := Install(o); err != nil || !strings.Contains(out.String(), "already installed") {
+		t.Errorf("second install: %v\n%s", err, out)
+	}
+
+	// A newer download: the programs are updated even though the hooks are
+	// the same.
+	unzipped(t, &o, "v2")
+	o.In, out = strings.NewReader("y\n"), &strings.Builder{}
+	o.Out = out
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(o.DataDir, "blip-tray.exe")); string(got) != "blip-tray.exe v2" {
+		t.Errorf("not updated: %q", got)
+	}
+	if !strings.Contains(out.String(), "update its programs") || !strings.Contains(out.String(), "Update Blip?") {
+		t.Errorf("update output:\n%s", out)
+	}
+	if strings.Contains(out.String(), "Settings file") {
+		t.Errorf("unchanged hooks were described as a change:\n%s", out)
+	}
+}
+
+func TestInstallNoCopyAnswerNo(t *testing.T) {
+	o, _ := testOptions(t, "n\n")
+	unzipped(t, &o, "v1")
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(o.DataDir, "blip.exe")); err == nil {
+		t.Error("answering no still copied the programs")
+	}
+}
+
+func TestInstallMissingTray(t *testing.T) {
+	o, _ := testOptions(t, "y\n")
+	src := unzipped(t, &o, "v1")
+	os.Remove(filepath.Join(src, "blip-tray.exe"))
+	err := Install(o)
+	if err == nil || !strings.Contains(err.Error(), "blip-tray.exe isn't next to blip.exe") {
+		t.Errorf("err = %v", err)
+	}
+	if _, statErr := os.Stat(o.Settings); statErr == nil {
+		t.Error("settings were written anyway")
+	}
+}
+
+func TestReplaceFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "blip.exe")
+	os.WriteFile(path, []byte("old"), 0o755)
+	os.WriteFile(path+".old", []byte("leftover"), 0o755) // from an earlier install
+
+	if err := replaceFile(path, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "new" {
+		t.Errorf("content = %q", got)
+	}
+	for _, extra := range []string{".new", ".old"} {
+		if _, err := os.Stat(path + extra); err == nil {
+			t.Errorf("%s left behind", extra)
+		}
+	}
+}
+
+// jsonString is s as it appears inside a JSON string (backslashes doubled).
+func jsonString(s string) string {
+	return strings.ReplaceAll(s, `\`, `\\`)
+}

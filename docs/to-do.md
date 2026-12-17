@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO057`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO060`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -19,9 +19,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 ## Open
 
 ### Art
-- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it.
+- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it. Also redraw the README's outlined version, `assets/icons/24/blip-outline.png` (1 px white outline). Afterwards, regenerate the program icon and the README's pictures (`tools/appicon`, TODO044).
 - [ ] TODO015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
-- [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison.
+- [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison. Afterwards, regenerate the README's pictures (`tools/appicon`).
 
 ### Later, maybe
 - [ ] TODO018 Faces per state (working, needs you, done, sleeping) on top of the dot.
@@ -36,13 +36,13 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### Before going public
-- [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons). Say plainly that `blip install` runs in a terminal: double-clicking `blip.exe` just flashes a console and does nothing (found in the x64 release check, 2026-12-17).
+- [ ] TODO034 Write `README.md` (install via Releases by double-clicking `blip.exe` (TODO059) or winget, uninstall, how it works). **Written 2026-12-17**, waiting for the user's approval; revised with the user's 10 suggestions (picture and badges at the top, separate install sections, no custom icons or known limits, "How it works / Privacy", "For developers"). Install steps match TODO059 (done). When TODO036 lands, replace the winget section's "Coming soon".
 - [ ] TODO035 Repo settings: require approval for outside contributors' workflows; rulesets for `main` and `v*` tags; `release` environment with the user as reviewer, and add `environment: release` to `release.yml`'s release job (GitHub Free can't use environments on a private repo, so it waits until public; found 2026-12-17).
-- [ ] TODO036 Pick the winget package ID (e.g. `RyanDBurke.Blip`); first winget submission.
-- [ ] TODO037 Decide on code signing (antivirus and SmartScreen warnings). Note (2026-12-16): Defender flagged a throwaway unsigned test program that attached to other processes' consoles; `blip-tray` does the same to find terminal windows (`win.ConsoleWindowOf`), so watch for detections of it.
-- [ ] TODO038 Add a license.
-- [ ] TODO044 Embed a program icon and manifest in both exes (what Explorer and Task Manager show), e.g. a `.syso` resource. DPI awareness is already set in code, so this is cosmetic.
-- [ ] TODO045 Decide whether `blip-tray` writes a log file, and where (e.g. `%LOCALAPPDATA%\Blip\blip.log`). Today a startup failure shows a message box.
+- [ ] TODO036 winget: first submission to `winget-pkgs`, later updates from `release.yml`. **Decided 2026-12-17:** ID `RyanDBurke.Blip` (winget IDs must be `Publisher.Package`), moniker `blip` so `winget install blip` works. An unrelated Microsoft Store app "Blip: Send Files in a Click" also matches `blip`, so winget may ask users to choose; `winget install RyanDBurke.Blip` always works.
+
+### Later
+- [ ] TODO058 A custom-icon workflow in Blip's UI, instead of copying PNGs into `%LOCALAPPDATA%\Blip\icons\` by hand: e.g. right-click → **Change icon…** opens a file picker, checks the PNG, copies it in, and reloads the icon without a restart (plus **Reset to Blip**). Then replace the menu's **Open icons folder**. Kept out of the README until then (user, 2026-12-17).
+- [ ] TODO057 Code-sign the exes one day, to remove SmartScreen's "Windows protected your PC" warning and lower antivirus flags. Options: Azure Trusted Signing (monthly fee, identity check, signs in `release.yml`) or a bought certificate. (User, 2026-12-17.) Watch for Defender detections of `blip-tray`, which attaches to other processes' consoles to find terminal windows (`win.ConsoleWindowOf`); a throwaway unsigned test program doing that was flagged (2026-12-16).
 
 ## Shelved
 - TODO013 Showing state with body color, a collar/bandana, an outline, or expression only. Corner dot chosen instead. (2026-12-16)
@@ -51,6 +51,11 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO059 Install by double-clicking `blip.exe`: with no arguments and a console of its own (opened from Explorer), it runs `install` and waits for Enter; from a terminal it prints usage. `install` copies both programs to `%LOCALAPPDATA%\Blip` (closing and restarting the tray) and points the hooks there, so the download can be deleted; not when already there or in a winget package folder. Unit-tested; real double-click tests passed: A, upgrade over an existing install; B, fresh install after `uninstall`; Blip went yellow then green in both. (2026-12-17)
+- [x] TODO044 Program icon in both exes for x64 and ARM64: `tools/appicon` makes a 16–256 px `.ico` from the art (nearest-neighbor, no dot), `go-winres` v0.3.3 (run with `go run`, not in `go.mod`) turns it into committed `.syso` files in `cmd/*/`. Icon only: no version info or description (Windows shows a description only with a version, which would go stale), no manifest. Checked: icon extracted from the built exe is sharp. Rerun after art changes. (2026-12-17)
+- [x] TODO045 Log file: `internal/logfile` appends errors to `%LOCALAPPDATA%\Blip\blip.log` (time, program and version, message; moves to `blip.log.1` at 1 MiB). `blip hook` logs `Handle` errors and panics, still silent and exit 0 (tested with broken events). `blip-tray` logs startup failures (the message box names the log), unreadable custom icons, failed focus and Start with Windows, and panics on its main thread. (2026-12-17)
+- [x] TODO038 Added the MIT `LICENSE`, copyright "RyanDBurke". (2026-12-17)
+- [x] TODO037 Decided on code signing: ship unsigned for now; the README explains the SmartScreen warning. Signing later is TODO057. (2026-12-17)
 - [x] TODO029 Phase 9 releases: `release.yml` on `v*` tags reuses `ci.yml`, checks the tag is on `main`, zips each processor's exes as `Blip-<version>-<arch>.zip` with `SHA256SUMS.txt`, and creates the release (`v0.*` = pre-release). `v0.1.0` released as a private pre-release; checksums verified; x64 zip tested on a separate laptop (TODO055). The ARM64 laptop test moved to TODO056. (2026-12-17)
 - [x] TODO055 Checked the released x64 zip (v0.1.0) on a separate x64 laptop, a clean first install (planned for this PC; the user used another machine instead, which also tests a fresh install): `blip install` from the unzipped folder worked, and Blip appeared next to `^` on first run. Lesson: double-clicking `blip.exe` only prints usage and closes; install must be run from a terminal (README, TODO034). (2026-12-17)
 - [x] TODO028 Phase 8 CI: `.github/workflows/ci.yml` on push and pull request to `main`; one Windows job checks, tests and builds x64 and ARM64 (7-day artifacts). Read-only token, SHA-pinned actions. First run green on PR #1 in 2m47s. (2026-12-17)

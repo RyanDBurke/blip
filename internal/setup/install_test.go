@@ -64,7 +64,7 @@ func TestInstallUninstallRoundTrip(t *testing.T) {
 
 	// Installing again: nothing to do, no question asked.
 	o2, out2 := testOptions(t, "")
-	o2.Settings, o2.BlipExe = o.Settings, o.BlipExe
+	o2.Settings, o2.BlipExe, o2.DataDir = o.Settings, o.BlipExe, o.DataDir
 	if err := Install(o2); err != nil || !strings.Contains(out2.String(), "already") {
 		t.Errorf("second install: %v\n%s", err, out2)
 	}
@@ -121,7 +121,7 @@ func TestInstallUpdateWording(t *testing.T) {
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "update its hooks") || !strings.Contains(out.String(), "Update Blip's hooks?") {
+	if !strings.Contains(out.String(), "update its hooks") || !strings.Contains(out.String(), "Update Blip?") {
 		t.Errorf("summary:\n%s", out)
 	}
 }

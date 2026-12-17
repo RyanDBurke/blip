@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/session"
 	"github.com/RyanDBurke/blip/internal/tray"
@@ -31,6 +32,15 @@ var version = "dev"
 const mutexName = `Local\Blip.Tray`
 
 func main() {
+	logfile.Prefix = "blip-tray " + version
+	// A bug that panics on this thread is logged and shown, not lost.
+	// (A panic in another goroutine still ends the program unlogged.)
+	defer func() {
+		if r := recover(); r != nil {
+			fatal(fmt.Errorf("panic: %v", r))
+		}
+	}()
+
 	if len(os.Args) > 1 && os.Args[1] == "--quit" {
 		tray.Quit()
 		return
@@ -50,11 +60,14 @@ func main() {
 	defer windows.CloseHandle(mutex)
 
 	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
-	// TODO045: log unreadable custom icons (they're skipped for now).
+	// Unreadable custom files are skipped and logged.
 	iconsDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "icons")
 	sources, err := art.LoadSources(iconsDir)
 	if sources == nil {
 		fatal(err)
+	}
+	if err != nil {
+		logfile.Printf("%v", err)
 	}
 	icons, err := art.NewIcons(sources, win.SmallIconSize(), art.DefaultRing)
 	if err != nil {
@@ -68,12 +81,12 @@ func main() {
 	}
 }
 
-// fatal shows the error in a message box (a GUI program has no console to
-// print to) and exits.
-//
-// TODO045: decide whether errors also go to a log file.
+// fatal logs the error, shows it in a message box (a GUI program has no
+// console to print to) and exits.
 func fatal(err error) {
-	text := windows.StringToUTF16Ptr(fmt.Sprintf("Blip %s couldn't start:\n\n%v", version, err))
+	logfile.Printf("couldn't start: %v", err)
+	text := windows.StringToUTF16Ptr(fmt.Sprintf("Blip %s couldn't start:\n\n%v\n\nLog: %s",
+		version, err, logfile.Path()))
 	windows.MessageBox(0, text, windows.StringToUTF16Ptr("Blip"), windows.MB_OK|windows.MB_ICONERROR)
 	os.Exit(1)
 }
