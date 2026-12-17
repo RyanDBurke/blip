@@ -186,7 +186,14 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - ARM64 is only cross-compiled; it's tested by hand on an ARM64 PC.
 - Go's version comes from `go.mod`.
 - **Security:** the token is read-only (`permissions: contents: read`), checkout doesn't keep credentials, and every action is pinned to a full commit SHA with its tag in a comment. To update an action, look up the new release's commit and change both.
-- A newer push to the same branch cancels the older run, to save Actions minutes on the private repo.
+- A newer push to the same branch cancels the older run, so stale runs don't pile up.
+- **The check is named `build`.** The `main` ruleset requires it, so a pull request can't merge until it passes. (When `release.yml` runs this workflow, the same job shows as `ci / build`; don't make that one required, it never runs on pull requests.) Renaming the job means updating the ruleset too.
+
+## Repo rules
+
+- **`main`** (ruleset `main`, no bypass): changes only by pull request, with `build` passing; no deletion or force push. Pull requests need 0 approvals, since a sole maintainer can't approve their own.
+- **Release tags** (ruleset `release tags`, `v*`): only a Repository admin can create them; they can't be moved, deleted or force-pushed.
+- **Outside contributors:** workflows on their pull requests run only after a maintainer approves.
 
 ## Releases
 
@@ -196,5 +203,5 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 3. Tags `v0.*` and any tag with a suffix (`v1.0.0-rc1`) are marked pre-releases.
 
 - Only the release job gets `contents: write`; everything else is read-only.
-- No `release` environment yet: GitHub Free can't use environments or required reviewers on a private repo. Added when the repo goes public (TODO035).
-- To release: merge to `main`, then `git tag v0.1.0` on `main` and `git push origin v0.1.0`.
+- No `release` environment yet (TODO035): GitHub Free couldn't use environments while the repo was private.
+- To release: merge to `main` by pull request, then tag `main` and push the tag: `git tag v0.3.0 origin/main` and `git push origin v0.3.0`.
