@@ -194,6 +194,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **`main`** (ruleset `main`, no bypass): changes only by pull request, with `build` passing; no deletion or force push. Pull requests need 0 approvals, since a sole maintainer can't approve their own.
 - **Release tags** (ruleset `release tags`, `v*`): only a Repository admin can create them; they can't be moved, deleted or force-pushed.
 - **Outside contributors:** workflows on their pull requests run only after a maintainer approves.
+- **Environment `release`:** required reviewer RyanDBurke, `v*` tags only, no admin bypass (see Releases).
 
 ## Releases
 
@@ -203,5 +204,5 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 3. Tags `v0.*` and any tag with a suffix (`v1.0.0-rc1`) are marked pre-releases.
 
 - Only the release job gets `contents: write`; everything else is read-only.
-- No `release` environment yet (TODO035): GitHub Free couldn't use environments while the repo was private.
-- To release: merge to `main` by pull request, then tag `main` and push the tag: `git tag v0.3.0 origin/main` and `git push origin v0.3.0`.
+- **The release job runs in the `release` environment:** it waits until the maintainer approves the run (required reviewer; self-review allowed, since the maintainer pushes the tags; no admin bypass), and the environment accepts only `v*` tags. Secrets for publishing (e.g. a winget token) belong in this environment, nowhere else.
+- To release: merge to `main` by pull request, then tag `main` and push the tag (`git tag v0.3.0 origin/main`, `git push origin v0.3.0`). When the run shows **Waiting for review**, open it → **Review deployments** → **release** → **Approve and deploy**.
