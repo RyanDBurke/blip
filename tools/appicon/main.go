@@ -1,12 +1,17 @@
 // Command appicon makes the program icon Explorer and Task Manager show for
-// blip.exe and blip-tray.exe (TODO044). It's a developer tool, not shipped.
+// blip.exe and blip-tray.exe (TODO044), and the README's pictures of Blip.
+// It's a developer tool, not shipped.
 //
 // The icon is Blip's art with no state dot, at every size Windows asks for,
 // scaled with the same rules as the tray icon (art.Fit), so pixel art stays
 // sharp instead of blurring.
 //
-// Rerun both steps whenever assets/icons/24/blip.png changes, and commit the
-// .syso files (from the repo root):
+// The README's pictures (docs/images/*.png) are the 24 px tray icon, without
+// a dot at the top and with each state dot in the table, enlarged by whole
+// pixels: GitHub would blur the 24 px art.
+//
+// Rerun these steps whenever the art or the dot colors change, and commit
+// docs/images/ and the .syso files (from the repo root):
 //
 //	go run ./tools/appicon
 //	go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --manifest none --icon dist/blip.ico --out cmd/blip/rsrc
@@ -26,6 +31,7 @@ import (
 	"encoding/binary"
 	"flag"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -38,6 +44,9 @@ import (
 // 100% to 300% scaling.
 var sizes = []int{16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
 
+// readmeDir holds the README's pictures of Blip, committed with the repo.
+var readmeDir = filepath.Join("docs", "images")
+
 func main() {
 	out := flag.String("o", filepath.Join("dist", "blip.ico"), "output .ico file")
 	flag.Parse()
@@ -45,7 +54,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "appicon:", err)
 		os.Exit(1)
 	}
-	fmt.Println("wrote", *out)
 }
 
 func run(out string) error {
@@ -65,10 +73,69 @@ func run(out string) error {
 		images = append(images, b.Bytes())
 	}
 
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+	if err := writeFile(out, ico(sizes, images)); err != nil {
 		return err
 	}
-	return os.WriteFile(out, ico(sizes, images), 0o644)
+	return readmeImages(img)
+}
+
+// The README's pictures: Blip as the tray shows him at 24 px, enlarged by
+// whole pixels so nothing blurs. Each is saved at twice the size the README
+// shows it, so it stays sharp on high-DPI screens too (and halving it on
+// ordinary screens is exact).
+var readmeImageList = []struct {
+	name  string
+	dot   bool      // paint a state dot
+	state art.State // which dot
+	scale int       // 24 px × scale; the README shows it at half that
+}{
+	{"blip.png", false, 0, 16},              // the top of the README, no dot: shown at 192 px
+	{"state-needs.png", true, art.Needs, 4}, // the dot table: shown at 48 px
+	{"state-working.png", true, art.Working, 4},
+	{"state-done.png", true, art.Done, 4},
+	{"state-sleeping.png", true, art.Sleeping, 4},
+}
+
+func readmeImages(img *image.NRGBA) error {
+	for _, ri := range readmeImageList {
+		icon := art.Fit(img, 24)
+		if ri.dot {
+			fill := art.Frames(ri.state)[0] // the bright frame of a blinking dot
+			art.PaintDot(icon, fill, art.DefaultRing)
+		}
+		icon = enlarge(icon, ri.scale)
+		var b bytes.Buffer
+		if err := png.Encode(&b, icon); err != nil {
+			return err
+		}
+		if err := writeFile(filepath.Join(readmeDir, ri.name), b.Bytes()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// enlarge scales img up by a whole number, each pixel becoming a k×k block.
+func enlarge(img *image.NRGBA, k int) *image.NRGBA {
+	b := img.Bounds()
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx()*k, b.Dy()*k))
+	for y := 0; y < out.Bounds().Dy(); y++ {
+		for x := 0; x < out.Bounds().Dx(); x++ {
+			out.SetNRGBA(x, y, img.NRGBAAt(b.Min.X+x/k, b.Min.Y+y/k))
+		}
+	}
+	return out
+}
+
+func writeFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	fmt.Println("wrote", path)
+	return nil
 }
 
 // ico builds an .ico file whose images are PNGs (supported since Windows

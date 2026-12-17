@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO058`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO060`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -19,9 +19,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 ## Open
 
 ### Art
-- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it. Afterwards, regenerate the program icon (`tools/appicon`, TODO044).
+- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it. Afterwards, regenerate the program icon and the README's pictures (`tools/appicon`, TODO044).
 - [ ] TODO015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
-- [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison.
+- [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison. Afterwards, regenerate the README's pictures (`tools/appicon`).
 
 ### Later, maybe
 - [ ] TODO018 Faces per state (working, needs you, done, sleeping) on top of the dot.
@@ -36,11 +36,13 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### Before going public
-- [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons). Say plainly that `blip install` runs in a terminal: double-clicking `blip.exe` just flashes a console and does nothing (found in the x64 release check, 2026-12-17).
+- [ ] TODO059 Install by double-clicking `blip.exe` (user, 2026-12-17). **Built 2026-12-17** (user OK'd it), unit-tested, and the double-click detection checked with a hidden console; **left:** the user's real double-click test from an unzipped release. Design: started with no arguments from Explorer (its own console window), `blip.exe` runs `install` and waits for Enter before closing; from a terminal it still prints usage. `install` copies both exes to `%LOCALAPPDATA%\Blip` (stopping a running tray first) and points the hooks there, so the unzipped folder can be deleted; except when run from winget's package folder, where winget owns the files and upgrades them. The README already describes this flow.
+- [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons). Say plainly that `blip install` runs in a terminal: double-clicking `blip.exe` just flashes a console and does nothing (found in the x64 release check, 2026-12-17). **Written 2026-12-17**; revised with the user's 10 suggestions (picture and badges at the top, separate install sections, no custom icons or known limits, "How it works / Privacy", "For developers"). The install steps depend on TODO059. When TODO036 lands, replace the winget section's "Coming soon".
 - [ ] TODO035 Repo settings: require approval for outside contributors' workflows; rulesets for `main` and `v*` tags; `release` environment with the user as reviewer, and add `environment: release` to `release.yml`'s release job (GitHub Free can't use environments on a private repo, so it waits until public; found 2026-12-17).
 - [ ] TODO036 winget: first submission to `winget-pkgs`, later updates from `release.yml`. **Decided 2026-12-17:** ID `RyanDBurke.Blip` (winget IDs must be `Publisher.Package`), moniker `blip` so `winget install blip` works. An unrelated Microsoft Store app "Blip: Send Files in a Click" also matches `blip`, so winget may ask users to choose; `winget install RyanDBurke.Blip` always works.
 
 ### Later
+- [ ] TODO058 A custom-icon workflow in Blip's UI, instead of copying PNGs into `%LOCALAPPDATA%\Blip\icons\` by hand: e.g. right-click → **Change icon…** opens a file picker, checks the PNG, copies it in, and reloads the icon without a restart (plus **Reset to Blip**). Then replace the menu's **Open icons folder**. Kept out of the README until then (user, 2026-12-17).
 - [ ] TODO057 Code-sign the exes one day, to remove SmartScreen's "Windows protected your PC" warning and lower antivirus flags. Options: Azure Trusted Signing (monthly fee, identity check, signs in `release.yml`) or a bought certificate. (User, 2026-12-17.) Watch for Defender detections of `blip-tray`, which attaches to other processes' consoles to find terminal windows (`win.ConsoleWindowOf`); a throwaway unsigned test program doing that was flagged (2026-12-16).
 
 ## Shelved

@@ -3,12 +3,16 @@
 // Usage:
 //
 //	blip hook        called by Claude Code's hooks; reads the event on stdin
-//	blip install [--yes]     add Blip's hooks to Claude Code's settings
+//	blip install [--yes]     copy Blip to %LOCALAPPDATA%\Blip, add its hooks
 //	blip uninstall [--yes]   remove everything Blip added
 //	blip version     print the version
+//
+// Double-clicked in File Explorer (no arguments, a console window of its
+// own), it runs install and waits for Enter before the window closes.
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +21,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/hook"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/win"
 )
 
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
@@ -26,14 +31,19 @@ const usage = `Blip shows the state of your Claude Code sessions in the Windows 
 
 Usage:
   blip hook        called by Claude Code's hooks (reads the event on stdin)
-  blip install     add Blip's hooks to Claude Code's settings (asks first)
+  blip install     install Blip and add its hooks to Claude Code (asks first)
   blip uninstall   remove everything Blip added (asks first)
   --yes            with install or uninstall: don't ask
   blip version     print the version
+
+Double-clicking blip.exe in File Explorer also installs Blip.
 `
 
 func main() {
 	if len(os.Args) < 2 {
+		if win.OwnConsole() {
+			doubleClicked()
+		}
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
@@ -42,7 +52,7 @@ func main() {
 	case "hook":
 		runHook()
 	case "install", "uninstall":
-		runSetup(cmd, os.Args[2:])
+		os.Exit(runSetup(cmd, os.Args[2:]))
 	case "version", "--version":
 		fmt.Println("blip", version)
 	case "help", "-h", "--help":
@@ -71,8 +81,19 @@ func runHook() {
 	}
 }
 
-// runSetup runs `blip install` or `blip uninstall`.
-func runSetup(cmd string, args []string) {
+// doubleClicked runs when blip.exe is opened from File Explorer: Windows
+// gave it a console window that closes as soon as it exits. It installs
+// Blip, then waits for Enter so the result can be read.
+func doubleClicked() {
+	fmt.Printf("Blip %s\n\n", version)
+	code := runSetup("install", nil)
+	fmt.Print("\nPress Enter to close this window.")
+	bufio.NewReader(os.Stdin).ReadString('\n')
+	os.Exit(code)
+}
+
+// runSetup runs `blip install` or `blip uninstall` and returns the exit code.
+func runSetup(cmd string, args []string) int {
 	yes := false
 	for _, a := range args {
 		switch a {
@@ -80,7 +101,7 @@ func runSetup(cmd string, args []string) {
 			yes = true
 		default:
 			fmt.Fprintf(os.Stderr, "blip %s: unknown option %q\n\n%s", cmd, a, usage)
-			os.Exit(2)
+			return 2
 		}
 	}
 	exe, err := os.Executable()
@@ -89,7 +110,7 @@ func runSetup(cmd string, args []string) {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "blip: can't tell where blip.exe is:", err)
-		os.Exit(1)
+		return 1
 	}
 	o := setup.Options{
 		Settings: setup.SettingsPath(),
@@ -107,6 +128,7 @@ func runSetup(cmd string, args []string) {
 	}
 	if err := run(o); err != nil {
 		fmt.Fprintf(os.Stderr, "blip %s: %v\n", cmd, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

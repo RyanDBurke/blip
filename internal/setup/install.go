@@ -35,25 +35,107 @@ type Options struct {
 	System bool
 }
 
-// Install adds Blip's hooks to Claude Code's settings, after showing exactly
-// what will change and asking first (unless Yes).
+// Install copies Blip's programs to the install folder (DataDir) if they're
+// running from somewhere else (see installFrom), and adds Blip's hooks to
+// Claude Code's settings, after showing exactly what will change and asking
+// first (unless Yes).
 func Install(o Options) error {
+	// Where the hooks will run blip.exe from, and what has to be copied there.
+	src := filepath.Dir(o.BlipExe)
+	blipExe := o.BlipExe
+	var copies []string
+	if installFrom(src, o.DataDir) {
+		blipExe = filepath.Join(o.DataDir, "blip.exe")
+		var err error
+		if copies, err = toCopy(src, o.DataDir); err != nil {
+			return err
+		}
+	}
+
 	before, exists, err := readSettings(o.Settings)
 	if err != nil {
 		return err
 	}
-	command := HookCommand(o.BlipExe)
+	command := HookCommand(blipExe)
 	after, err := AddHooks(before, command)
 	if err != nil {
 		return fmt.Errorf("can't read %s: %w (nothing was changed)", o.Settings, err)
 	}
-	if exists && bytes.Equal(before, after) {
-		fmt.Fprintf(o.Out, "Blip's hooks are already in %s. Nothing to do.\n", o.Settings)
+	changeHooks := !exists || !bytes.Equal(before, after)
+	if !changeHooks && len(copies) == 0 {
+		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)
 		return nil
 	}
 
 	w := o.Out
 	updating := exists && hasBlipHooks(before)
+	if len(copies) > 0 {
+		verb := "copy"
+		if _, err := os.Stat(blipExe); err == nil {
+			verb = "update"
+		}
+		fmt.Fprintf(w, "Blip will %s its programs in %s (%s).\n", verb, o.DataDir, strings.Join(copies, ", "))
+		if changeHooks {
+			fmt.Fprintln(w)
+		}
+	}
+	backup := ""
+	if changeHooks {
+		backup = printHookChanges(w, o, before, exists, updating, command)
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(blipExe))
+	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
+	fmt.Fprintln(w)
+
+	question := "Install Blip?"
+	if updating || !changeHooks {
+		question = "Update Blip?"
+	}
+	if !o.confirm(question) {
+		fmt.Fprintln(w, "Nothing was changed.")
+		return nil
+	}
+
+	if len(copies) > 0 {
+		// A running tray locks its program, and an older one should make way
+		// for the new copy anyway: close it, copy, then start the new one.
+		restart := o.System && trayRunning()
+		if restart {
+			stopTray()
+		}
+		if err := copyPrograms(copies, src, o.DataDir); err != nil {
+			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
+		}
+		fmt.Fprintf(w, "Copied Blip's programs to %s.\n", o.DataDir)
+		if restart {
+			startTray(o.DataDir)
+		}
+	}
+	if changeHooks {
+		if backup != "" {
+			if err := os.WriteFile(backup, before, 0o600); err != nil {
+				return fmt.Errorf("back up settings: %w (settings not changed)", err)
+			}
+		}
+		if err := WriteSettings(o.Settings, after); err != nil {
+			return fmt.Errorf("write %s: %w", o.Settings, err)
+		}
+		fmt.Fprintln(w, "Done. The hooks work right away, in sessions that are already open too.")
+		fmt.Fprintln(w, "Blip appears in the tray at your next prompt.")
+	} else {
+		fmt.Fprintln(w, "Done.")
+	}
+	if len(copies) > 0 && !managedByWinget(src) {
+		fmt.Fprintf(w, "You can delete %s now; Blip runs from %s.\n", src, o.DataDir)
+	}
+	fmt.Fprintf(w, "To undo: %s uninstall\n", blipExe)
+	return nil
+}
+
+// printHookChanges describes the change to settings.json and returns the
+// backup file's path ("" if the file doesn't exist yet).
+func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bool, command string) (backup string) {
 	if updating {
 		fmt.Fprintln(w, "Blip will update its hooks in Claude Code's settings.")
 	} else {
@@ -61,7 +143,6 @@ func Install(o Options) error {
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  Settings file:  %s\n", o.Settings)
-	backup := ""
 	if exists {
 		backup = BackupPath(o.Settings, o.Now)
 		fmt.Fprintf(w, "  Backup first:   %s\n", backup)
@@ -88,30 +169,7 @@ func Install(o Options) error {
 			fmt.Fprintln(w, "  Nothing else in the file changes.")
 		}
 	}
-	fmt.Fprintln(w)
-	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(o.BlipExe))
-	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
-	fmt.Fprintln(w)
-
-	question := "Add Blip's hooks?"
-	if updating {
-		question = "Update Blip's hooks?"
-	}
-	if !o.confirm(question) {
-		fmt.Fprintln(w, "Nothing was changed.")
-		return nil
-	}
-	if backup != "" {
-		if err := os.WriteFile(backup, before, 0o600); err != nil {
-			return fmt.Errorf("back up settings: %w (nothing was changed)", err)
-		}
-	}
-	if err := WriteSettings(o.Settings, after); err != nil {
-		return fmt.Errorf("write %s: %w", o.Settings, err)
-	}
-	fmt.Fprintln(w, "Done. The hooks work right away, in sessions that are already open too.")
-	fmt.Fprintln(w, "Blip appears in the tray at your next prompt. To undo: blip uninstall")
-	return nil
+	return backup
 }
 
 // Uninstall removes everything Blip added: its hooks, its Start with Windows

@@ -1,0 +1,115 @@
+<p align="center">
+  <img src="docs/images/blip.png" width="192" alt="Blip, a pixel-art French bulldog">
+</p>
+
+<h1 align="center">Blip</h1>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://github.com/RyanDBurke/blip/actions/workflows/ci.yml"><img src="https://github.com/RyanDBurke/blip/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/RyanDBurke/blip/releases"><img src="https://img.shields.io/github/v/release/RyanDBurke/blip?include_prereleases" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20ARM64-0078D6" alt="Platform: Windows x64 | ARM64">
+</p>
+
+<p align="center">
+  Blip, a small Frenchie who sits in your Windows taskbar and monitors your
+  <a href="https://claude.com/claude-code">Claude Code</a> sessions so you can see their status at a glance.
+</p>
+
+---
+
+## What the dot means
+
+A colored dot in Blip's corner shows the most urgent state across all your sessions:
+
+| Blip | Dot | State | Meaning |
+|:---:|---|---|---|
+| <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> | 🔴 red, blinking | **needs you** | A permission prompt, a question or a plan is waiting for you |
+| <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> | 🟡 yellow, blinking | **working** | Claude is busy |
+| <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> | 🟢 green | **done** / **stopped** | The turn finished, or you pressed Esc |
+| <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> | ⚪ gray | **sleeping** | No Claude Code sessions are open |
+
+## Using Blip
+
+- **Hover** over Blip to see each session on its own line, most urgent first, e.g. `[blip]: needs you`.
+- **Left-click** to bring a session's window to the front. With several sessions, pick one from the menu.
+- **Right-click** for your sessions and Blip's options, such as **Start with Windows**.
+
+## Requirements
+
+- Windows 11, x64 or ARM64. (Windows 10 may work but isn't tested.)
+- Claude Code, run in Windows Terminal, the classic console or VS Code's terminal.
+
+There's nothing else to install: Blip is two small programs with no runtime.
+
+## Install from GitHub Releases
+
+1. Download the zip for your PC from the [latest release](https://github.com/RyanDBurke/blip/releases):
+   - `Blip-<version>-x64.zip` for most PCs
+   - `Blip-<version>-arm64.zip` for ARM PCs (e.g. Snapdragon). Not sure? Settings → System → About → **System type**.
+2. Unzip it anywhere and double-click **`blip.exe`**.
+3. Blip shows what it will change and asks before changing anything. Type `y` and press Enter.
+
+That's it. Blip copies itself to `%LOCALAPPDATA%\Blip`, so you can delete the zip and the unzipped folder afterwards. It adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
+
+### "Windows protected your PC"
+
+Blip isn't code-signed yet, so Windows SmartScreen may warn you the first time you run it. Click **More info** → **Run anyway**. You can check your download against `SHA256SUMS.txt` on the release page:
+
+```powershell
+Get-FileHash .\Blip-<version>-x64.zip
+```
+
+## Install with winget
+
+*Coming soon.* Once Blip is in the winget catalog, in a terminal:
+
+```powershell
+winget install RyanDBurke.Blip
+blip install
+```
+
+(`winget install blip` also works, but winget may ask you to choose, because an unrelated Store app has a similar name.)
+
+## Uninstall
+
+In a terminal:
+
+```powershell
+& "$env:LOCALAPPDATA\Blip\blip.exe" uninstall
+```
+
+(With winget: `blip uninstall`, then `winget uninstall RyanDBurke.Blip`.)
+
+It shows what it will remove and asks first. It removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry, and its status files, and closes Blip. Then delete `%LOCALAPPDATA%\Blip` to remove the programs too.
+
+`install` and `uninstall` both accept `--yes` to skip the question.
+
+## How it works / Privacy
+
+Blip makes **no network connections**. Everything stays on your PC:
+
+- Claude Code's hooks tell Blip about each session event (which session, which event). Blip keeps one small status file per session in `%LOCALAPPDATA%\Blip\sessions\`, and deletes it when the session ends.
+- To show session titles and notice when you press Esc, Blip reads the end of each session's history file, which Claude Code keeps in `%USERPROFILE%\.claude\projects\`. It never changes those files.
+- If something goes wrong, Blip writes the error to `%LOCALAPPDATA%\Blip\blip.log`. Nothing else is logged.
+
+## Troubleshooting
+
+- **Blip doesn't appear.** Check that the install finished, then start a new Claude Code session and send a prompt. If Blip is hidden behind the `^` arrow, drag him onto the taskbar.
+- **Something looks wrong.** Look in `%LOCALAPPDATA%\Blip\blip.log` and include it when you [open an issue](https://github.com/RyanDBurke/blip/issues).
+
+## For developers
+
+Want to help improve Blip? You need [Go](https://go.dev/dl/) (the version in `go.mod`). From the repo root, in PowerShell:
+
+```powershell
+.\build.ps1             # check, test, build for this PC and install it
+.\build.ps1 -NoInstall  # just build, into dist\
+.\build.ps1 -Arch arm64 # build for the other processor
+```
+
+How the code is organized, and its conventions, are in [`docs/architecture.md`](docs/architecture.md).
+
+## License
+
+[MIT](LICENSE)

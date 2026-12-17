@@ -46,7 +46,7 @@ blip/
 ├── assets/              package assets: embeds icons/ for any package to use
 │   └── icons/24/blip.png
 ├── tools/preview/        developer tool: draws a sheet of every icon (`go run ./tools/preview`)
-├── tools/appicon/        developer tool: the program icon → .syso files in cmd/*/ (see Building)
+├── tools/appicon/        developer tool: the program icon → .syso files in cmd/*/, and the README's pictures in docs/images/ (see Building)
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
@@ -66,7 +66,7 @@ Rules:
 ### Who imports whom
 
 ```
-cmd/blip       → hook, setup, logfile
+cmd/blip       → hook, setup, logfile, win
 cmd/blip-tray  → tray, overview, session, art, win, logfile
 tools/preview  → art
 tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
@@ -131,6 +131,13 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Use `encoding/json` with explicit struct tags (`json:"sessionId"`).
 - When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing).
 
+### Installing
+
+- **Blip's home is `%LOCALAPPDATA%\Blip`**: programs, status files, custom icons and the log.
+- `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
+- **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
+- **Double-click:** `blip.exe` with no arguments checks whether it has a console window of its own (`win.OwnConsole`: it's the only process attached, so Explorer started it). If so it runs `install` and waits for Enter before the window closes; from a terminal it prints usage.
+
 ## Errors
 
 - Return errors; don't panic for expected failures (missing file, closed process, denied registry key).
@@ -168,7 +175,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
 - `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). These are the same checks CI runs.
 - Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
-- **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (the art at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`. **Rerun when the art changes**; the commands are in `tools/appicon/main.go`.
+- **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (the art at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`. `tools/appicon` also writes the README's pictures to `docs/images/`: the 24 px tray icon enlarged by whole pixels (`blip.png` at the top, with no dot; `state-*.png` in the dot table, one per dot). **Rerun when the art or the dot colors change**; the commands are in `tools/appicon/main.go`.
 - The version is `git describe --tags --always --dirty`, stamped into both programs with `-X main.version=...`.
 - Releases are built by GitHub Actions, not by hand.
 
