@@ -109,7 +109,12 @@ func trayRunning() bool {
 
 // startTray starts blip-tray.exe from dir, detached, so it outlives us.
 func startTray(dir string) error {
-	cmd := exec.Command(filepath.Join(dir, "blip-tray.exe"))
+	return startDetached(HomeTray(dir))
+}
+
+// startDetached starts exe with args, detached, so it outlives us.
+func startDetached(exe string, args ...string) error {
+	cmd := exec.Command(exe, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
 	}
