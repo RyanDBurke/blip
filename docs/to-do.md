@@ -19,7 +19,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 ## Open
 
 ### Art
-- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it.
+- [ ] TODO014 **User:** redraw Blip as a French bulldog at 24×24 (`assets/icons/24/blip.png`): bat ears, a coat that reads on dark and light taskbars, bottom-right corner (8×8) free of the eyes and nose since the dot covers it. Afterwards, regenerate the program icon (`tools/appicon`, TODO044).
 - [ ] TODO015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. Until then the app trims the 24×24 art's empty margin and scales it (plan 4.5).
 - [ ] TODO016 Pick the dot's final ring color once the coat color is known. Light ring (`#F5F5F5`) is the current choice (user, 2026-12-16); dark ring stays in the preview sheet for comparison.
 
@@ -39,7 +39,6 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons). Say plainly that `blip install` runs in a terminal: double-clicking `blip.exe` just flashes a console and does nothing (found in the x64 release check, 2026-12-17).
 - [ ] TODO035 Repo settings: require approval for outside contributors' workflows; rulesets for `main` and `v*` tags; `release` environment with the user as reviewer, and add `environment: release` to `release.yml`'s release job (GitHub Free can't use environments on a private repo, so it waits until public; found 2026-12-17).
 - [ ] TODO036 winget: first submission to `winget-pkgs`, later updates from `release.yml`. **Decided 2026-12-17:** ID `RyanDBurke.Blip` (winget IDs must be `Publisher.Package`), moniker `blip` so `winget install blip` works. An unrelated Microsoft Store app "Blip: Send Files in a Click" also matches `blip`, so winget may ask users to choose; `winget install RyanDBurke.Blip` always works.
-- [ ] TODO044 Embed a program icon in both exes (what Explorer and Task Manager show), e.g. a `.syso` resource. DPI awareness is already set in code, so this is cosmetic. In Phase 10 (user, 2026-12-17).
 
 ### Later
 - [ ] TODO057 Code-sign the exes one day, to remove SmartScreen's "Windows protected your PC" warning and lower antivirus flags. Options: Azure Trusted Signing (monthly fee, identity check, signs in `release.yml`) or a bought certificate. (User, 2026-12-17.) Watch for Defender detections of `blip-tray`, which attaches to other processes' consoles to find terminal windows (`win.ConsoleWindowOf`); a throwaway unsigned test program doing that was flagged (2026-12-16).
@@ -51,6 +50,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO044 Program icon in both exes for x64 and ARM64: `tools/appicon` makes a 16–256 px `.ico` from the art (nearest-neighbor, no dot), `go-winres` v0.3.3 (run with `go run`, not in `go.mod`) turns it into committed `.syso` files in `cmd/*/`. Icon only: no version info or description (Windows shows a description only with a version, which would go stale), no manifest. Checked: icon extracted from the built exe is sharp. Rerun after art changes. (2026-12-17)
 - [x] TODO045 Log file: `internal/logfile` appends errors to `%LOCALAPPDATA%\Blip\blip.log` (time, program and version, message; moves to `blip.log.1` at 1 MiB). `blip hook` logs `Handle` errors and panics, still silent and exit 0 (tested with broken events). `blip-tray` logs startup failures (the message box names the log), unreadable custom icons, failed focus and Start with Windows, and panics on its main thread. (2026-12-17)
 - [x] TODO038 Added the MIT `LICENSE`, copyright "RyanDBurke". (2026-12-17)
 - [x] TODO037 Decided on code signing: ship unsigned for now; the README explains the SmartScreen warning. Signing later is TODO057. (2026-12-17)

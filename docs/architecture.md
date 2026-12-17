@@ -46,6 +46,7 @@ blip/
 ├── assets/              package assets: embeds icons/ for any package to use
 │   └── icons/24/blip.png
 ├── tools/preview/        developer tool: draws a sheet of every icon (`go run ./tools/preview`)
+├── tools/appicon/        developer tool: the program icon → .syso files in cmd/*/ (see Building)
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
@@ -96,7 +97,7 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - Wrap every raw call in a small typed Go function that converts arguments and returns a Go `error`. Raw `uintptr` calls don't leave `internal/win`.
 - Check every return value that can signal failure.
 - All window and tray work happens on **one OS thread**: the tray's `main` calls `runtime.LockOSThread()` before creating the window and runs the message loop there. Other goroutines send work to it rather than touching windows directly.
-- **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. This avoids a resource-file tool and dependency.
+- **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. The exes do embed a resource, but only the program icon (see Building).
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
 - Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
 - **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code). It can't switch Windows Terminal tabs.
@@ -167,6 +168,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
 - `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). These are the same checks CI runs.
 - Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
+- **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (the art at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`. **Rerun when the art changes**; the commands are in `tools/appicon/main.go`.
 - The version is `git describe --tags --always --dirty`, stamped into both programs with `-X main.version=...`.
 - Releases are built by GitHub Actions, not by hand.
 
@@ -189,7 +191,3 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Only the release job gets `contents: write`; everything else is read-only.
 - No `release` environment yet: GitHub Free can't use environments or required reviewers on a private repo. Added when the repo goes public (TODO035).
 - To release: merge to `main`, then `git tag v0.1.0` on `main` and `git push origin v0.1.0`.
-
-## Open decisions
-
-- How to embed a program icon and manifest in the exes (what Explorer shows for the file). Not needed to run; decide before going public (TODO044).
