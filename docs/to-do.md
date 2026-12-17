@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO055`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO056`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -32,7 +32,8 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO052 Clicking a session in a Windows Terminal window with several tabs should switch to that session's tab, not just bring the window forward (found in the Phase 7 real test, 2026-12-16). Windows Terminal has no API mapping a process to a tab; `wt focus-tab` needs a tab number. Likely approach: UI Automation (COM, no cgo): list the window's tab items and select the one whose name matches the session title (Claude Code sets the tab title to it, e.g. `◑ [blip]`). Ambiguous when two tabs share a title. Phase: after Phase 7, before release, or later; user's call.
 - [ ] TODO053 Check for an `Interrupt` hook event: a summary of the hooks docs (2026-12-16) mentions one that fires when Esc ends a turn, but the name wasn't found in Claude Code 2.1.348. If a later version has it, hook it for an instant "stopped" and keep the history-file check as a fallback. Don't add an event name Claude Code doesn't know: it may reject the settings file.
 - [ ] TODO054 Check that Start with Windows survives a sign-out/sign-in: tick it in Blip's menu, sign out and back in, and Blip should be in the tray before any Claude Code session starts. (Moved from Phase 6, then out of Phase 7 at the user's request, 2026-12-16; the registry entry itself is tested.)
-- [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop. `release.yml` written on `phase-009-releases-and-arm64` (2026-12-17): reuses `ci.yml`, tag must be on `main`, zips + `SHA256SUMS.txt`, `v0.*` = pre-release. Merged (PR #2); `v0.1.0` tagged and released as a private pre-release (2026-12-17): both zips and `SHA256SUMS.txt`, checksums verified, x64 `blip.exe` reports `v0.1.0`. **Left:** the ARM64 test on the laptop.
+- [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop. `release.yml` written on `phase-009-releases-and-arm64` (2026-12-17): reuses `ci.yml`, tag must be on `main`, zips + `SHA256SUMS.txt`, `v0.*` = pre-release. Merged (PR #2); `v0.1.0` tagged and released as a private pre-release (2026-12-17): both zips and `SHA256SUMS.txt`, checksums verified, x64 `blip.exe` reports `v0.1.0`. **Left:** the x64 release check (TODO055), then the ARM64 test on the laptop.
+- [ ] TODO055 Check the released x64 zip on this PC (Phase 9, before the laptop test; added 2026-12-17): what runs here now was built by `build.ps1`, not downloaded. Unzip `Blip-0.1.0-x64.zip` to a folder, run `blip install` from it (the hooks then point at that folder), and check a real session or two: working, needs you, done, stopped, sleeping, and clicking Blip. Afterwards `.\build.ps1` points the hooks back at `%LOCALAPPDATA%\Blip`.
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### Before going public
