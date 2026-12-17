@@ -58,10 +58,12 @@ $env:GOOS = 'windows'
 
 # Checks and tests run for this PC's processor (tests can't run on the other one).
 $env:GOARCH = @{ x64 = 'amd64'; arm64 = 'arm64' }[$hostArch]
-Write-Host 'Checking formatting, vetting and testing...'
+# The same checks CI runs (.github/workflows/ci.yml).
+Write-Host 'Checking formatting, vet, staticcheck and tests...'
 $unformatted = & (Join-Path (Split-Path $go) 'gofmt.exe') -l .
 if ($unformatted) { throw "Not gofmt-formatted:`n$unformatted" }
 Invoke-Go vet ./...
+Invoke-Go tool staticcheck ./...
 Invoke-Go test ./...
 
 # Build both programs for the chosen processor.

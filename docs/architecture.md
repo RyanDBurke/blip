@@ -48,6 +48,7 @@ blip/
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
+    └── ci.yml           checks and builds every push and pull request to main
 ```
 
 Rules:
@@ -81,7 +82,8 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - Go standard library, plus **`golang.org/x/sys/windows`** (maintained by the Go team). Its `registry` subpackage is used for registry access.
 - Adding any other module needs a reason written here, in this section.
 - **No cgo** (`CGO_ENABLED=0`). This keeps builds free of a C compiler and lets any machine build both x64 and ARM64.
-- Developer tools (e.g. `staticcheck`) are recorded with `go.mod`'s `tool` directive, so everyone runs the same version with `go tool <name>`.
+- Developer tools are recorded with `go.mod`'s `tool` directive, so everyone (and CI) runs the same version with `go tool <name>`. They are never compiled into Blip's programs.
+  - **`honnef.co/go/tools/cmd/staticcheck`** (v0.8.2): catches bugs and dead code that `go vet` misses (TODO042). Its own dependencies appear in `go.mod` as `// indirect`.
 
 ## Windows API calls
 
@@ -135,7 +137,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 ## Style
 
 - **`gofmt`** on every file; CI rejects unformatted code (TODO042).
-- **`go vet`** and **`staticcheck`** clean (TODO042).
+- **`go vet`** and **`staticcheck`** clean (`go tool staticcheck ./...`). CI and `build.ps1` both check.
 - Names follow [Effective Go](https://go.dev/doc/effective_go#names) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): short lowercase package names, no underscores, `MixedCaps`, no stutter (`session.File`, not `session.SessionFile`).
 - Every exported identifier has a doc comment starting with its name.
 - Keep code plain. Add a short comment where a Go idiom or a Windows quirk isn't obvious from the code.
@@ -152,10 +154,19 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 ## Building
 
 - `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
-- `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored).
+- `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). These are the same checks CI runs.
 - Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
 - The version is `git describe --tags --always --dirty`, stamped into both programs with `-X main.version=...`.
 - Releases are built by GitHub Actions, not by hand.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request to `main`, and by hand (`workflow_dispatch`):
+- One job on `windows-latest`: `gofmt -l`, `go vet`, `staticcheck`, `go test`, then builds both exes for x64 and ARM64 with the same settings as `build.ps1`. The exes are kept as 7-day artifacts (`blip-x64`, `blip-arm64`).
+- ARM64 is only cross-compiled; it's tested by hand on an ARM64 PC.
+- Go's version comes from `go.mod`.
+- **Security:** the token is read-only (`permissions: contents: read`), checkout doesn't keep credentials, and every action is pinned to a full commit SHA with its tag in a comment. To update an action, look up the new release's commit and change both.
+- A newer push to the same branch cancels the older run, to save Actions minutes on the private repo.
 
 ## Open decisions
 

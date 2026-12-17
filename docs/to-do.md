@@ -32,13 +32,8 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO052 Clicking a session in a Windows Terminal window with several tabs should switch to that session's tab, not just bring the window forward (found in the Phase 7 real test, 2026-12-16). Windows Terminal has no API mapping a process to a tab; `wt focus-tab` needs a tab number. Likely approach: UI Automation (COM, no cgo): list the window's tab items and select the one whose name matches the session title (Claude Code sets the tab title to it, e.g. `◑ [blip]`). Ambiguous when two tabs share a title. Phase: after Phase 7, before release, or later; user's call.
 - [ ] TODO053 Check for an `Interrupt` hook event: a summary of the hooks docs (2026-12-16) mentions one that fires when Esc ends a turn, but the name wasn't found in Claude Code 2.1.348. If a later version has it, hook it for an instant "stopped" and keep the history-file check as a fallback. Don't add an event name Claude Code doesn't know: it may reject the settings file.
 - [ ] TODO054 Check that Start with Windows survives a sign-out/sign-in: tick it in Blip's menu, sign out and back in, and Blip should be in the tray before any Claude Code session starts. (Moved from Phase 6, then out of Phase 7 at the user's request, 2026-12-16; the registry entry itself is tested.)
-- [ ] TODO028 Step 8: CI workflow (`ci.yml`).
-- [ ] TODO042 Add formatting and code checks to CI: fail if `gofmt -l` lists files; run `go vet` and `staticcheck`. Same checks runnable locally (docs/architecture.md).
 - [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop.
 - [ ] TODO030 Step 10: go public (user's call).
-
-### To confirm during the build
-- [ ] TODO033 GitHub Actions minute allowance for the private repo.
 
 ### Before going public
 - [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons).
@@ -56,6 +51,9 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO028 Phase 8 CI: `.github/workflows/ci.yml` on push and pull request to `main`; one Windows job checks, tests and builds x64 and ARM64 (7-day artifacts). Read-only token, SHA-pinned actions. First run green on PR #1 in 2m47s. (2026-12-17)
+- [x] TODO042 CI fails on unformatted code (`gofmt -l`) and runs `go vet` and `staticcheck` (v0.8.2, a `go.mod` tool); `build.ps1` runs the same checks. (2026-12-17)
+- [x] TODO033 Checked Actions billing (`gh api users/RyanDBurke/settings/billing/usage`): GitHub Free plan; every Actions charge so far was fully covered by the included allowance ($0 net), including 47 Windows minutes in Nov 2026; December so far: 2 Linux minutes. Windows minutes are billed at $0.010 vs Linux $0.006, so they use the allowance faster. One CI run is one Windows job (a few minutes), so normal use fits easily. Recheck if CI runs get long or frequent. (2026-12-17)
 - [x] TODO027 Phase 7 install and real-world test: `blip install` shows exactly what changes, asks y/N (`--yes` skips), backs up `settings.json`, adds Blip's hooks keeping every other key and hook in order, and says "update" when replacing older Blip hooks. `blip uninstall` removes exactly Blip's hooks (file byte-for-byte equal to the pre-Blip backup on this PC), the Run entry and `HKCU\Software\Blip`, closes the tray and deletes status files. `build.ps1` runs `blip install`. Real test with two sessions passed every transition. Hook timing in real use: ~24 ms per event, ~2 ms of it Blip's own work. (2026-12-16)
 - [x] TODO051 Uninstall removes Blip's registry entries (Run value, `HKCU\Software\Blip`). Done as part of TODO027. (2026-12-16)
 - [x] TODO048 Faster "needs you" for permission prompts: Blip now also hooks `PermissionRequest`, which Claude Code sends just before a permission prompt appears (the `permission_prompt` Notification comes ~6 s later). `blip hook` prints nothing, so the prompt is unchanged. Real test: prompt looked normal, Blip turned red instantly. (2026-12-16)
