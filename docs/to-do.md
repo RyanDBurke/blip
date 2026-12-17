@@ -32,12 +32,12 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO052 Clicking a session in a Windows Terminal window with several tabs should switch to that session's tab, not just bring the window forward (found in the Phase 7 real test, 2026-12-16). Windows Terminal has no API mapping a process to a tab; `wt focus-tab` needs a tab number. Likely approach: UI Automation (COM, no cgo): list the window's tab items and select the one whose name matches the session title (Claude Code sets the tab title to it, e.g. `◑ [blip]`). Ambiguous when two tabs share a title. Phase: after Phase 7, before release, or later; user's call.
 - [ ] TODO053 Check for an `Interrupt` hook event: a summary of the hooks docs (2026-12-16) mentions one that fires when Esc ends a turn, but the name wasn't found in Claude Code 2.1.348. If a later version has it, hook it for an instant "stopped" and keep the history-file check as a fallback. Don't add an event name Claude Code doesn't know: it may reject the settings file.
 - [ ] TODO054 Check that Start with Windows survives a sign-out/sign-in: tick it in Blip's menu, sign out and back in, and Blip should be in the tray before any Claude Code session starts. (Moved from Phase 6, then out of Phase 7 at the user's request, 2026-12-16; the registry entry itself is tested.)
-- [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop.
+- [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop. `release.yml` written on `phase-009-releases-and-arm64` (2026-12-17): reuses `ci.yml`, tag must be on `main`, zips + `SHA256SUMS.txt`, `v0.*` = pre-release. Next: merge, tag `v0.1.0`, then the laptop test.
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### Before going public
 - [ ] TODO034 Write `README.md` (install via Releases and winget, `blip install`, uninstall, custom icons).
-- [ ] TODO035 Repo settings: require approval for outside contributors' workflows; rulesets for `main` and `v*` tags; `release` environment with the user as reviewer.
+- [ ] TODO035 Repo settings: require approval for outside contributors' workflows; rulesets for `main` and `v*` tags; `release` environment with the user as reviewer, and add `environment: release` to `release.yml`'s release job (GitHub Free can't use environments on a private repo, so it waits until public; found 2026-12-17).
 - [ ] TODO036 Pick the winget package ID (e.g. `RyanDBurke.Blip`); first winget submission.
 - [ ] TODO037 Decide on code signing (antivirus and SmartScreen warnings). Note (2026-12-16): Defender flagged a throwaway unsigned test program that attached to other processes' consoles; `blip-tray` does the same to find terminal windows (`win.ConsoleWindowOf`), so watch for detections of it.
 - [ ] TODO038 Add a license.
