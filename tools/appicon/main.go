@@ -7,9 +7,9 @@
 // sharp instead of blurring.
 //
 // The README's pictures (docs/images/*.png), enlarged by whole pixels because
-// GitHub would blur 24 px art: at the top, assets/icons/24/blip-outline.png
-// (Blip with a 1 px outline, no dot); in the dot table, the tray icon with
-// each state dot.
+// GitHub would blur 24 px art. All use assets/icons/24/blip-outline.png
+// (Blip with a 1 px white outline): with no dot at the top, and with each
+// state dot in the dot table.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
 // docs/images/ and the .syso files (from the repo root):
@@ -91,13 +91,16 @@ var readmeImageList = []struct {
 	scale  int       // 24 px × scale; the README shows it at half that
 }{
 	// The top of the README: Blip with a 1 px outline, no dot. Shown at 192 px.
-	{"blip.png", filepath.Join("assets", "icons", "24", "blip-outline.png"), false, 0, 16},
-	// The dot table: the tray icon with each dot. Shown at 48 px.
-	{"state-needs.png", "", true, art.Needs, 4},
-	{"state-working.png", "", true, art.Working, 4},
-	{"state-done.png", "", true, art.Done, 4},
-	{"state-sleeping.png", "", true, art.Sleeping, 4},
+	{"blip.png", outlined, false, 0, 16},
+	// The dot table: outlined Blip with each dot. Shown at 48 px.
+	{"state-needs.png", outlined, true, art.Needs, 4},
+	{"state-working.png", outlined, true, art.Working, 4},
+	{"state-done.png", outlined, true, art.Done, 4},
+	{"state-sleeping.png", outlined, true, art.Sleeping, 4},
 }
+
+// outlined is Blip with a 1 px white outline, drawn for the README.
+var outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
 
 func readmeImages(img *image.NRGBA) error {
 	for _, ri := range readmeImageList {
