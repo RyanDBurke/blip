@@ -7,6 +7,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/focus"
+	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/win"
@@ -38,7 +39,7 @@ func leftClick() {
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
 		win.SetForegroundWindow(state.hwnd)
-		focus.Session(entries[0].ClaudePID)
+		focusSession(entries[0].ClaudePID)
 	default:
 		menu, err := win.CreatePopupMenu()
 		if err != nil {
@@ -86,7 +87,10 @@ func fullMenu() {
 	case menuIcons:
 		openFolder(state.iconsDir)
 	case menuStartup:
-		setup.SetStartWithWindows(state.exe, !setup.StartsWithWindows(state.exe))
+		on := !setup.StartsWithWindows(state.exe)
+		if err := setup.SetStartWithWindows(state.exe, on); err != nil {
+			logfile.Printf("start with windows (%v): %v", on, err)
+		}
 	case menuExit:
 		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
 	}
@@ -123,9 +127,16 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 	win.PostMessage(state.hwnd, win.WM_NULL, 0, 0)
 
 	if i := int(cmd) - menuSession; i >= 0 && i < len(entries) {
-		focus.Session(entries[i].ClaudePID)
+		focusSession(entries[i].ClaudePID)
 	}
 	return cmd
+}
+
+// focusSession brings a session's window forward, logging why if it can't.
+func focusSession(pid uint32) {
+	if err := focus.Session(pid); err != nil {
+		logfile.Printf("focus claude.exe %d: %v", pid, err)
+	}
 }
 
 // menuText escapes s for a menu item: "&" would otherwise underline the next

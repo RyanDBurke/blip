@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/RyanDBurke/blip/internal/hook"
+	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/setup"
 )
 
@@ -54,15 +55,20 @@ func main() {
 
 // runHook handles one Claude Code hook event. Whatever happens, it prints
 // nothing and exits 0: some hook output reaches Claude, and a failing hook
-// must never disturb a session.
+// must never disturb a session. Errors go to the log file instead.
 func runHook() {
+	logfile.Prefix = "blip hook " + version
 	defer func() {
-		recover() // a bug in Blip must not break Claude Code
+		// A bug in Blip must not break Claude Code.
+		if r := recover(); r != nil {
+			logfile.Printf("panic: %v", r)
+		}
 		os.Exit(0)
 	}()
 
-	// TODO045: log errors somewhere instead of dropping them.
-	_ = hook.Handle(os.Stdin, hook.DefaultDeps())
+	if err := hook.Handle(os.Stdin, hook.DefaultDeps()); err != nil {
+		logfile.Printf("%v", err)
+	}
 }
 
 // runSetup runs `blip install` or `blip uninstall`.

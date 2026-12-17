@@ -41,6 +41,7 @@ blip/
 │   ├── art/             art → Windows icons: trim, scale, state dot; custom overrides
 │   ├── focus/           find and focus the right terminal window
 │   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
+│   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
 │   └── win/             Windows API declarations missing from x/sys/windows
 ├── assets/              package assets: embeds icons/ for any package to use
 │   └── icons/24/blip.png
@@ -64,17 +65,17 @@ Rules:
 ### Who imports whom
 
 ```
-cmd/blip       → hook, setup
-cmd/blip-tray  → tray, overview, session, art, win
+cmd/blip       → hook, setup, logfile
+cmd/blip-tray  → tray, overview, session, art, win, logfile
 tools/preview  → art
-tray           → art, win, overview, focus, setup; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
+tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art
 hook           → session, win
 art            → assets, win
 setup, focus, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
 ```
 
-- `win` and `assets` import nothing from this module.
+- `win`, `assets` and `logfile` import nothing from this module.
 - `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
 - No import cycles (Go refuses to build them anyway).
 
@@ -133,7 +134,16 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - Return errors; don't panic for expected failures (missing file, closed process, denied registry key).
 - Add context when passing an error up: `fmt.Errorf("read status %s: %w", path, err)`.
-- Panics are for programmer mistakes only; the hook and the tray's top level recover from them.
+- Panics are for programmer mistakes only. `blip hook` recovers from them (logs, exits 0); `blip-tray`'s `main` recovers panics on its own thread (logs, shows the error box, exits). A panic in another goroutine still ends the tray unlogged.
+
+### The log file
+
+- Errors that can't be shown go to **`%LOCALAPPDATA%\Blip\blip.log`** (`internal/logfile`), one line each: time, program and version, message. Only errors: a working Blip writes nothing.
+- `blip hook` logs `hook.Handle`'s error and any recovered panic, still printing nothing and exiting 0. It only opens the file when something failed, so the fast path is unchanged.
+- `blip-tray` logs startup failures (and still shows the message box, which now names the log), unreadable custom icons, and failed clicks and menu actions (focusing a window, Start with Windows).
+- At 1 MiB the log moves to `blip.log.1`, replacing the older one, so it stays under about 2 MiB.
+- Logging never fails loudly: if the file can't be written, the entry is dropped.
+- `blip install`/`uninstall` print errors to the terminal instead.
 
 ## Style
 
@@ -183,4 +193,3 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 ## Open decisions
 
 - How to embed a program icon and manifest in the exes (what Explorer shows for the file). Not needed to run; decide before going public (TODO044).
-- Whether the tray writes a log file, and where (TODO045). For now, a startup failure shows a message box.
