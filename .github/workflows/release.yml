@@ -22,9 +22,9 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest # zipping and publishing need no Windows
     timeout-minutes: 10
-    # TODO035: once the repo is public, add `environment: release` with the
-    # user as required reviewer. GitHub Free can't use environments on a
-    # private repo; until then only the user can push tags.
+    # Publishing waits until a required reviewer approves the run (Actions →
+    # the run → Review deployments). The environment also allows only v* tags.
+    environment: release
     permissions:
       contents: write # create the release; the only job that may write
     steps:
