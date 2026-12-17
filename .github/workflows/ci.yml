@@ -8,6 +8,8 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # release.yml runs this same workflow, then zips its artifacts.
+  workflow_call:
 
 # Read-only token: CI never writes to the repo.
 permissions:

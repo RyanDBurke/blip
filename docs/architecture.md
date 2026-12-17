@@ -48,7 +48,8 @@ blip/
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
-    └── ci.yml           checks and builds every push and pull request to main
+    ├── ci.yml           checks and builds every push and pull request to main
+    └── release.yml      a version tag on main → GitHub Release with both zips
 ```
 
 Rules:
@@ -167,6 +168,17 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Go's version comes from `go.mod`.
 - **Security:** the token is read-only (`permissions: contents: read`), checkout doesn't keep credentials, and every action is pinned to a full commit SHA with its tag in a comment. To update an action, look up the new release's commit and change both.
 - A newer push to the same branch cancels the older run, to save Actions minutes on the private repo.
+
+## Releases
+
+`.github/workflows/release.yml` runs when a tag like `v0.1.0` is pushed:
+1. Runs `ci.yml` itself (`workflow_call`), so a release gets exactly the same checks, tests and builds as every push.
+2. A second job on `ubuntu-latest` (cheaper; no Windows needed) fails unless the tagged commit is on `main`, zips each processor's two exes as `Blip-<version>-x64.zip` and `Blip-<version>-arm64.zip` (`<version>` is the tag without the `v`), writes `SHA256SUMS.txt`, and creates the GitHub Release with generated notes.
+3. Tags `v0.*` and any tag with a suffix (`v1.0.0-rc1`) are marked pre-releases.
+
+- Only the release job gets `contents: write`; everything else is read-only.
+- No `release` environment yet: GitHub Free can't use environments or required reviewers on a private repo. Added when the repo goes public (TODO035).
+- To release: merge to `main`, then `git tag v0.1.0` on `main` and `git push origin v0.1.0`.
 
 ## Open decisions
 
