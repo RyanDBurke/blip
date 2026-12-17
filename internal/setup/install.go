@@ -221,11 +221,8 @@ func Uninstall(o Options) error {
 		return nil
 	}
 	if hasHooks {
-		if err := os.WriteFile(backup, before, 0o600); err != nil {
-			return fmt.Errorf("back up settings: %w (nothing was changed)", err)
-		}
-		if err := WriteSettings(o.Settings, after); err != nil {
-			return fmt.Errorf("write %s: %w", o.Settings, err)
+		if err := writeWithBackup(o.Settings, backup, before, after); err != nil {
+			return err
 		}
 		fmt.Fprintln(w, "Removed Blip's hooks.")
 	}
@@ -249,6 +246,28 @@ func Uninstall(o Options) error {
 		fmt.Fprintf(w, "and %s (where blip.exe is).\n", dir)
 	}
 	return nil
+}
+
+// writeWithBackup saves before (settings's current contents) to backup, then
+// writes after to settings.
+func writeWithBackup(settings, backup string, before, after []byte) error {
+	if err := os.WriteFile(backup, before, 0o600); err != nil {
+		return fmt.Errorf("back up settings: %w (nothing was changed)", err)
+	}
+	if err := WriteSettings(settings, after); err != nil {
+		return fmt.Errorf("write %s: %w", settings, err)
+	}
+	return nil
+}
+
+// removeHooksWithBackup removes Blip's hooks from settings, whose contents
+// are before, backing it up first.
+func removeHooksWithBackup(settings string, before []byte, now time.Time) error {
+	after, err := RemoveHooks(before)
+	if err != nil {
+		return fmt.Errorf("can't read %s: %w (nothing was changed)", settings, err)
+	}
+	return writeWithBackup(settings, BackupPath(settings, now), before, after)
 }
 
 // readSettings reads settings.json. A missing file isn't an error.

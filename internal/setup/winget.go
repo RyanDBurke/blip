@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -90,10 +91,10 @@ func copyTrayHome(exe, home string) (copied bool, err error) {
 }
 
 // WingetTray returns winget's blip-tray.exe as recorded by MoveTrayHome, or
-// "" if there's none or it no longer exists (winget uninstalled it; the
-// record is then removed).
+// "" if none is. The file may be gone (winget uninstalled Blip): WatchTray
+// then reports it, and AfterWingetUninstall cleans up.
 func WingetTray() string {
-	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
 	if err != nil {
 		return ""
 	}
@@ -102,11 +103,67 @@ func WingetTray() string {
 	if err != nil {
 		return ""
 	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		k.DeleteValue(wingetTrayValue)
-		return ""
-	}
 	return path
+}
+
+// AfterWingetUninstall undoes what `blip install` set up, once winget has
+// uninstalled Blip: winget deletes its own files but can't run Blip's
+// uninstall, so the hooks would be left running a blip.exe that's gone
+// (TODO062). It removes the hooks (backing settings.json up first), Start
+// with Windows and Blip's saved settings. The caller deletes the session
+// status files once the tray has closed (it would recreate them before).
+//
+// It does nothing but forget winget's tray if Claude Code's hooks run a
+// different blip.exe (Blip was installed again another way), and nothing at
+// all if winget's blip.exe still exists. It reports whether it cleaned up.
+func AfterWingetUninstall(wingetTray string, now time.Time) (bool, error) {
+	return afterWingetUninstall(wingetTray, SettingsPath(), now, true)
+}
+
+// afterWingetUninstall is AfterWingetUninstall with settings.json's path
+// given, and the registry left alone unless system (for tests).
+func afterWingetUninstall(wingetTray, settings string, now time.Time, system bool) (bool, error) {
+	blipExe := filepath.Join(filepath.Dir(wingetTray), "blip.exe")
+	if _, err := os.Stat(blipExe); !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	before, exists, err := readSettings(settings)
+	if err != nil {
+		return false, err
+	}
+	hooks := exists && hasBlipHooks(before)
+	if hooks && !runsCommand(before, HookCommand(blipExe)) {
+		if system {
+			forgetWingetTray()
+		}
+		return false, nil
+	}
+	var errs []error
+	if hooks {
+		errs = append(errs, removeHooksWithBackup(settings, before, now))
+	}
+	if !system {
+		return true, errors.Join(errs...)
+	}
+	if hasStartEntry() {
+		errs = append(errs, deleteStartEntry())
+	}
+	if hasBlipKey() {
+		errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, blipKey))
+	}
+	return true, errors.Join(errs...)
+}
+
+// runsCommand reports whether settings (settings.json) has a hook running
+// exactly command.
+func runsCommand(settings []byte, command string) bool {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // as Claude Code writes it: "&" stays "&"
+	if enc.Encode(command) != nil {
+		return false
+	}
+	return bytes.Contains(settings, bytes.TrimSpace(b.Bytes()))
 }
 
 func setWingetTray(exe string) error {
@@ -130,16 +187,14 @@ func forgetWingetTray() {
 }
 
 // WatchTray checks path every interval and calls changed once it's deleted
-// (gone) or replaced (a different size or modification time), then returns.
-// It only reports gone after the file has been missing for goneAfter checks
-// in a row: an upgrade may delete the old files before writing new ones.
+// (gone) or replaced (a different size or modification time, or back after
+// being missing), then returns. It only reports gone after the file has been
+// missing for goneAfter checks in a row (a minute, at Blip's 5 s), because
+// an upgrade may delete the old files before writing the new ones, and
+// mistaking an upgrade for an uninstall would remove Blip's hooks.
 func WatchTray(path string, every time.Duration, changed func(gone bool)) {
-	const goneAfter = 3
-	first, err := os.Stat(path)
-	if err != nil {
-		changed(true)
-		return
-	}
+	const goneAfter = 12
+	first, firstErr := os.Stat(path)
 	missing := 0
 	for range time.Tick(every) {
 		now, err := os.Stat(path)
@@ -151,7 +206,7 @@ func WatchTray(path string, every time.Duration, changed func(gone bool)) {
 			}
 		case err != nil:
 			// Mid-replace, or briefly unreadable: look again later.
-		case now.Size() != first.Size() || !now.ModTime().Equal(first.ModTime()):
+		case firstErr != nil || now.Size() != first.Size() || !now.ModTime().Equal(first.ModTime()):
 			changed(false)
 			return
 		default:
