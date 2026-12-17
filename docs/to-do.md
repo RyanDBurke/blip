@@ -5,7 +5,7 @@ The single list of what's open, shelved and done. `CLAUDE.md` says when and how 
 ## How IDs work
 
 - Every task has a permanent ID: `TODO` + three digits, e.g. `TODO014`.
-- **Next free ID: `TODO056`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO057`.** Use it for the next new task, then bump this line.
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -32,7 +32,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - [ ] TODO052 Clicking a session in a Windows Terminal window with several tabs should switch to that session's tab, not just bring the window forward (found in the Phase 7 real test, 2026-12-16). Windows Terminal has no API mapping a process to a tab; `wt focus-tab` needs a tab number. Likely approach: UI Automation (COM, no cgo): list the window's tab items and select the one whose name matches the session title (Claude Code sets the tab title to it, e.g. `◑ [blip]`). Ambiguous when two tabs share a title. Phase: after Phase 7, before release, or later; user's call.
 - [ ] TODO053 Check for an `Interrupt` hook event: a summary of the hooks docs (2026-12-16) mentions one that fires when Esc ends a turn, but the name wasn't found in Claude Code 2.1.348. If a later version has it, hook it for an instant "stopped" and keep the history-file check as a fallback. Don't add an event name Claude Code doesn't know: it may reject the settings file.
 - [ ] TODO054 Check that Start with Windows survives a sign-out/sign-in: tick it in Blip's menu, sign out and back in, and Blip should be in the tray before any Claude Code session starts. (Moved from Phase 6, then out of Phase 7 at the user's request, 2026-12-16; the registry entry itself is tested.)
-- [ ] TODO029 Step 9: release workflow (`release.yml`); private pre-release; test ARM64 zip on the laptop. `release.yml` written on `phase-009-releases-and-arm64` (2026-12-17): reuses `ci.yml`, tag must be on `main`, zips + `SHA256SUMS.txt`, `v0.*` = pre-release. Merged (PR #2); `v0.1.0` tagged and released as a private pre-release (2026-12-17): both zips and `SHA256SUMS.txt`, checksums verified, x64 `blip.exe` reports `v0.1.0`. x64 release checked on a separate laptop (TODO055). **Left:** the ARM64 test on the laptop.
+- [ ] TODO056 Test the ARM64 release zip on the ARM64 laptop (`C:\Users\ryanb`): from a terminal, `blip install` from the unzipped folder; `blip-tray.exe` shows ARM64 in Task Manager; sharp 24 px icon at 150%; every state with real sessions (working, needs you, done, stopped, sleeping), clicks and menu. Moved out of Phase 9 at the user's request (2026-12-17); now Phase 10, before going public. Use the latest release's zip.
 - [ ] TODO030 Step 10: go public (user's call).
 
 ### Before going public
@@ -51,6 +51,7 @@ Format: `- [ ] TODO### task` (open) · `- [x] TODO### task (YYYY-MM-DD)` (done) 
 - TODO010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16)
 
 ## Done
+- [x] TODO029 Phase 9 releases: `release.yml` on `v*` tags reuses `ci.yml`, checks the tag is on `main`, zips each processor's exes as `Blip-<version>-<arch>.zip` with `SHA256SUMS.txt`, and creates the release (`v0.*` = pre-release). `v0.1.0` released as a private pre-release; checksums verified; x64 zip tested on a separate laptop (TODO055). The ARM64 laptop test moved to TODO056. (2026-12-17)
 - [x] TODO055 Checked the released x64 zip (v0.1.0) on a separate x64 laptop, a clean first install (planned for this PC; the user used another machine instead, which also tests a fresh install): `blip install` from the unzipped folder worked, and Blip appeared next to `^` on first run. Lesson: double-clicking `blip.exe` only prints usage and closes; install must be run from a terminal (README, TODO034). (2026-12-17)
 - [x] TODO028 Phase 8 CI: `.github/workflows/ci.yml` on push and pull request to `main`; one Windows job checks, tests and builds x64 and ARM64 (7-day artifacts). Read-only token, SHA-pinned actions. First run green on PR #1 in 2m47s. (2026-12-17)
 - [x] TODO042 CI fails on unformatted code (`gofmt -l`) and runs `go vet` and `staticcheck` (v0.8.2, a `go.mod` tool); `build.ps1` runs the same checks. (2026-12-17)
