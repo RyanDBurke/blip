@@ -17,7 +17,7 @@ import (
 )
 
 // Blip's entry in Settings → Apps → Installed apps (the old "Add or Remove
-// Programs"), for installs from the zip (TODO060). winget lists its own
+// Programs"), for installs from the zip (TODO_0060). winget lists its own
 // installs itself. Under HKCU, so no admin rights are needed.
 const appsKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Blip`
 
