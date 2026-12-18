@@ -49,8 +49,6 @@ var (
 
 // Ring colors around the dot. The ring separates the dot from Blip and from
 // the taskbar.
-//
-// TODO_0016: pick the final ring once Blip's coat color is known.
 var (
 	LightRing = color.NRGBA{0xF5, 0xF5, 0xF5, 0xFF}
 	DarkRing  = color.NRGBA{0x10, 0x10, 0x10, 0xFF}

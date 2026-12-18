@@ -9,7 +9,7 @@ A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/bli
 | `docs/plan.md` | The full design and its decisions | **No.** Gitignored; never commit it |
 | `docs/phase.md` | Phases 1–10: what to build in what order, with each phase's to-do IDs and exit check | **No.** Gitignored; never commit it |
 | `docs/architecture.md` | **Repo conventions:** code layout, package rules, dependencies, Windows API usage, style, testing, building | Yes |
-| `docs/to-do.md` | The one list of open, shelved and done tasks | Yes |
+| `docs/to-do.md` | The one list of open, shelved, obsolete and done tasks | Yes |
 
 **For repo conventions, look in `docs/architecture.md`.** Read it before writing or reviewing code, and follow it. When a coding decision is made or changed (a new package, a dependency, a convention), update it in the same change.
 
@@ -21,13 +21,14 @@ A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/bli
 
 **Update `docs/to-do.md` in the same turn, without being asked, whenever:**
 - a task is **completed**: tick it, add the date, and move it to Done
-- a task is **shelved** or dropped: move it to Shelved with the date and a one-line reason
+- a task is **shelved** (paused, may come back): move it to Shelved with the date and a one-line reason
+- a task is **obsolete** (no longer relevant, or overtaken by events): move it to Obsolete with the date and a one-line reason
 - a **new task** comes up (from the user, a decision, or something found while working): add it under Open with the next free ID
 - a decision changes an existing task: rewrite that task, keeping its ID
 
 **To-do IDs:**
 - Every task has a permanent ID like `TODO_0014`. The next free ID is written at the top of `docs/to-do.md`; use it and bump it. IDs are `TODO_` plus 4 digits, zero-padded (`TODO_0060`, `TODO_0100`, `TODO_0999`). Commits from before this change use the earlier style (`TODO060`): search git history for both.
-- Never reuse or renumber an ID. Tasks keep their ID in Shelved and Done.
+- Never reuse or renumber an ID. Tasks keep their ID in Shelved, Obsolete and Done.
 - In code, put `// TODO_####: <short note>` above code that a task affects (a placeholder, a known limit, unfinished work). Use the same ID in commit messages and in `docs/plan.md`.
 - To find a task's code: `grep -rn TODO_#### .`
 - When a task is done, remove or update its code comments in the same change.
