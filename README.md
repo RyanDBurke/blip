@@ -16,6 +16,10 @@
   <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions so you can see their statuses at a glance.
 </p>
 
+<p align="center">
+  <img src="docs/readme-images/demo.gif" width="800" alt="A prompt is sent to Claude Code and Blip's dot in the taskbar blinks yellow. It turns red when Claude asks a question, yellow again once it's answered, and green when Claude is done.">
+</p>
+
 ---
 
 ## What the dot means
@@ -33,6 +37,11 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 - **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
+
+<p align="center">
+  <img src="docs/readme-images/sessions.gif" width="800" alt="Three Claude Code sessions each get a dot in the taskbar. One turns red, and clicking it opens that session's tab in Windows Terminal.">
+</p>
+
 - **Right-click** any dot for all your sessions and Blip's settings:
 
 | Setting | What it does | &nbsp;&nbsp;&nbsp;&nbsp;Default&nbsp;&nbsp;&nbsp;&nbsp; |
@@ -41,6 +50,10 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 | **One icon per session** | Gives each session its own dot. Untick it for one dot showing the most urgent status | On |
 | **Blinking dots** | Picks which dots blink: <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-needs-dark.png"><img src="docs/readme-images/dot-needs-light.png" width="14" align="absmiddle" alt="Red dot"></picture> **Needs your input**, <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-working-dark.png"><img src="docs/readme-images/dot-working-light.png" width="14" align="absmiddle" alt="Yellow dot"></picture> **Thinking**, <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt="Green dot"></picture> **Done or stopped** | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-needs-dark.png"><img src="docs/readme-images/dot-needs-light.png" width="14" align="absmiddle" alt="Red dot"></picture> Enabled<br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-working-dark.png"><img src="docs/readme-images/dot-working-light.png" width="14" align="absmiddle" alt="Yellow dot"></picture> Enabled<br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt="Green dot"></picture> Disabled |
 | **Start with Windows** | Starts Blip when you sign in | Off |
+
+<p align="center">
+  <img src="docs/readme-images/icon-style.gif" width="560" alt="Choosing Blip with dot under Select tray icon in the right-click menu turns the three dots into three small Blips, and Single dot turns them back.">
+</p>
 
 **Exit** closes Blip only until a Claude Code session next does something, such as when you send a prompt; then he comes back. To remove him for good, [uninstall](#uninstall) him.
 
