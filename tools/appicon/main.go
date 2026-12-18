@@ -6,10 +6,11 @@
 // scaled with the same rules as the tray icon (art.Fit), so pixel art stays
 // sharp instead of blurring.
 //
-// The README's pictures (docs/images/*.png), enlarged by whole pixels because
-// GitHub would blur 24 px art. All use assets/icons/24/blip-outline.png
-// (Blip with a 1 px white outline): with no dot at the top, and with each
-// state dot in the dot table.
+// The README's pictures (docs/images/*.png). Blip is enlarged by whole pixels
+// because GitHub would blur 24 px art; all of those use
+// assets/icons/24/blip-outline.png (Blip with a 1 px white outline): with no
+// dot at the top, and with each state dot in the dot table. The dot table's
+// Dot column shows each state's big dot (dot-*.png), drawn at full size.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
 // docs/images/ and the .syso files (from the repo root):
@@ -99,6 +100,21 @@ var readmeImageList = []struct {
 	{"state-sleeping.png", outlined, true, art.Sleeping, 4},
 }
 
+// The dot table's Dot column: each state's big dot (the tray's "Show only the
+// dot" style, TODO_0065), drawn at 48 px and shown at 24 px. It's drawn at
+// full size, smooth edges and all, rather than enlarged.
+var readmeDots = []struct {
+	name  string
+	state art.State
+}{
+	{"dot-needs.png", art.Needs},
+	{"dot-working.png", art.Working},
+	{"dot-done.png", art.Done},
+	{"dot-sleeping.png", art.Sleeping},
+}
+
+const readmeDotSize = 48
+
 // outlined is Blip with a 1 px white outline, drawn for the README.
 var outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
 
@@ -118,16 +134,26 @@ func readmeImages(img *image.NRGBA) error {
 			fill := art.Frames(ri.state)[0] // the bright frame of a blinking dot
 			art.PaintDot(icon, fill, art.DefaultRing)
 		}
-		icon = enlarge(icon, ri.scale)
-		var b bytes.Buffer
-		if err := png.Encode(&b, icon); err != nil {
+		if err := writePNG(filepath.Join(readmeDir, ri.name), enlarge(icon, ri.scale)); err != nil {
 			return err
 		}
-		if err := writeFile(filepath.Join(readmeDir, ri.name), b.Bytes()); err != nil {
+	}
+	for _, d := range readmeDots {
+		fill := art.Frames(d.state)[0] // the bright frame of a blinking dot
+		dot := art.RenderBigDot(readmeDotSize, fill, art.DefaultRing)
+		if err := writePNG(filepath.Join(readmeDir, d.name), dot); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func writePNG(path string, img image.Image) error {
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		return err
+	}
+	return writeFile(path, b.Bytes())
 }
 
 // enlarge scales img up by a whole number, each pixel becoming a k×k block.

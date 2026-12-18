@@ -11,6 +11,7 @@ import (
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/overview"
+	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -42,12 +43,13 @@ type Source interface {
 // way to pass a Go value, so the one tray lives in a package variable. Only the
 // tray's own thread touches it.
 var state struct {
-	hwnd  windows.HWND
-	icons *art.Icons
-	src   Source
-	tip   string
-	shown art.State
-	frame int // which of the state's frames is showing
+	hwnd      windows.HWND
+	icons     *art.Icons
+	makeIcons MakeIcons
+	src       Source
+	tip       string
+	shown     art.State
+	frame     int // which of the state's frames is showing
 
 	// taskbarCreated is the message Explorer broadcasts when it starts, e.g.
 	// after a crash or restart. Its tray starts empty, so we add the icon again.
@@ -59,15 +61,35 @@ var state struct {
 	pinTries int
 }
 
+// MakeIcons builds the tray's icons in a style. The tray calls it at start,
+// and again when the user switches between Blip with the dot and just the
+// dot (TODO_0065).
+type MakeIcons func(art.Style) (*art.Icons, error)
+
+// iconStyle is the style the user has picked in the menu.
+func iconStyle() art.Style {
+	if setup.DotOnly() {
+		return art.DotOnly
+	}
+	return art.BlipAndDot
+}
+
 // Run shows Blip in the tray, keeps it in step with src, and blocks until the
 // user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
 // iconsDir is the custom art folder, for the menu's "Open icons folder".
-func Run(icons *art.Icons, src Source, iconsDir string) error {
+func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+
+	icons, err := makeIcons(iconStyle())
+	if err != nil {
+		return err
+	}
+	state.icons, state.makeIcons = icons, makeIcons
+	defer func() { state.icons.Destroy() }()
 
 	var inst windows.Handle
 	if err := windows.GetModuleHandleEx(0, nil, &inst); err != nil {
@@ -91,7 +113,7 @@ func Run(icons *art.Icons, src Source, iconsDir string) error {
 	if err != nil {
 		return err
 	}
-	state.hwnd, state.icons, state.src, state.iconsDir = hwnd, icons, src, iconsDir
+	state.hwnd, state.src, state.iconsDir = hwnd, src, iconsDir
 	state.exe, _ = os.Executable()
 	entries := src.Entries()
 	state.shown, state.tip = overview.Overall(entries), overview.Tip(entries)

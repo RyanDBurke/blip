@@ -6,6 +6,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/focus"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
@@ -22,6 +23,7 @@ const (
 	menuClear
 	menuIcons
 	menuStartup
+	menuDotOnly
 	menuSession = 100
 )
 
@@ -72,6 +74,11 @@ func fullMenu() {
 	}
 	win.AppendMenu(menu, clearFlags, menuClear, "Clear finished")
 	win.AppendMenu(menu, win.MF_STRING, menuIcons, "Open icons folder")
+	dotFlags := uint32(win.MF_STRING)
+	if setup.DotOnly() {
+		dotFlags |= win.MF_CHECKED
+	}
+	win.AppendMenu(menu, dotFlags, menuDotOnly, "Show only the dot")
 	startupFlags := uint32(win.MF_STRING)
 	if setup.StartsWithWindows(state.exe) {
 		startupFlags |= win.MF_CHECKED
@@ -86,6 +93,8 @@ func fullMenu() {
 		refresh()
 	case menuIcons:
 		openFolder(state.iconsDir)
+	case menuDotOnly:
+		setDotOnly(!setup.DotOnly())
 	case menuStartup:
 		on := !setup.StartsWithWindows(state.exe)
 		if err := setup.SetStartWithWindows(state.exe, on); err != nil {
@@ -94,6 +103,29 @@ func fullMenu() {
 	case menuExit:
 		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
 	}
+}
+
+// setDotOnly switches the tray icon between Blip with the dot and just the
+// dot (TODO_0065): it remembers the choice, builds the new icons and swaps
+// them in at once. If the icons can't be built, the old ones stay.
+func setDotOnly(on bool) {
+	if err := setup.SetDotOnly(on); err != nil {
+		logfile.Printf("show only the dot (%v): %v", on, err)
+		return
+	}
+	style := art.BlipAndDot
+	if on {
+		style = art.DotOnly
+	}
+	icons, err := state.makeIcons(style)
+	if err != nil {
+		logfile.Printf("icons for style %d: %v", style, err)
+		return
+	}
+	old := state.icons
+	state.icons = icons
+	updateIcon() // both styles have the same frames per state, so the pulse carries on
+	old.Destroy()
 }
 
 // addSessions lists the sessions as menu items. A session whose claude.exe
