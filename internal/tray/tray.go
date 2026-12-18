@@ -83,7 +83,7 @@ var state struct {
 type MakeIcons func(art.Style, color.NRGBA) (*art.Icons, error)
 
 // iconStyle is the style the user has picked in the menu: just the dot
-// unless they've ticked Show Blip and Dot (TODO_0071).
+// unless they've ticked Show Blip and dot (TODO_0071).
 func iconStyle() art.Style {
 	if setup.ShowBlip() {
 		return art.BlipAndDot

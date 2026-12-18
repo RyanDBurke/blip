@@ -19,6 +19,7 @@ var (
 	procPostQuitMessage               = user32.NewProc("PostQuitMessage")
 	procCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
 	procAppendMenuW                   = user32.NewProc("AppendMenuW")
+	procSetMenuItemInfoW              = user32.NewProc("SetMenuItemInfoW")
 	procTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
 	procDestroyMenu                   = user32.NewProc("DestroyMenu")
 	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
@@ -150,6 +151,18 @@ func AppendMenu(menu windows.Handle, flags uint32, id uintptr, text string) erro
 	r, _, err := procAppendMenuW.Call(uintptr(menu), uintptr(flags), id, uintptr(unsafe.Pointer(p)))
 	if r == 0 {
 		return callErr("AppendMenuW", err)
+	}
+	return nil
+}
+
+// SetMenuBitmap puts a picture (from CreateMenuBitmap) beside the menu item
+// with the given ID. The menu doesn't own it: free it after the menu.
+func SetMenuBitmap(menu windows.Handle, id uint32, bmp windows.Handle) error {
+	mi := MENUITEMINFOW{FMask: MIIM_BITMAP, HbmpItem: bmp}
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	r, _, err := procSetMenuItemInfoW.Call(uintptr(menu), uintptr(id), 0, uintptr(unsafe.Pointer(&mi)))
+	if r == 0 {
+		return callErr("SetMenuItemInfoW", err)
 	}
 	return nil
 }

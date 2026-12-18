@@ -66,8 +66,7 @@ func iconFor(s session.State) art.State {
 	return art.Sleeping
 }
 
-// label is how a state reads in the hover text. The dot's three colors read
-// in capitals: red, yellow, green.
+// label is how a state reads in the hover text and the menus' session lists.
 func label(s session.State) string {
 	switch s {
 	case session.Needs:
@@ -79,7 +78,7 @@ func label(s session.State) string {
 	case session.Stopped:
 		return "STOPPED"
 	}
-	return "ready"
+	return "READY"
 }
 
 // Sort puts the most urgent sessions first; among equals, the most recently

@@ -153,3 +153,22 @@ type ICONINFO struct {
 	HbmMask  windows.Handle
 	HbmColor windows.Handle
 }
+
+// MIIM_BITMAP says a MENUITEMINFOW sets HbmpItem.
+const MIIM_BITMAP = 0x0080
+
+// MENUITEMINFOW describes a menu item for SetMenuItemInfoW.
+type MENUITEMINFOW struct {
+	CbSize        uint32
+	FMask         uint32
+	FType         uint32
+	FState        uint32
+	WID           uint32
+	HSubMenu      windows.Handle
+	HbmpChecked   windows.Handle
+	HbmpUnchecked windows.Handle
+	DwItemData    uintptr
+	DwTypeData    *uint16
+	Cch           uint32
+	HbmpItem      windows.Handle
+}

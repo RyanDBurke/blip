@@ -45,15 +45,15 @@ func SetIconPerSession(on bool) error {
 // tray menu (TODO_0075).
 type Color int
 
-// The colors, in the order the menu lists them.
+// The colors, in the order the menu lists them: most urgent first.
 const (
-	Green  Color = iota // done or stopped: steady unless turned on
+	Red    Color = iota // needs you: blinks unless turned off
 	Yellow              // working: blinks unless turned off
-	Red                 // needs you: blinks unless turned off
+	Green               // done or stopped: steady unless turned on
 )
 
 // Colors lists every color whose blinking can be set.
-var Colors = []Color{Green, Yellow, Red}
+var Colors = []Color{Red, Yellow, Green}
 
 // blinkSettings gives each color's default and the value under
 // HKCU\Software\Blip that is 1 when the user has changed it: BlinkGreen,
@@ -88,14 +88,29 @@ func SetBlinks(c Color, on bool) error {
 // or dark setting, which is separate from the one for apps. If it can't be
 // read, the taskbar is taken to be dark, as Blip always assumed (TODO_0080).
 func LightTaskbar() bool {
+	return themeSetting("SystemUsesLightTheme", false)
+}
+
+// LightApps reports whether the user's apps are light, which menus follow. If
+// it can't be read they're light, as Windows assumes (TODO_0082).
+func LightApps() bool {
+	return themeSetting("AppsUseLightTheme", true)
+}
+
+// themeSetting reads one of Windows' light or dark settings, or returns
+// missing if it isn't there.
+func themeSetting(name string, missing bool) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER,
 		`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
 	if err != nil {
-		return false
+		return missing
 	}
 	defer k.Close()
-	v, _, err := k.GetIntegerValue("SystemUsesLightTheme")
-	return err == nil && v == 1
+	v, _, err := k.GetIntegerValue(name)
+	if err != nil {
+		return missing
+	}
+	return v == 1
 }
 
 // flag reports whether a value under HKCU\Software\Blip is 1.

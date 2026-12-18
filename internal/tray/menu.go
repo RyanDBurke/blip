@@ -22,17 +22,23 @@ const (
 	menuStartup
 	menuShowBlip
 	menuPerSession
-	menuBlink   = 10 // the Enable blinking dots submenu: menuBlink + i for setup.Colors[i]
+	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
 )
 
-// blinkLabels names each color in the Enable blinking dots submenu and the
-// state it stands for, worded as in the hover text (TODO_0075, TODO_0077).
-// Green is also the color of STOPPED.
+// blinkLabels names each color in the Blinking dots submenu by the states it
+// stands for (TODO_0075, TODO_0081).
 var blinkLabels = map[setup.Color]string{
-	setup.Green:  "Green Dot: DONE",
-	setup.Yellow: "Yellow Dot: THINKING",
-	setup.Red:    "Red Dot: NEEDS YOUR INPUT",
+	setup.Red:    "Needs your input",
+	setup.Yellow: "Thinking",
+	setup.Green:  "Done or stopped",
+}
+
+// blinkDots is the dot beside each of them (TODO_0082).
+var blinkDots = map[setup.Color]art.State{
+	setup.Red:    art.Needs,
+	setup.Yellow: art.Working,
+	setup.Green:  art.Done,
 }
 
 // maxMenuTitle is how many characters of a title a menu shows.
@@ -56,12 +62,14 @@ func leftClick(i int) {
 		win.SetForegroundWindow(state.hwnd)
 		focusSession(entries[0].ClaudePID)
 	default:
+		dots := newMenuDots()
+		defer dots.destroy() // runs after DestroyMenu
 		menu, err := win.CreatePopupMenu()
 		if err != nil {
 			return
 		}
 		defer win.DestroyMenu(menu)
-		addSessions(menu, entries)
+		addSessions(menu, entries, dots)
 		pick(menu, entries)
 	}
 }
@@ -69,30 +77,33 @@ func leftClick(i int) {
 // fullMenu is the right-click menu: every session, then Blip's commands.
 func fullMenu() {
 	entries := state.src.Entries()
+	dots := newMenuDots()
+	defer dots.destroy() // runs after DestroyMenu
 	menu, err := win.CreatePopupMenu()
 	if err != nil {
 		return
 	}
 	defer win.DestroyMenu(menu)
 
-	if len(entries) > 0 {
-		// Windows menus have no real headings: a greyed item stands in.
-		win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions")
-		addSessions(menu, entries)
-		win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
+	// Windows menus have no real headings: a greyed item stands in.
+	win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions")
+	if len(entries) == 0 {
+		win.AppendMenu(menu, win.MF_GRAYED, 0, "No sessions open")
 	}
+	addSessions(menu, entries, dots)
+	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
 	win.AppendMenu(menu, win.MF_GRAYED, 0, "Settings")
 	blipFlags := uint32(win.MF_STRING)
 	if setup.ShowBlip() {
 		blipFlags |= win.MF_CHECKED
 	}
-	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip and Dot")
+	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip and dot")
 	perSessionFlags := uint32(win.MF_STRING)
 	if state.perSession {
 		perSessionFlags |= win.MF_CHECKED
 	}
 	win.AppendMenu(menu, perSessionFlags, menuPerSession, "One icon per session")
-	addBlinkMenu(menu)
+	addBlinkMenu(menu, dots)
 	startupFlags := uint32(win.MF_STRING)
 	if setup.StartsWithWindows(state.exe) {
 		startupFlags |= win.MF_CHECKED
@@ -121,9 +132,9 @@ func fullMenu() {
 	}
 }
 
-// addBlinkMenu adds the Enable blinking dots submenu: a ticked item for each dot
+// addBlinkMenu adds the Blinking dots submenu: a ticked item for each dot
 // color that blinks (TODO_0075). Destroying menu destroys it too.
-func addBlinkMenu(menu windows.Handle) {
+func addBlinkMenu(menu windows.Handle, dots *menuDots) {
 	sub, err := win.CreatePopupMenu()
 	if err != nil {
 		return
@@ -134,8 +145,9 @@ func addBlinkMenu(menu windows.Handle) {
 			flags |= win.MF_CHECKED
 		}
 		win.AppendMenu(sub, flags, uintptr(menuBlink+i), blinkLabels[c])
+		dots.addTicked(sub, uint32(menuBlink+i), blinkDots[c], state.blink[c])
 	}
-	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Enable blinking dots") != nil {
+	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Blinking dots") != nil {
 		win.DestroyMenu(sub)
 	}
 }
@@ -210,9 +222,9 @@ func setIconPerSession(on bool) {
 	refresh()
 }
 
-// addSessions lists the sessions as menu items. A session whose claude.exe
-// isn't known can't be opened, so it's shown greyed out.
-func addSessions(menu windows.Handle, entries []overview.Entry) {
+// addSessions lists the sessions as menu items, each with its dot. A session
+// whose claude.exe isn't known can't be opened, so it's shown greyed out.
+func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) {
 	for i, e := range entries {
 		flags := uint32(win.MF_STRING)
 		if e.ClaudePID == 0 {
@@ -224,6 +236,7 @@ func addSessions(menu windows.Handle, entries []overview.Entry) {
 		}
 		e.Title = title
 		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(e.Line()))
+		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}
 }
 
@@ -234,7 +247,6 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 	if err != nil {
 		return 0
 	}
-	_ = win.FollowMenuTheme() // dark or light like the user's apps (TODO_0079); if it fails, a light menu
 	// Windows quirk: the menu only closes when you click elsewhere if our
 	// window is in the foreground first, and it needs a message afterwards.
 	win.SetForegroundWindow(state.hwnd)

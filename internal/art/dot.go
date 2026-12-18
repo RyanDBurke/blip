@@ -60,10 +60,10 @@ var (
 	DefaultRing = LightRing
 )
 
-// RingFor is the ring that stands out against the taskbar: dark on a light
-// taskbar, else light (TODO_0080).
-func RingFor(lightTaskbar bool) color.NRGBA {
-	if lightTaskbar {
+// RingFor is the ring that stands out against the taskbar or a menu: dark on
+// a light one, else light (TODO_0080, TODO_0082).
+func RingFor(light bool) color.NRGBA {
+	if light {
 		return DarkRing
 	}
 	return LightRing
