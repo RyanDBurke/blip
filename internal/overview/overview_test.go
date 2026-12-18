@@ -50,7 +50,7 @@ func TestSortAndTip(t *testing.T) {
 	if got := Tip(entries); got != want {
 		t.Errorf("tip:\n%s\nwant:\n%s", got, want)
 	}
-	if got := Tip(nil); got != "Blip is sleeping" {
+	if got := Tip(nil); got != "No sessions open: SLEEPING" {
 		t.Errorf("empty tip %q", got)
 	}
 }
@@ -94,7 +94,7 @@ func TestReaderStopped(t *testing.T) {
 
 	r := Reader{Dir: dir}
 	icon, tip := r.Current()
-	if icon != art.Stopped || tip != "api: stopped\nweb: DONE" {
+	if icon != art.Stopped || tip != "api: STOPPED\nweb: DONE" {
 		t.Errorf("got %v %q", icon, tip)
 	}
 
@@ -103,29 +103,5 @@ func TestReaderStopped(t *testing.T) {
 		TranscriptPath: history, Cwd: `C:\work\api`, Updated: t0.Add(time.Minute)})
 	if icon, _ := r.Current(); icon != art.Working {
 		t.Errorf("after a new prompt got %v, want working", icon)
-	}
-}
-
-func TestClearFinished(t *testing.T) {
-	dir := t.TempDir()
-	history := filepath.Join(dir, "history.jsonl")
-	os.WriteFile(history, []byte(
-		`{"type":"user","timestamp":"2026-12-16T09:00:05Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`+"\n"), 0o644)
-	for id, st := range map[string]session.State{
-		"done1": session.Done, "work1": session.Working, "need1": session.Needs, "ready1": session.Ready,
-	} {
-		session.Write(dir, session.Status{SessionID: id, State: st, Cwd: `C:\w\` + id, Updated: t0})
-	}
-	// Working per the hook, but stopped with Esc: counts as finished.
-	session.Write(dir, session.Status{SessionID: "stop1", State: session.Working, TranscriptPath: history, Updated: t0})
-
-	r := Reader{Dir: dir}
-	r.ClearFinished()
-	var left []string
-	for _, e := range r.Entries() {
-		left = append(left, e.ID)
-	}
-	if strings.Join(left, " ") != "need1 work1 ready1" {
-		t.Errorf("left %v, want [need1 work1 ready1]", left)
 	}
 }

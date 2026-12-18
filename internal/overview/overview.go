@@ -31,10 +31,26 @@ type Entry struct {
 	ClaudePID uint32    // the session's claude.exe, or 0 if unknown
 }
 
-// Line is how a session reads in the hover text and menus, e.g.
+// What the hover popup, the hover text and the menu say with nothing open.
+const (
+	NoSessions = "No sessions open"
+	Sleeping   = "SLEEPING"
+)
+
+// Status is how a session's state reads, e.g. "NEEDS YOUR INPUT".
+func (e Entry) Status() string {
+	return label(e.State)
+}
+
+// line is how a session reads in the plain hover text, e.g.
 // "[blip]: NEEDS YOUR INPUT".
-func (e Entry) Line() string {
-	return e.Title + ": " + label(e.State)
+func (e Entry) line() string {
+	return e.Title + ": " + e.Status()
+}
+
+// More is how n sessions that don't fit are summed up.
+func More(n int) string {
+	return fmt.Sprintf("+%d more", n)
 }
 
 // rank orders states by urgency: higher needs the user's attention sooner.
@@ -66,8 +82,7 @@ func iconFor(s session.State) art.State {
 	return art.Sleeping
 }
 
-// label is how a state reads in the hover text. The dot's three colors read
-// in capitals: red, yellow, green.
+// label is how a state reads wherever a session is listed.
 func label(s session.State) string {
 	switch s {
 	case session.Needs:
@@ -77,9 +92,9 @@ func label(s session.State) string {
 	case session.Done:
 		return "DONE"
 	case session.Stopped:
-		return "stopped"
+		return "STOPPED"
 	}
-	return "ready"
+	return "READY"
 }
 
 // Sort puts the most urgent sessions first; among equals, the most recently
@@ -106,20 +121,21 @@ func Overall(entries []Entry) art.State {
 	return best
 }
 
-// Tip is the hover text: one line per session, most urgent first, cut to
+// Tip is the plain hover text, which screen readers read (the tray draws its
+// own popup, internal/tray/hover.go): one line per session, most urgent first, cut to
 // what Windows can show with "+N more" for the rest. Entries must be sorted.
 func Tip(entries []Entry) string {
 	if len(entries) == 0 {
-		return "Blip is sleeping"
+		return NoSessions + ": " + Sleeping
 	}
 	lines := make([]string, len(entries))
 	for i, e := range entries {
-		lines[i] = e.Line()
+		lines[i] = e.line()
 	}
 	for n := len(lines); n > 0; n-- {
 		tip := strings.Join(lines[:n], "\n")
 		if n < len(lines) {
-			tip += fmt.Sprintf("\n+%d more", len(lines)-n)
+			tip += "\n" + More(len(lines)-n)
 		}
 		if utf16Len(tip) <= maxTip {
 			return tip
@@ -128,7 +144,7 @@ func Tip(entries []Entry) string {
 	// Even one line is too long: shorten its title, keeping the state.
 	more := ""
 	if len(lines) > 1 {
-		more = fmt.Sprintf("\n+%d more", len(lines)-1)
+		more = "\n" + More(len(lines)-1)
 	}
 	state := ": " + label(entries[0].State)
 	return cut(entries[0].Title, maxTip-utf16Len(state)-utf16Len(more)) + state + more
@@ -219,21 +235,4 @@ func (r *Reader) title(s session.Status) string {
 		return filepath.Base(s.Cwd)
 	}
 	return "session " + s.SessionID[:min(8, len(s.SessionID))]
-}
-
-// Finished reports whether a session has nothing left to do until the user
-// sends another prompt.
-func Finished(s session.State) bool {
-	return s == session.Done || s == session.Stopped
-}
-
-// ClearFinished removes the sessions that are done or stopped, so they drop
-// out of Blip. A cleared session comes back with its next hook event, e.g.
-// when the user sends it another prompt.
-func (r *Reader) ClearFinished() {
-	for _, e := range r.Entries() {
-		if Finished(e.State) {
-			session.Remove(r.Dir, e.ID)
-		}
-	}
 }

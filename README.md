@@ -20,20 +20,20 @@
 
 ## What the dot means
 
-Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Turn on **Show Blip** to see Blip with the dot in his corner instead.
+Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Pick **Select tray icon** → **Blip with dot** to see Blip with the dot in his corner instead. The dot's outline is white on a dark taskbar and black on a light one.
 
-| Dot | State | Meaning | With Show Blip |
+| Dot | Status | Meaning | Blip with dot |
 |---|---|---|:---:|
-| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> red, blinking | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
-| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> yellow, blinking | **THINKING...** | Claude is busy | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
-| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> green | **DONE** / **stopped** | The turn finished, or you pressed Esc | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
-| <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> gray | **sleeping** | No Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
+| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
+| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> | **THINKING...** | Claude is thinking | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
+| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> | **DONE** / **STOPPED** | Claude is ready for the next prompt / you pressed `ESC` | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
+| <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> | **READY** / **SLEEPING** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
 
 ## Using Blip
 
-- **Hover** over a dot to see its session, e.g. `[blip]: NEEDS YOUR INPUT`. A dot that stands for several sessions lists them, most urgent first.
+- **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
-- **Right-click** for all your sessions and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip** swaps the dots for Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: red and yellow do by default, and green can too. **Start with Windows** starts Blip when you sign in.
+- **Right-click** for all your sessions, each with its dot, and Blip's options: **Select tray icon** lets you choose between **Single dot** (the default) and **Blip with dot**: Blip with a small dot in his corner, in the same colors. **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Blinking dots** picks which colors blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 
@@ -51,7 +51,7 @@ There's nothing else to install: Blip is two small programs with no runtime.
 2. Unzip it anywhere and double-click **`blip.exe`**.
 3. Blip shows what it will change and asks before changing anything. Type `y` and press Enter.
 
-That's it. Blip copies itself to `%LOCALAPPDATA%\Blip`, so you can delete the zip and the unzipped folder afterwards. It adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
+That's it. Blip copies itself to `%LOCALAPPDATA%\Blip`, so you can delete the zip and the unzipped folder afterward. It adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
 
 ### "Windows protected your PC"
 
@@ -96,7 +96,7 @@ Blip makes **no network connections**. Everything stays on your PC:
 
 ## Troubleshooting
 
-- **Blip doesn't appear.** Check that the install finished, then start a new Claude Code session and send a prompt. If Blip is hidden behind the `^` arrow, drag him onto the taskbar. Each session's dot is a separate icon to Windows: the second and third first appear wherever the first one is, and after that each stays where you put it.
+- **Blip doesn't appear.** Check that the install finished, then start a new Claude Code session and send a prompt. If Blip is hidden behind the `^` arrow, drag him onto the taskbar. Each session's dot is a separate icon to Windows: the others first appear wherever the first one is, and after that each stays where you put it.
 - **Something looks wrong.** Look in `%LOCALAPPDATA%\Blip\blip.log` and include it when you [open an issue](https://github.com/RyanDBurke/blip/issues).
 
 ## For developers

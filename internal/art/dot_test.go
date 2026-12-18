@@ -158,3 +158,12 @@ func TestStoppedSharesDoneGreen(t *testing.T) {
 		t.Errorf("stopped dot = %v, want done's %v", stopped, done)
 	}
 }
+
+func TestRingForTaskbar(t *testing.T) {
+	if got := RingFor(false); got != LightRing {
+		t.Errorf("dark taskbar: ring = %v, want the light ring", got)
+	}
+	if got := RingFor(true); got != DarkRing {
+		t.Errorf("light taskbar: ring = %v, want the dark ring", got)
+	}
+}

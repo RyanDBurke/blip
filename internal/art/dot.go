@@ -54,10 +54,20 @@ var (
 	LightRing = color.NRGBA{0xF5, 0xF5, 0xF5, 0xFF}
 	DarkRing  = color.NRGBA{0x10, 0x10, 0x10, 0xFF}
 
-	// DefaultRing is used by the tray. Light stands out against the current
-	// black coat and the dark taskbar.
+	// DefaultRing is used for the README's pictures, and by the tray on a
+	// dark taskbar (RingFor). Light stands out against
+	// the black coat and the dark taskbar.
 	DefaultRing = LightRing
 )
+
+// RingFor is the ring that stands out against the taskbar or a menu: dark on
+// a light one, else light (TODO_0080, TODO_0082).
+func RingFor(light bool) color.NRGBA {
+	if light {
+		return DarkRing
+	}
+	return LightRing
+}
 
 // Frames returns the dot fill colors for a state: bright, then dim, for the
 // colored dots (whether each blinks is the user's choice, TODO_0075), and

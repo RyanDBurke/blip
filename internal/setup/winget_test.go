@@ -159,7 +159,7 @@ func TestAfterWingetUninstall(t *testing.T) {
 		blipExeGone bool   // winget's blip.exe was deleted
 		hooksRun    string // which blip.exe the hooks run: "winget", "other" or "" (no Blip hooks)
 		wantCleaned bool
-		wantHooks   bool // Blip's hooks are still in settings.json afterwards
+		wantHooks   bool // Blip's hooks are still in settings.json afterward
 	}{
 		{"uninstalled, hooks run winget's", true, "winget", true, false},
 		{"uninstalled, no Blip hooks", true, "", true, false},

@@ -27,7 +27,7 @@ func TestRenderBigDot(t *testing.T) {
 				if got := img.NRGBAAt(size/2, 1); got.A == 0 || got.R < 0xC0 || got.G < 0xC0 || got.B < 0xC0 {
 					t.Errorf("%s at %d: top edge = %v, want the light ring", s, size, got)
 				}
-				// Round and centred: the same left to right and top to bottom.
+				// Round and centered: the same left to right and top to bottom.
 				for y := 0; y < size; y++ {
 					for x := 0; x < size; x++ {
 						a := img.NRGBAAt(x, y)

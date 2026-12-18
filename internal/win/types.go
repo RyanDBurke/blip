@@ -9,13 +9,17 @@ import "golang.org/x/sys/windows"
 
 // Window messages.
 const (
-	WM_NULL        = 0x0000
-	WM_DESTROY     = 0x0002
-	WM_CLOSE       = 0x0010
-	WM_CONTEXTMENU = 0x007B
-	WM_COMMAND     = 0x0111
-	WM_TIMER       = 0x0113
-	WM_APP         = 0x8000
+	WM_NULL    = 0x0000
+	WM_DESTROY = 0x0002
+	WM_PAINT   = 0x000F
+	WM_CLOSE   = 0x0010
+	// WM_SETTINGCHANGE is broadcast when a Windows setting changes.
+	WM_SETTINGCHANGE = 0x001A
+	WM_ERASEBKGND    = 0x0014
+	WM_CONTEXTMENU   = 0x007B
+	WM_COMMAND       = 0x0111
+	WM_TIMER         = 0x0113
+	WM_APP           = 0x8000
 )
 
 // Shell_NotifyIcon messages and flags.
@@ -35,6 +39,11 @@ const (
 	NIN_SELECT = 0x0400
 	// NIN_KEYSELECT is sent when the icon is chosen with the keyboard.
 	NIN_KEYSELECT = 0x0401
+	// NIN_POPUPOPEN and NIN_POPUPCLOSE say when to show and hide the icon's own
+	// popup. They're sent only if the icon doesn't ask for the standard hover
+	// text (NIF_SHOWTIP).
+	NIN_POPUPOPEN  = 0x0406
+	NIN_POPUPCLOSE = 0x0407
 )
 
 // Menu flags.
@@ -150,4 +159,23 @@ type ICONINFO struct {
 	YHotspot uint32
 	HbmMask  windows.Handle
 	HbmColor windows.Handle
+}
+
+// MIIM_BITMAP says a MENUITEMINFOW sets HbmpItem.
+const MIIM_BITMAP = 0x0080
+
+// MENUITEMINFOW describes a menu item for SetMenuItemInfoW.
+type MENUITEMINFOW struct {
+	CbSize        uint32
+	FMask         uint32
+	FType         uint32
+	FState        uint32
+	WID           uint32
+	HSubMenu      windows.Handle
+	HbmpChecked   windows.Handle
+	HbmpUnchecked windows.Handle
+	DwItemData    uintptr
+	DwTypeData    *uint16
+	Cch           uint32
+	HbmpItem      windows.Handle
 }

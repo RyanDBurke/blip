@@ -19,6 +19,8 @@ var (
 	procPostQuitMessage               = user32.NewProc("PostQuitMessage")
 	procCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
 	procAppendMenuW                   = user32.NewProc("AppendMenuW")
+	procSetMenuItemInfoW              = user32.NewProc("SetMenuItemInfoW")
+	procCheckMenuRadioItem            = user32.NewProc("CheckMenuRadioItem")
 	procTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
 	procDestroyMenu                   = user32.NewProc("DestroyMenu")
 	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
@@ -58,7 +60,7 @@ func RegisterClassEx(wc *WNDCLASSEXW) (uint16, error) {
 	return uint16(r), nil
 }
 
-// CreateWindowEx creates a window. Blip only uses this for its hidden window.
+// CreateWindowEx creates a window: the hidden one, and the hover popup.
 func CreateWindowEx(exStyle uint32, className, title *uint16, style uint32,
 	x, y, w, h int32, parent windows.HWND, menu, instance windows.Handle) (windows.HWND, error) {
 	r, _, err := procCreateWindowExW.Call(
@@ -152,6 +154,24 @@ func AppendMenu(menu windows.Handle, flags uint32, id uintptr, text string) erro
 		return callErr("AppendMenuW", err)
 	}
 	return nil
+}
+
+// SetMenuBitmap puts a picture (from CreateMenuBitmap) beside the menu item
+// with the given ID. The menu doesn't own it: free it after the menu.
+func SetMenuBitmap(menu windows.Handle, id uint32, bmp windows.Handle) error {
+	mi := MENUITEMINFOW{FMask: MIIM_BITMAP, HbmpItem: bmp}
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	r, _, err := procSetMenuItemInfoW.Call(uintptr(menu), uintptr(id), 0, uintptr(unsafe.Pointer(&mi)))
+	if r == 0 {
+		return callErr("SetMenuItemInfoW", err)
+	}
+	return nil
+}
+
+// CheckMenuRadioItem marks one of the menu items with IDs first to last with a
+// bullet, and unmarks the others.
+func CheckMenuRadioItem(menu windows.Handle, first, last, check uint32) {
+	procCheckMenuRadioItem.Call(uintptr(menu), uintptr(first), uintptr(last), uintptr(check), 0)
 }
 
 // TrackPopupMenu shows a menu and, with TPM_RETURNCMD, returns the chosen

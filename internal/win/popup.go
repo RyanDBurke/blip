@@ -1,0 +1,257 @@
+package win
+
+import (
+	"image/color"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// What Blip's own hover popup needs: a small window that never takes the
+// focus, and drawing text, boxes and icons in it.
+
+var (
+	procShellNotifyIconGetRect     = shell32.NewProc("Shell_NotifyIconGetRect")
+	procSystemParametersInfoForDpi = user32.NewProc("SystemParametersInfoForDpi")
+	procMonitorFromRect            = user32.NewProc("MonitorFromRect")
+	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
+	procSetWindowPos               = user32.NewProc("SetWindowPos")
+	procInvalidateRect             = user32.NewProc("InvalidateRect")
+	procBeginPaint                 = user32.NewProc("BeginPaint")
+	procEndPaint                   = user32.NewProc("EndPaint")
+	procGetDC                      = user32.NewProc("GetDC")
+	procReleaseDC                  = user32.NewProc("ReleaseDC")
+	procFillRect                   = user32.NewProc("FillRect")
+	procDrawIconEx                 = user32.NewProc("DrawIconEx")
+	procCreateFontIndirectW        = gdi32.NewProc("CreateFontIndirectW")
+	procCreateSolidBrush           = gdi32.NewProc("CreateSolidBrush")
+	procSelectObject               = gdi32.NewProc("SelectObject")
+	procSetBkMode                  = gdi32.NewProc("SetBkMode")
+	procSetTextColor               = gdi32.NewProc("SetTextColor")
+	procTextOutW                   = gdi32.NewProc("TextOutW")
+	procGetTextExtentPoint32W      = gdi32.NewProc("GetTextExtentPoint32W")
+)
+
+const (
+	spiGetNonClientMetrics = 0x0029
+	monitorDefaultNearest  = 2
+	swpNoActivate          = 0x0010
+	swpShowWindow          = 0x0040
+	bkTransparent          = 1
+	diNormal               = 3
+	hwndTopmost            = ^uintptr(0) // -1
+	dwmCornerRoundSmall    = 3
+
+	wsPopup        = 0x80000000
+	wsExTopmost    = 0x00000008
+	wsExToolWindow = 0x00000080 // not in Alt+Tab or the taskbar
+	wsExNoActivate = 0x08000000
+)
+
+// LOGFONTW describes a font.
+type LOGFONTW struct {
+	Height, Width, Escapement, Orientation, Weight int32
+	Italic, Underline, StrikeOut, CharSet          byte
+	OutPrecision, ClipPrecision, Quality, Pitch    byte
+	FaceName                                       [32]uint16
+}
+
+// NONCLIENTMETRICSW holds the fonts Windows uses for menus, captions etc.
+type NONCLIENTMETRICSW struct {
+	CbSize                                                              uint32
+	BorderWidth, ScrollWidth, ScrollHeight, CaptionWidth, CaptionHeight int32
+	CaptionFont                                                         LOGFONTW
+	SmCaptionWidth, SmCaptionHeight                                     int32
+	SmCaptionFont                                                       LOGFONTW
+	MenuWidth, MenuHeight                                               int32
+	MenuFont, StatusFont, MessageFont                                   LOGFONTW
+	PaddedBorderWidth                                                   int32
+}
+
+// NOTIFYICONIDENTIFIER names a tray icon.
+type NOTIFYICONIDENTIFIER struct {
+	CbSize   uint32
+	Hwnd     windows.HWND
+	UID      uint32
+	GuidItem windows.GUID
+}
+
+// MONITORINFO describes a screen; Work is the part the taskbar doesn't cover.
+type MONITORINFO struct {
+	CbSize        uint32
+	Monitor, Work windows.Rect
+	Flags         uint32
+}
+
+// PAINTSTRUCT is what BeginPaint fills in.
+type PAINTSTRUCT struct {
+	Hdc         windows.Handle
+	Erase       int32
+	Paint       windows.Rect
+	Restore     int32
+	IncUpdate   int32
+	RgbReserved [32]byte
+}
+
+// NotifyIconRect returns where a tray icon is on the screen.
+func NotifyIconRect(hwnd windows.HWND, id uint32) (windows.Rect, error) {
+	var r windows.Rect
+	n := NOTIFYICONIDENTIFIER{Hwnd: hwnd, UID: id}
+	n.CbSize = uint32(unsafe.Sizeof(n))
+	hr, _, _ := procShellNotifyIconGetRect.Call(uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&r)))
+	if hr != 0 {
+		return r, windows.Errno(hr)
+	}
+	return r, nil
+}
+
+// WorkArea returns the part of r's screen that the taskbar doesn't cover.
+func WorkArea(r windows.Rect) (windows.Rect, error) {
+	mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&r)), monitorDefaultNearest)
+	mi := MONITORINFO{}
+	mi.CbSize = uint32(unsafe.Sizeof(mi))
+	ok, _, err := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi)))
+	if ok == 0 {
+		return mi.Work, callErr("GetMonitorInfoW", err)
+	}
+	return mi.Work, nil
+}
+
+// SystemDPI is the main screen's scaling: 96 at 100%, 144 at 150%.
+func SystemDPI() int {
+	dpi, _, _ := procGetDpiForSystem.Call()
+	if dpi == 0 {
+		return 96
+	}
+	return int(dpi)
+}
+
+// MenuFont makes the font Windows uses in menus. Free it with DeleteObject.
+func MenuFont() (windows.Handle, error) {
+	m := NONCLIENTMETRICSW{}
+	m.CbSize = uint32(unsafe.Sizeof(m))
+	ok, _, err := procSystemParametersInfoForDpi.Call(spiGetNonClientMetrics, uintptr(m.CbSize),
+		uintptr(unsafe.Pointer(&m)), 0, uintptr(SystemDPI()))
+	if ok == 0 {
+		return 0, callErr("SystemParametersInfoForDpi", err)
+	}
+	f, _, err := procCreateFontIndirectW.Call(uintptr(unsafe.Pointer(&m.MenuFont)))
+	if f == 0 {
+		return 0, callErr("CreateFontIndirectW", err)
+	}
+	return windows.Handle(f), nil
+}
+
+// CreateHoverWindow makes a hidden window of a registered class for a popup:
+// on top of everything, with small rounded corners (Windows 11), and never
+// taking the focus.
+func CreateHoverWindow(className *uint16, instance windows.Handle) (windows.HWND, error) {
+	hwnd, err := CreateWindowEx(wsExTopmost|wsExToolWindow|wsExNoActivate, className, nil,
+		wsPopup, 0, 0, 0, 0, 0, 0, instance)
+	if err != nil {
+		return 0, err
+	}
+	corner := uint32(dwmCornerRoundSmall)
+	// Fails before Windows 11, where the corners are just square.
+	_ = windows.DwmSetWindowAttribute(hwnd, windows.DWMWA_WINDOW_CORNER_PREFERENCE,
+		unsafe.Pointer(&corner), uint32(unsafe.Sizeof(corner)))
+	return hwnd, nil
+}
+
+// ShowAt places a popup and shows it without activating it, then has it
+// redraw.
+func ShowAt(hwnd windows.HWND, x, y, w, h int) error {
+	r, _, err := procSetWindowPos.Call(uintptr(hwnd), hwndTopmost, uintptr(x), uintptr(y),
+		uintptr(w), uintptr(h), swpNoActivate|swpShowWindow)
+	if r == 0 {
+		return callErr("SetWindowPos", err)
+	}
+	procInvalidateRect.Call(uintptr(hwnd), 0, 0)
+	return nil
+}
+
+// Canvas draws in a window with one font.
+type Canvas struct {
+	hdc windows.Handle
+}
+
+// Paint draws hwnd in answer to WM_PAINT.
+func Paint(hwnd windows.HWND, font windows.Handle, draw func(Canvas)) {
+	var ps PAINTSTRUCT
+	hdc, _, _ := procBeginPaint.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&ps)))
+	if hdc == 0 {
+		return
+	}
+	withFont(windows.Handle(hdc), font, draw)
+	procEndPaint.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&ps)))
+}
+
+// Measure lets measure call TextSize for hwnd outside WM_PAINT.
+func Measure(hwnd windows.HWND, font windows.Handle, measure func(Canvas)) {
+	hdc, _, _ := procGetDC.Call(uintptr(hwnd))
+	if hdc == 0 {
+		return
+	}
+	withFont(windows.Handle(hdc), font, measure)
+	procReleaseDC.Call(uintptr(hwnd), hdc)
+}
+
+func withFont(hdc, font windows.Handle, fn func(Canvas)) {
+	old, _, _ := procSelectObject.Call(uintptr(hdc), uintptr(font))
+	procSetBkMode.Call(uintptr(hdc), bkTransparent)
+	fn(Canvas{hdc})
+	procSelectObject.Call(uintptr(hdc), old)
+}
+
+// TextSize is how many pixels s takes.
+func (c Canvas) TextSize(s string) (w, h int) {
+	u := utf16Of(s)
+	if len(u) == 0 {
+		return 0, 0
+	}
+	var size struct{ W, H int32 }
+	procGetTextExtentPoint32W.Call(uintptr(c.hdc), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)),
+		uintptr(unsafe.Pointer(&size)))
+	return int(size.W), int(size.H)
+}
+
+// Text writes s with its top left corner at x, y.
+func (c Canvas) Text(x, y int, s string, col color.NRGBA) {
+	u := utf16Of(s)
+	if len(u) == 0 {
+		return
+	}
+	procSetTextColor.Call(uintptr(c.hdc), colorRef(col))
+	procTextOutW.Call(uintptr(c.hdc), uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)))
+}
+
+// Fill paints a w×h box from the window's top left corner.
+func (c Canvas) Fill(w, h int, col color.NRGBA) {
+	brush, _, _ := procCreateSolidBrush.Call(colorRef(col))
+	if brush == 0 {
+		return
+	}
+	r := windows.Rect{Right: int32(w), Bottom: int32(h)}
+	procFillRect.Call(uintptr(c.hdc), uintptr(unsafe.Pointer(&r)), brush)
+	procDeleteObject.Call(brush)
+}
+
+// Icon draws a size×size icon with its top left corner at x, y.
+func (c Canvas) Icon(x, y, size int, icon windows.Handle) {
+	procDrawIconEx.Call(uintptr(c.hdc), uintptr(x), uintptr(y), uintptr(icon), uintptr(size), uintptr(size),
+		0, 0, diNormal)
+}
+
+// utf16Of is s as Windows takes it when the length is passed too.
+func utf16Of(s string) []uint16 {
+	u, err := windows.UTF16FromString(s)
+	if err != nil {
+		return nil // s has a zero character in it
+	}
+	return u[:len(u)-1]
+}
+
+// colorRef is a color as GDI takes it: 0x00BBGGRR.
+func colorRef(c color.NRGBA) uintptr {
+	return uintptr(c.R) | uintptr(c.G)<<8 | uintptr(c.B)<<16
+}

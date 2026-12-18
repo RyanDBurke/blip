@@ -5,6 +5,7 @@ package tray
 
 import (
 	"fmt"
+	"image"
 	"os"
 	"runtime"
 
@@ -32,12 +33,11 @@ const (
 	pulseMs    = 500            // time per pulse frame
 )
 
-// Source is where the tray gets its sessions. Entries and ClearFinished are
-// called on the tray's own thread; Watch runs on its own goroutine and calls
-// changed whenever Entries may give a new answer, and at least once a second.
+// Source is where the tray gets its sessions. Entries is called on the
+// tray's own thread; Watch runs on its own goroutine and calls changed whenever
+// Entries may give a new answer, and at least once a second.
 type Source interface {
 	Entries() []overview.Entry // every session, most urgent first
-	ClearFinished()            // drop the sessions that are done or stopped
 	Watch(changed func())
 }
 
@@ -60,8 +60,9 @@ type slot struct {
 var state struct {
 	hwnd       windows.HWND
 	icons      *art.Icons
-	makeIcons  MakeIcons
+	sources    []*image.NRGBA // Blip's art
 	src        Source
+	lightBar   bool                 // icons are drawn for a light taskbar (TODO_0080)
 	perSession bool                 // an icon per session, not one for all (TODO_0050)
 	blink      map[setup.Color]bool // which dot colors blink (TODO_0075)
 	slots      [maxIcons]slot
@@ -72,17 +73,17 @@ var state struct {
 	// after a crash or restart. Its tray starts empty, so we add the icons again.
 	taskbarCreated uint32
 
-	exe      string // this program, for Start with Windows and pinning
-	iconsDir string // the custom art folder the menu opens
+	exe string // this program, for Start with Windows and pinning
 }
 
-// MakeIcons builds the tray's icons in a style. The tray calls it at start,
-// and again when the user switches between just the dot and Blip with the
-// dot (TODO_0065).
-type MakeIcons func(art.Style) (*art.Icons, error)
+// makeIcons builds the icons for the style the user has picked (TODO_0065) and
+// the taskbar's color (TODO_0080).
+func makeIcons() (*art.Icons, error) {
+	return art.NewIcons(state.sources, win.SmallIconSize(), art.RingFor(state.lightBar), iconStyle())
+}
 
 // iconStyle is the style the user has picked in the menu: just the dot
-// unless they've ticked Show Blip (TODO_0071).
+// unless they've picked Blip with dot (TODO_0071, TODO_0084).
 func iconStyle() art.Style {
 	if setup.ShowBlip() {
 		return art.BlipAndDot
@@ -92,19 +93,20 @@ func iconStyle() art.Style {
 
 // Run shows Blip in the tray, keeps him in step with src, and blocks until the
 // user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-// iconsDir is the custom art folder, for the menu's "Open icons folder".
-func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
+// sources is Blip's art, from art.LoadSources.
+func Run(sources []*image.NRGBA, src Source) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	icons, err := makeIcons(iconStyle())
+	state.sources, state.lightBar = sources, setup.LightTaskbar()
+	icons, err := makeIcons()
 	if err != nil {
 		return err
 	}
-	state.icons, state.makeIcons = icons, makeIcons
+	state.icons = icons
 	defer func() { state.icons.Destroy() }()
 
 	var inst windows.Handle
@@ -129,7 +131,7 @@ func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
 	if err != nil {
 		return err
 	}
-	state.hwnd, state.src, state.iconsDir = hwnd, src, iconsDir
+	state.hwnd, state.src = hwnd, src
 	state.exe, _ = os.Executable()
 	state.perSession = setup.IconPerSession()
 	state.blink = map[setup.Color]bool{}
@@ -140,6 +142,8 @@ func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
 	// If this fails, Blip still works; he just won't come back by himself
 	// after Explorer restarts.
 	state.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
+
+	makeHover(inst)
 
 	// Adds the icons. If that fails (say, Blip started at sign-in before the
 	// taskbar was ready), each later refresh tries again.
@@ -183,6 +187,7 @@ func refresh() {
 	}
 	pulse()
 	pinOnce()
+	updateHover()
 }
 
 // setSlot makes icon i show v, changing the tray only if something changed.
@@ -262,7 +267,7 @@ func currentIcon(i int) windows.Handle {
 func addIcon(i int) {
 	sl := &state.slots[i]
 	nid := iconData(i)
-	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | win.NIF_TIP | win.NIF_SHOWTIP
+	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | tipFlags()
 	nid.UCallbackMessage = wmTray
 	nid.HIcon = currentIcon(i)
 	nid.SetTip(sl.tip)
@@ -282,7 +287,7 @@ func addIcon(i int) {
 // updateIcon sends icon i's current frame and hover text to the tray.
 func updateIcon(i int) error {
 	nid := iconData(i)
-	nid.UFlags = win.NIF_ICON | win.NIF_TIP | win.NIF_SHOWTIP
+	nid.UFlags = win.NIF_ICON | tipFlags()
 	nid.HIcon = currentIcon(i)
 	nid.SetTip(state.slots[i].tip)
 	return win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
@@ -297,6 +302,7 @@ func removeIcon(i int) {
 
 // removeIcons takes every icon out of the tray, as Blip closes.
 func removeIcons() {
+	closeHover()
 	win.KillTimer(state.hwnd, pulseTimer)
 	state.pulsing = false
 	for i := range state.slots {
@@ -324,9 +330,15 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		i := int(lParam>>16&0xFFFF) - 1
 		switch uint32(lParam & 0xFFFF) {
 		case win.NIN_SELECT, win.NIN_KEYSELECT: // left-click, or Enter/Space
+			closeHover()
 			leftClick(i)
 		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
+			closeHover()
 			fullMenu()
+		case win.NIN_POPUPOPEN: // the mouse rests on the icon
+			openHover(i)
+		case win.NIN_POPUPCLOSE:
+			closeHover()
 		}
 		return 0
 	case wmRefresh:
@@ -341,6 +353,10 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 				}
 			}
 		}
+		return 0
+	case win.WM_SETTINGCHANGE:
+		// Windows broadcasts this for many settings, among them light or dark.
+		taskbarChanged()
 		return 0
 	case win.WM_CLOSE:
 		removeIcons()

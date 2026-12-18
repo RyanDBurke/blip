@@ -127,24 +127,17 @@ func main() {
 
 	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
 	// Unreadable custom files are skipped and logged.
-	iconsDir := filepath.Join(home, "icons")
-	sources, err := art.LoadSources(iconsDir)
+	sources, err := art.LoadSources(filepath.Join(home, "icons"))
 	if sources == nil {
 		fatal(err)
 	}
 	if err != nil {
 		logfile.Printf("%v", err)
 	}
-	// The icons in either style: just the dot, or Blip with the dot (picked
-	// in the tray's menu, TODO_0065, TODO_0071).
-	size := win.SmallIconSize()
-	makeIcons := func(style art.Style) (*art.Icons, error) {
-		return art.NewIcons(sources, size, art.DefaultRing, style)
-	}
 
 	// The tray shows every session's status file, kept current as they change.
 	sessions := &overview.Reader{Dir: session.Dir()}
-	if err := tray.Run(makeIcons, sessions, iconsDir); err != nil {
+	if err := tray.Run(sources, sessions); err != nil {
 		fatal(err)
 	}
 	if uninstalled.Load() {

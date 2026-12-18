@@ -28,7 +28,7 @@ const bigDotSamples = 4
 
 // RenderBigDot draws a size×size icon that is one round dot: fill inside a
 // ring of ringColor, with a 1 px clear margin so it doesn't touch the
-// neighbouring icons. The ring is about a twelfth of the size (at least
+// neighboring icons. The ring is about a twelfth of the size (at least
 // 1 px), so it separates the dot from the taskbar as the corner dot's does.
 // Edge pixels are partly transparent, so the circle looks round at 16 px.
 func RenderBigDot(size int, fill, ringColor color.NRGBA) *image.NRGBA {

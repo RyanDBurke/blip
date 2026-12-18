@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"os"
 	"strings"
 
 	"golang.org/x/sys/windows"
@@ -20,23 +19,30 @@ const menuFlags = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | w
 // they're listed.
 const (
 	menuExit = 1 + iota
-	menuClear
-	menuIcons
 	menuStartup
-	menuShowBlip
+	menuSingleDot // the Select tray icon submenu: menuSingleDot and menuBlipWithDot
+	menuBlipWithDot
 	menuPerSession
 	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
 )
 
-// blinkLabels names each color in the Blinking dots submenu (TODO_0075).
+// blinkLabels names each color in the Blinking dots submenu by the states it
+// stands for (TODO_0075, TODO_0081).
 var blinkLabels = map[setup.Color]string{
-	setup.Green:  "Green (done)",
-	setup.Yellow: "Yellow (working)",
-	setup.Red:    "Red (needs you)",
+	setup.Red:    "Needs your input",
+	setup.Yellow: "Thinking",
+	setup.Green:  "Done or stopped",
 }
 
-// maxMenuTitle is how many characters of a title a menu shows.
+// blinkDots is the dot beside each of them (TODO_0082).
+var blinkDots = map[setup.Color]art.State{
+	setup.Red:    art.Needs,
+	setup.Yellow: art.Working,
+	setup.Green:  art.Done,
+}
+
+// maxMenuTitle is how many characters of a title a menu or the popup shows.
 const maxMenuTitle = 60
 
 // leftClick opens what icon i shows: if it's one session, its window comes to
@@ -57,12 +63,14 @@ func leftClick(i int) {
 		win.SetForegroundWindow(state.hwnd)
 		focusSession(entries[0].ClaudePID)
 	default:
+		dots := newMenuDots()
+		defer dots.destroy() // runs after DestroyMenu
 		menu, err := win.CreatePopupMenu()
 		if err != nil {
 			return
 		}
 		defer win.DestroyMenu(menu)
-		addSessions(menu, entries)
+		addSessions(menu, entries, dots)
 		pick(menu, entries)
 	}
 }
@@ -70,35 +78,24 @@ func leftClick(i int) {
 // fullMenu is the right-click menu: every session, then Blip's commands.
 func fullMenu() {
 	entries := state.src.Entries()
+	dots := newMenuDots()
+	defer dots.destroy() // runs after DestroyMenu
 	menu, err := win.CreatePopupMenu()
 	if err != nil {
 		return
 	}
 	defer win.DestroyMenu(menu)
 
-	if len(entries) > 0 {
-		addSessions(menu, entries)
-		win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
-	}
-	clearFlags := uint32(win.MF_GRAYED)
-	for _, e := range entries {
-		if overview.Finished(e.State) {
-			clearFlags = win.MF_STRING
-		}
-	}
-	win.AppendMenu(menu, clearFlags, menuClear, "Clear finished")
-	win.AppendMenu(menu, win.MF_STRING, menuIcons, "Open icons folder")
-	blipFlags := uint32(win.MF_STRING)
-	if setup.ShowBlip() {
-		blipFlags |= win.MF_CHECKED
-	}
-	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip")
+	addSessions(menu, entries, dots)
+	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
+	win.AppendMenu(menu, win.MF_GRAYED, 0, "Settings")
+	addIconMenu(menu, dots)
 	perSessionFlags := uint32(win.MF_STRING)
 	if state.perSession {
 		perSessionFlags |= win.MF_CHECKED
 	}
 	win.AppendMenu(menu, perSessionFlags, menuPerSession, "One icon per session")
-	addBlinkMenu(menu)
+	addBlinkMenu(menu, dots)
 	startupFlags := uint32(win.MF_STRING)
 	if setup.StartsWithWindows(state.exe) {
 		startupFlags |= win.MF_CHECKED
@@ -108,13 +105,10 @@ func fullMenu() {
 	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
 
 	switch cmd := pick(menu, entries); cmd {
-	case menuClear:
-		state.src.ClearFinished()
-		refresh()
-	case menuIcons:
-		openFolder(state.iconsDir)
-	case menuShowBlip:
-		setShowBlip(!setup.ShowBlip())
+	case menuSingleDot:
+		setShowBlip(false)
+	case menuBlipWithDot:
+		setShowBlip(true)
 	case menuPerSession:
 		setIconPerSession(!state.perSession)
 	case menuStartup:
@@ -132,9 +126,31 @@ func fullMenu() {
 	}
 }
 
+// addIconMenu adds the Select tray icon submenu: just the dot, or Blip with the
+// dot, each with an example and a bullet on the one in use (TODO_0084).
+// Destroying menu destroys it too.
+func addIconMenu(menu windows.Handle, dots *menuDots) {
+	sub, err := win.CreatePopupMenu()
+	if err != nil {
+		return
+	}
+	win.AppendMenu(sub, win.MF_STRING, menuSingleDot, "Single dot")
+	win.AppendMenu(sub, win.MF_STRING, menuBlipWithDot, "Blip with dot")
+	inUse := uint32(menuSingleDot)
+	if setup.ShowBlip() {
+		inUse = menuBlipWithDot
+	}
+	win.CheckMenuRadioItem(sub, menuSingleDot, menuBlipWithDot, inUse)
+	dots.addStyle(sub, menuSingleDot, art.DotOnly, inUse == menuSingleDot)
+	dots.addStyle(sub, menuBlipWithDot, art.BlipAndDot, inUse == menuBlipWithDot)
+	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Select tray icon") != nil {
+		win.DestroyMenu(sub)
+	}
+}
+
 // addBlinkMenu adds the Blinking dots submenu: a ticked item for each dot
 // color that blinks (TODO_0075). Destroying menu destroys it too.
-func addBlinkMenu(menu windows.Handle) {
+func addBlinkMenu(menu windows.Handle, dots *menuDots) {
 	sub, err := win.CreatePopupMenu()
 	if err != nil {
 		return
@@ -145,6 +161,7 @@ func addBlinkMenu(menu windows.Handle) {
 			flags |= win.MF_CHECKED
 		}
 		win.AppendMenu(sub, flags, uintptr(menuBlink+i), blinkLabels[c])
+		dots.addTicked(sub, uint32(menuBlink+i), blinkDots[c], state.blink[c])
 	}
 	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Blinking dots") != nil {
 		win.DestroyMenu(sub)
@@ -170,25 +187,40 @@ func setBlinks(c setup.Color, on bool) {
 }
 
 // setShowBlip switches the tray icon between just the dot and Blip with the
-// dot (TODO_0065, TODO_0071): it remembers the choice, builds the new icons
-// and swaps them in at once. If the icons can't be built, the old ones stay.
+// dot (TODO_0065, TODO_0071), remembering the choice and applying it at once.
 func setShowBlip(on bool) {
+	if on == setup.ShowBlip() {
+		return // picked the one already in use
+	}
 	if err := setup.SetShowBlip(on); err != nil {
 		logfile.Printf("show blip (%v): %v", on, err)
 		return
 	}
-	style := art.DotOnly
-	if on {
-		style = art.BlipAndDot
+	rebuildIcons()
+}
+
+// taskbarChanged redraws the icons if the taskbar went from dark to light or
+// back, so the dot's ring keeps standing out (TODO_0080).
+func taskbarChanged() {
+	light := setup.LightTaskbar()
+	if light == state.lightBar {
+		return
 	}
-	icons, err := state.makeIcons(style)
+	state.lightBar = light
+	rebuildIcons()
+}
+
+// rebuildIcons draws the icons again for the current style and taskbar and
+// swaps them in at once. If they can't be built, the old ones stay.
+func rebuildIcons() {
+	icons, err := makeIcons()
 	if err != nil {
-		logfile.Printf("icons for style %d: %v", style, err)
+		logfile.Printf("build icons: %v", err)
 		return
 	}
 	old := state.icons
 	state.icons = icons
-	// Both styles have the same frames per state, so the pulse carries on.
+	// Every style and ring has the same frames per state, so the pulse carries on.
 	for i := range state.slots {
 		if state.slots[i].added {
 			updateIcon(i)
@@ -208,20 +240,23 @@ func setIconPerSession(on bool) {
 	refresh()
 }
 
-// addSessions lists the sessions as menu items. A session whose claude.exe
-// isn't known can't be opened, so it's shown greyed out.
-func addSessions(menu windows.Handle, entries []overview.Entry) {
+// addSessions lists the sessions under Sessions and Status headings, each with
+// its dot. A session whose claude.exe isn't known can't be opened, so it's
+// shown grayed out.
+func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) {
+	// Windows menus have no real headings: a grayed item stands in. Text after a
+	// tab goes in a second column.
+	win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions\tStatus")
+	if len(entries) == 0 {
+		win.AppendMenu(menu, win.MF_GRAYED, 0, overview.NoSessions+"\t"+overview.Sleeping)
+	}
 	for i, e := range entries {
 		flags := uint32(win.MF_STRING)
 		if e.ClaudePID == 0 {
 			flags |= win.MF_GRAYED
 		}
-		title := e.Title
-		if r := []rune(title); len(r) > maxMenuTitle {
-			title = string(r[:maxMenuTitle-1]) + "…"
-		}
-		e.Title = title
-		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(e.Line()))
+		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
+		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}
 }
 
@@ -233,7 +268,7 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 		return 0
 	}
 	// Windows quirk: the menu only closes when you click elsewhere if our
-	// window is in the foreground first, and it needs a message afterwards.
+	// window is in the foreground first, and it needs a message afterward.
 	win.SetForegroundWindow(state.hwnd)
 	cmd := win.TrackPopupMenu(menu, menuFlags, pt.X, pt.Y, state.hwnd)
 	win.PostMessage(state.hwnd, win.WM_NULL, 0, 0)
@@ -251,18 +286,18 @@ func focusSession(pid uint32) {
 	}
 }
 
-// menuText escapes s for a menu item: "&" would otherwise underline the next
-// letter as a keyboard shortcut.
-func menuText(s string) string {
-	return strings.ReplaceAll(s, "&", "&&")
+// shortTitle is a session's title, cut to fit a menu or the hover popup.
+func shortTitle(e overview.Entry) string {
+	if r := []rune(e.Title); len(r) > maxMenuTitle {
+		return string(r[:maxMenuTitle-1]) + "…"
+	}
+	return e.Title
 }
 
-// openFolder opens a folder in File Explorer, creating it first if needed.
-func openFolder(dir string) {
-	if dir == "" || os.MkdirAll(dir, 0o755) != nil {
-		return
-	}
-	windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(dir), nil, nil, windows.SW_SHOWNORMAL)
+// menuText escapes s for a menu item: "&" would otherwise underline the next
+// letter as a keyboard shortcut, and a tab would start the second column.
+func menuText(s string) string {
+	return strings.NewReplacer("&", "&&", "\t", " ").Replace(s)
 }
 
 // pinOnce puts each of Blip's icons on the taskbar, next to the ^ overflow,
