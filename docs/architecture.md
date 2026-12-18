@@ -172,7 +172,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - **`gofmt`** on every file; CI rejects unformatted code (TODO_0042).
 - **`go vet`** and **`staticcheck`** clean (`go tool staticcheck ./...`). CI and `build.ps1` both check.
-- Names follow [Effective Go](https://go.dev/doc/effective_go#names) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): short lowercase package names, no underscores, `MixedCaps`, no stutter (`session.File`, not `session.SessionFile`).
+- Names follow [Effective Go](https://go.dev/doc/effective_go#names) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): short lowercase package names, no underscores, `MixedCaps`, no stutter (`session.File`, not `session.SessionFile`). **Exception:** constants in `internal/win` keep Windows' own names (`WM_CLOSE`, `SW_RESTORE`), so they can be looked up in Microsoft's docs.
 - Every exported identifier has a doc comment starting with its name.
 - Keep code plain. Add a short comment where a Go idiom or a Windows quirk isn't obvious from the code.
 - **American English** everywhere: code, comments, docs and what users see ("color", "gray", "behavior").

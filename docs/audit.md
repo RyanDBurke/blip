@@ -59,7 +59,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Category:** Correctness
 - **Location(s):** `internal/hook/event.go:72`
 - **Problem:** Every `PostToolUse` writes `working`, on the assumption in the comment that "a tool ran, so any permission prompt or question was answered". That doesn't hold when Claude runs tools in parallel or a subagent is working: Claude Code fires `PostToolUse` for each of those too, with `agent_id` set for subagents. One of them finishing turns the red dot yellow while the prompt still waits, which is the one thing Blip exists to show. The `permission_prompt` notification may turn it red again after about 6 s, until the next tool finishes. **Reproduced** by feeding `Handle` a `PermissionRequest`, then a subagent's `PostToolUse`: the state becomes `working`.
-- **Suggested fix:** Remember what is being waited for in the status file (the tool's `tool_use_id`, or tool name and `agent_id`), and only leave `needs` on the matching `PostToolUse`, or on `UserPromptSubmit`, `Stop` or `SessionEnd`. First capture real payloads to see which of those fields `PermissionRequest` carries. Add a table test of event sequences, not just single events.
+- **Suggested fix:** Remember what is being waited for in the status file, and only leave `needs` on the matching `PostToolUse`, or on `UserPromptSubmit`, `Stop` or `SessionEnd`. The hooks reference says `PermissionRequest` has `tool_name` and `tool_input` but **no `tool_use_id`**, so match on the tool name and a hash of its input (plus `agent_id`, if real payloads turn out to carry it). Several prompts can be waiting at once, so keep a list. Add a table test of event sequences, not just single events.
 
 ### AUDIT_0003: Failed tools and API errors leave the wrong state showing
 - **Status:** Open
@@ -210,7 +210,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Severity:** Medium
 - **Category:** Readability
 - **Location(s):** `internal/setup/winget.go:30`, `internal/setup/copy.go:38`, `internal/setup/install.go:58`, `cmd/blip-tray/main.go:96`, `cmd/blip-tray/main.go:165`
-- **Problem:** All of `winget.go` (331 lines), `--winget-check`, `--replace` and about half of `blip-tray`'s `main` serve an install type no published manifest makes any more. It's also the riskiest code to leave in place: it edits `settings.json` and the registry with no one asking for it, starts and replaces programs, and hands over locks. It's already planned as TODO_0096, after the winget manifest merges; it's listed here because v1.0.0 shouldn't ship it.
+- **Problem:** All of `winget.go` (331 lines), `--winget-check`, `--replace` and about half of `blip-tray`'s `main` serve an install type no published manifest makes any more. It's also the riskiest code to leave in place: it edits `settings.json` and the registry with no one asking for it, starts and replaces programs, and hands over locks. Already planned as TODO_0096; the user decided on 2026-12-18 that it goes before v1.0.0, without waiting for the winget manifest to merge.
 - **Suggested fix:** Do TODO_0096 before v1.0.0. `StartProgram`, `HomeTray` and `sameContents` are the parts to check for other uses first.
 
 ### AUDIT_0022: Three functions are about 100 lines long
