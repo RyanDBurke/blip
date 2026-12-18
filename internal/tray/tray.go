@@ -142,6 +142,8 @@ func Run(makeIcons MakeIcons, src Source) error {
 	// after Explorer restarts.
 	state.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
 
+	makeHover(inst)
+
 	// Adds the icons. If that fails (say, Blip started at sign-in before the
 	// taskbar was ready), each later refresh tries again.
 	refresh()
@@ -184,6 +186,7 @@ func refresh() {
 	}
 	pulse()
 	pinOnce()
+	updateHover()
 }
 
 // setSlot makes icon i show v, changing the tray only if something changed.
@@ -263,7 +266,7 @@ func currentIcon(i int) windows.Handle {
 func addIcon(i int) {
 	sl := &state.slots[i]
 	nid := iconData(i)
-	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | win.NIF_TIP | win.NIF_SHOWTIP
+	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | tipFlags()
 	nid.UCallbackMessage = wmTray
 	nid.HIcon = currentIcon(i)
 	nid.SetTip(sl.tip)
@@ -283,7 +286,7 @@ func addIcon(i int) {
 // updateIcon sends icon i's current frame and hover text to the tray.
 func updateIcon(i int) error {
 	nid := iconData(i)
-	nid.UFlags = win.NIF_ICON | win.NIF_TIP | win.NIF_SHOWTIP
+	nid.UFlags = win.NIF_ICON | tipFlags()
 	nid.HIcon = currentIcon(i)
 	nid.SetTip(state.slots[i].tip)
 	return win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
@@ -298,6 +301,7 @@ func removeIcon(i int) {
 
 // removeIcons takes every icon out of the tray, as Blip closes.
 func removeIcons() {
+	closeHover()
 	win.KillTimer(state.hwnd, pulseTimer)
 	state.pulsing = false
 	for i := range state.slots {
@@ -325,9 +329,15 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		i := int(lParam>>16&0xFFFF) - 1
 		switch uint32(lParam & 0xFFFF) {
 		case win.NIN_SELECT, win.NIN_KEYSELECT: // left-click, or Enter/Space
+			closeHover()
 			leftClick(i)
 		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
+			closeHover()
 			fullMenu()
+		case win.NIN_POPUPOPEN: // the mouse rests on the icon
+			openHover(i)
+		case win.NIN_POPUPCLOSE:
+			closeHover()
 		}
 		return 0
 	case wmRefresh:

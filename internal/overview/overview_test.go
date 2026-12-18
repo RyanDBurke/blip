@@ -50,7 +50,7 @@ func TestSortAndTip(t *testing.T) {
 	if got := Tip(entries); got != want {
 		t.Errorf("tip:\n%s\nwant:\n%s", got, want)
 	}
-	if got := Tip(nil); got != "Blip is sleeping" {
+	if got := Tip(nil); got != "No sessions open: SLEEPING" {
 		t.Errorf("empty tip %q", got)
 	}
 }

@@ -22,6 +22,10 @@ func TestStructSizes(t *testing.T) {
 		{"BITMAPINFOHEADER", unsafe.Sizeof(BITMAPINFOHEADER{}), 40},
 		{"ICONINFO", unsafe.Sizeof(ICONINFO{}), 32},
 		{"MENUITEMINFOW", unsafe.Sizeof(MENUITEMINFOW{}), 80},
+		{"NONCLIENTMETRICSW", unsafe.Sizeof(NONCLIENTMETRICSW{}), 504},
+		{"NOTIFYICONIDENTIFIER", unsafe.Sizeof(NOTIFYICONIDENTIFIER{}), 40},
+		{"MONITORINFO", unsafe.Sizeof(MONITORINFO{}), 40},
+		{"PAINTSTRUCT", unsafe.Sizeof(PAINTSTRUCT{}), 72},
 		{"VARIANT", unsafe.Sizeof(variant{}), 24},
 	}
 	for _, tt := range tests {

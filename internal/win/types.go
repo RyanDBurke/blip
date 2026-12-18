@@ -11,9 +11,11 @@ import "golang.org/x/sys/windows"
 const (
 	WM_NULL    = 0x0000
 	WM_DESTROY = 0x0002
+	WM_PAINT   = 0x000F
 	WM_CLOSE   = 0x0010
 	// WM_SETTINGCHANGE is broadcast when a Windows setting changes.
 	WM_SETTINGCHANGE = 0x001A
+	WM_ERASEBKGND    = 0x0014
 	WM_CONTEXTMENU   = 0x007B
 	WM_COMMAND       = 0x0111
 	WM_TIMER         = 0x0113
@@ -37,6 +39,11 @@ const (
 	NIN_SELECT = 0x0400
 	// NIN_KEYSELECT is sent when the icon is chosen with the keyboard.
 	NIN_KEYSELECT = 0x0401
+	// NIN_POPUPOPEN and NIN_POPUPCLOSE say when to show and hide the icon's own
+	// popup. They're sent only if the icon doesn't ask for the standard hover
+	// text (NIF_SHOWTIP).
+	NIN_POPUPOPEN  = 0x0406
+	NIN_POPUPCLOSE = 0x0407
 )
 
 // Menu flags.

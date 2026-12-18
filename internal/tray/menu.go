@@ -41,7 +41,7 @@ var blinkDots = map[setup.Color]art.State{
 	setup.Green:  art.Done,
 }
 
-// maxMenuTitle is how many characters of a title a menu shows.
+// maxMenuTitle is how many characters of a title a menu or the popup shows.
 const maxMenuTitle = 60
 
 // leftClick opens what icon i shows: if it's one session, its window comes to
@@ -85,11 +85,6 @@ func fullMenu() {
 	}
 	defer win.DestroyMenu(menu)
 
-	// Windows menus have no real headings: a greyed item stands in.
-	win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions")
-	if len(entries) == 0 {
-		win.AppendMenu(menu, win.MF_GRAYED, 0, "No sessions open")
-	}
 	addSessions(menu, entries, dots)
 	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
 	win.AppendMenu(menu, win.MF_GRAYED, 0, "Settings")
@@ -222,20 +217,22 @@ func setIconPerSession(on bool) {
 	refresh()
 }
 
-// addSessions lists the sessions as menu items, each with its dot. A session
-// whose claude.exe isn't known can't be opened, so it's shown greyed out.
+// addSessions lists the sessions under Sessions and Status headings, each with
+// its dot. A session whose claude.exe isn't known can't be opened, so it's
+// shown greyed out.
 func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) {
+	// Windows menus have no real headings: a greyed item stands in. Text after a
+	// tab goes in a second column.
+	win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions\tStatus")
+	if len(entries) == 0 {
+		win.AppendMenu(menu, win.MF_GRAYED, 0, overview.NoSessions+"\t"+overview.Sleeping)
+	}
 	for i, e := range entries {
 		flags := uint32(win.MF_STRING)
 		if e.ClaudePID == 0 {
 			flags |= win.MF_GRAYED
 		}
-		title := e.Title
-		if r := []rune(title); len(r) > maxMenuTitle {
-			title = string(r[:maxMenuTitle-1]) + "…"
-		}
-		e.Title = title
-		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(e.Line()))
+		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
 		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}
 }
@@ -266,10 +263,18 @@ func focusSession(pid uint32) {
 	}
 }
 
+// shortTitle is a session's title, cut to fit a menu or the hover popup.
+func shortTitle(e overview.Entry) string {
+	if r := []rune(e.Title); len(r) > maxMenuTitle {
+		return string(r[:maxMenuTitle-1]) + "…"
+	}
+	return e.Title
+}
+
 // menuText escapes s for a menu item: "&" would otherwise underline the next
-// letter as a keyboard shortcut.
+// letter as a keyboard shortcut, and a tab would start the second column.
 func menuText(s string) string {
-	return strings.ReplaceAll(s, "&", "&&")
+	return strings.NewReplacer("&", "&&", "\t", " ").Replace(s)
 }
 
 // pinOnce puts each of Blip's icons on the taskbar, next to the ^ overflow,

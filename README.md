@@ -22,16 +22,16 @@
 
 Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Turn on **Show Blip and dot** to see Blip with the dot in his corner instead. The dot's outline is white on a dark taskbar and black on a light one.
 
-| Dot | State | Meaning | With Show Blip and dot |
+| Dot | Status | Meaning | With Show Blip and dot |
 |---|---|---|:---:|
-| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> red, blinking | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
-| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> yellow, blinking | **THINKING...** | Claude is busy | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
-| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> green | **DONE** / **STOPPED** | The turn finished, or you pressed Esc | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
-| <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> gray | **READY** / **sleeping** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
+| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
+| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> | **THINKING...** | Claude is thinking | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
+| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> | **DONE** / **STOPPED** | Claude is ready for the next prompt / you pressed `ESC` | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
+| <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> | **READY** / **SLEEPING** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
 
 ## Using Blip
 
-- **Hover** over a dot to see its session, e.g. `[blip]: NEEDS YOUR INPUT`. A dot that stands for several sessions lists them, most urgent first.
+- **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
 - **Right-click** for all your sessions, each with its dot, and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip and dot** swaps the dots for Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
 
