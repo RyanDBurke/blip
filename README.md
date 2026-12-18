@@ -26,7 +26,7 @@
 - [Using Blip](#using-blip)
 - [Requirements](#requirements)
 - [Install](#install)
-  - [With winget](#with-winget)
+  - [With winget (recommended)](#with-winget-recommended)
   - [From GitHub Releases](#from-github-releases)
   - [What installing changes](#what-installing-changes)
 - [Uninstall](#uninstall)
@@ -78,7 +78,7 @@ There's nothing else to install: Blip is two small programs with no runtime.
 
 ## Install
 
-### With winget
+### With winget (recommended)
 
 *Coming soon: Blip is waiting to be approved for the winget catalog. Until then, install it [from GitHub Releases](#from-github-releases).*
 
