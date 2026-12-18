@@ -159,25 +159,38 @@ func setBlinks(c setup.Color, on bool) {
 }
 
 // setShowBlip switches the tray icon between just the dot and Blip with the
-// dot (TODO_0065, TODO_0071): it remembers the choice, builds the new icons
-// and swaps them in at once. If the icons can't be built, the old ones stay.
+// dot (TODO_0065, TODO_0071), remembering the choice and applying it at once.
 func setShowBlip(on bool) {
 	if err := setup.SetShowBlip(on); err != nil {
 		logfile.Printf("show blip (%v): %v", on, err)
 		return
 	}
-	style := art.DotOnly
-	if on {
-		style = art.BlipAndDot
+	rebuildIcons()
+}
+
+// taskbarChanged redraws the icons if the taskbar went from dark to light or
+// back, so the dot's ring keeps standing out (TODO_0080).
+func taskbarChanged() {
+	light := setup.LightTaskbar()
+	if light == state.lightBar {
+		return
 	}
-	icons, err := state.makeIcons(style)
+	state.lightBar = light
+	rebuildIcons()
+}
+
+// rebuildIcons draws the icons again for the current style and taskbar and
+// swaps them in at once. If they can't be built, the old ones stay.
+func rebuildIcons() {
+	style := iconStyle()
+	icons, err := state.makeIcons(style, art.RingFor(state.lightBar))
 	if err != nil {
 		logfile.Printf("icons for style %d: %v", style, err)
 		return
 	}
 	old := state.icons
 	state.icons = icons
-	// Both styles have the same frames per state, so the pulse carries on.
+	// Every style and ring has the same frames per state, so the pulse carries on.
 	for i := range state.slots {
 		if state.slots[i].added {
 			updateIcon(i)
@@ -221,6 +234,7 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 	if err != nil {
 		return 0
 	}
+	_ = win.FollowMenuTheme() // dark or light like the user's apps (TODO_0079); if it fails, a light menu
 	// Windows quirk: the menu only closes when you click elsewhere if our
 	// window is in the foreground first, and it needs a message afterwards.
 	win.SetForegroundWindow(state.hwnd)

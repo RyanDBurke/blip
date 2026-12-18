@@ -84,6 +84,20 @@ func SetBlinks(c Color, on bool) error {
 	return setFlag(s.value, on != s.byDefault)
 }
 
+// LightTaskbar reports whether the user's taskbar is light: Windows' own light
+// or dark setting, which is separate from the one for apps. If it can't be
+// read, the taskbar is taken to be dark, as Blip always assumed (TODO_0080).
+func LightTaskbar() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	v, _, err := k.GetIntegerValue("SystemUsesLightTheme")
+	return err == nil && v == 1
+}
+
 // flag reports whether a value under HKCU\Software\Blip is 1.
 func flag(name string) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)

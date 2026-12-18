@@ -9,13 +9,15 @@ import "golang.org/x/sys/windows"
 
 // Window messages.
 const (
-	WM_NULL        = 0x0000
-	WM_DESTROY     = 0x0002
-	WM_CLOSE       = 0x0010
-	WM_CONTEXTMENU = 0x007B
-	WM_COMMAND     = 0x0111
-	WM_TIMER       = 0x0113
-	WM_APP         = 0x8000
+	WM_NULL    = 0x0000
+	WM_DESTROY = 0x0002
+	WM_CLOSE   = 0x0010
+	// WM_SETTINGCHANGE is broadcast when a Windows setting changes.
+	WM_SETTINGCHANGE = 0x001A
+	WM_CONTEXTMENU   = 0x007B
+	WM_COMMAND       = 0x0111
+	WM_TIMER         = 0x0113
+	WM_APP           = 0x8000
 )
 
 // Shell_NotifyIcon messages and flags.

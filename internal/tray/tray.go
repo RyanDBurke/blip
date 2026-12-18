@@ -5,6 +5,7 @@ package tray
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"runtime"
 
@@ -61,6 +62,7 @@ var state struct {
 	icons      *art.Icons
 	makeIcons  MakeIcons
 	src        Source
+	lightBar   bool                 // icons are drawn for a light taskbar (TODO_0080)
 	perSession bool                 // an icon per session, not one for all (TODO_0050)
 	blink      map[setup.Color]bool // which dot colors blink (TODO_0075)
 	slots      [maxIcons]slot
@@ -74,10 +76,11 @@ var state struct {
 	exe string // this program, for Start with Windows and pinning
 }
 
-// MakeIcons builds the tray's icons in a style. The tray calls it at start,
-// and again when the user switches between just the dot and Blip with the
-// dot (TODO_0065).
-type MakeIcons func(art.Style) (*art.Icons, error)
+// MakeIcons builds the tray's icons in a style, with a ring color around the
+// dot. The tray calls it at start, and again when the user switches between
+// just the dot and Blip with the dot (TODO_0065) or between a light and a dark
+// taskbar (TODO_0080).
+type MakeIcons func(art.Style, color.NRGBA) (*art.Icons, error)
 
 // iconStyle is the style the user has picked in the menu: just the dot
 // unless they've ticked Show Blip and Dot (TODO_0071).
@@ -97,7 +100,8 @@ func Run(makeIcons MakeIcons, src Source) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	icons, err := makeIcons(iconStyle())
+	state.lightBar = setup.LightTaskbar()
+	icons, err := makeIcons(iconStyle(), art.RingFor(state.lightBar))
 	if err != nil {
 		return err
 	}
@@ -338,6 +342,10 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 				}
 			}
 		}
+		return 0
+	case win.WM_SETTINGCHANGE:
+		// Windows broadcasts this for many settings, among them light or dark.
+		taskbarChanged()
 		return 0
 	case win.WM_CLOSE:
 		removeIcons()

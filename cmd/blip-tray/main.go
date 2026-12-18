@@ -19,6 +19,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -135,10 +136,11 @@ func main() {
 		logfile.Printf("%v", err)
 	}
 	// The icons in either style: just the dot, or Blip with the dot (picked
-	// in the tray's menu, TODO_0065, TODO_0071).
+	// in the tray's menu, TODO_0065, TODO_0071), with a ring that suits the
+	// taskbar (TODO_0080).
 	size := win.SmallIconSize()
-	makeIcons := func(style art.Style) (*art.Icons, error) {
-		return art.NewIcons(sources, size, art.DefaultRing, style)
+	makeIcons := func(style art.Style, ring color.NRGBA) (*art.Icons, error) {
+		return art.NewIcons(sources, size, ring, style)
 	}
 
 	// The tray shows every session's status file, kept current as they change.

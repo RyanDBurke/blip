@@ -20,7 +20,7 @@
 
 ## What the dot means
 
-Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Turn on **Show Blip and Dot** to see Blip with the dot in his corner instead.
+Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Turn on **Show Blip and Dot** to see Blip with the dot in his corner instead. The dot's outline is white on a dark taskbar and black on a light one.
 
 | Dot | State | Meaning | With Show Blip and Dot |
 |---|---|---|:---:|
