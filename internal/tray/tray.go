@@ -17,6 +17,8 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
+// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+
 // ClassName is the hidden window's class. `blip-tray --quit` finds the running
 // copy by it.
 const ClassName = "BlipTrayWindow"
@@ -53,6 +55,8 @@ type slot struct {
 	pinned   bool          // PinOnce has settled
 	pinTries int
 }
+
+// AUDIT_0016: shared package state, wired straight to the registry and Windows (see docs/audit.md)
 
 // state is the running tray. Windows calls wndProc as a plain function with no
 // way to pass a Go value, so the one tray lives in a package variable. Only the
@@ -151,6 +155,8 @@ func Run(sources []*image.NRGBA, src Source) error {
 
 	// The watcher runs on another thread, so it can't touch the tray itself:
 	// it posts a message, and this thread does the work in wndProc.
+	// AUDIT_0013: panics here are not logged with a stack trace, or not at all (see docs/audit.md)
+	// AUDIT_0015: reads files on the thread that runs the menus, for every change (see docs/audit.md)
 	go src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
@@ -177,6 +183,7 @@ func refresh() {
 	if state.perSession {
 		n = maxIcons
 	}
+	// AUDIT_0015: reads files on the thread that runs the menus, for every change (see docs/audit.md)
 	views := overview.Layout(state.src.Entries(), n)
 	for i := range state.slots {
 		var v overview.Icon // an icon past n isn't shown
@@ -316,6 +323,7 @@ func removeIcons() {
 func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	// Explorer restarted, and its new tray doesn't have our icons.
 	// (Registered message numbers aren't constants, so this can't be a case.)
+	// AUDIT_0026: redraws for light or dark, but not for a new icon size (see docs/audit.md)
 	if state.taskbarCreated != 0 && msg == state.taskbarCreated {
 		for i := range state.slots {
 			state.slots[i].added = false
@@ -354,6 +362,7 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 		}
 		return 0
+	// AUDIT_0026: redraws for light or dark, but not for a new icon size (see docs/audit.md)
 	case win.WM_SETTINGCHANGE:
 		// Windows broadcasts this for many settings, among them light or dark.
 		taskbarChanged()

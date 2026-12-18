@@ -53,6 +53,7 @@ if (-not $version) { $version = 'dev' }
 $out = Join-Path $PSScriptRoot "dist\$Arch"
 New-Item -ItemType Directory -Force $out | Out-Null
 
+# AUDIT_0032: these outlive the script; and gofmt also checks .claude/worktrees (see docs/audit.md)
 $env:CGO_ENABLED = '0'
 $env:GOOS = 'windows'
 
@@ -60,6 +61,7 @@ $env:GOOS = 'windows'
 $env:GOARCH = @{ x64 = 'amd64'; arm64 = 'arm64' }[$hostArch]
 # The same checks CI runs (.github/workflows/ci.yml).
 Write-Host 'Checking formatting, vet, staticcheck and tests...'
+# AUDIT_0032: these outlive the script; and gofmt also checks .claude/worktrees (see docs/audit.md)
 $unformatted = & (Join-Path (Split-Path $go) 'gofmt.exe') -l .
 if ($unformatted) { throw "Not gofmt-formatted:`n$unformatted" }
 Invoke-Go vet ./...

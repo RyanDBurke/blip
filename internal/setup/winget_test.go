@@ -16,6 +16,7 @@ func wingetLayout(t *testing.T, wingetContents, homeContents string) (wingetTray
 	pkg := filepath.Join(root, "Microsoft", "WinGet", "Packages", "RyanDBurke.Blip_Microsoft.Winget.Source_8wekyb3d8bbwe")
 	home = filepath.Join(root, "Blip")
 	for dir, contents := range map[string]string{pkg: wingetContents, home: homeContents} {
+		// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 		os.MkdirAll(dir, 0o755)
 		if contents != "" {
 			os.WriteFile(filepath.Join(dir, "blip-tray.exe"), []byte(contents), 0o755)
@@ -103,6 +104,7 @@ func TestWatchTray(t *testing.T) {
 		{"uninstalled", func(p string) { os.Remove(p) }, true},
 		{"upgraded by delete, then write", func(p string) {
 			os.Remove(p)
+			// AUDIT_0034: depends on timing; a slow machine can fail it (see docs/audit.md)
 			time.Sleep(15 * time.Millisecond) // missing for about one check
 			os.WriteFile(p, []byte("a newer, longer version"), 0o755)
 		}, false},
@@ -113,6 +115,7 @@ func TestWatchTray(t *testing.T) {
 			result := make(chan bool, 1)
 			go WatchTray(wingetTray, 10*time.Millisecond, func(gone bool) { result <- gone })
 
+			// AUDIT_0034: depends on timing; a slow machine can fail it (see docs/audit.md)
 			time.Sleep(30 * time.Millisecond) // nothing has changed yet
 			select {
 			case gone := <-result:
@@ -139,6 +142,7 @@ func TestWatchTrayMissingAtStart(t *testing.T) {
 	wingetTray, _ := wingetLayout(t, "", "")
 	result := make(chan bool, 1)
 	go WatchTray(wingetTray, 10*time.Millisecond, func(gone bool) { result <- gone })
+	// AUDIT_0034: depends on timing; a slow machine can fail it (see docs/audit.md)
 	time.Sleep(30 * time.Millisecond)
 	os.WriteFile(wingetTray, []byte("v2"), 0o755)
 	select {

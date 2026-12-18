@@ -21,6 +21,7 @@ var Prefix string
 
 // Path is the log file: %LOCALAPPDATA%\Blip\blip.log.
 func Path() string {
+	// AUDIT_0009: a missing environment variable makes this a relative path (see docs/audit.md)
 	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "blip.log")
 }
 
@@ -36,6 +37,7 @@ func Printf(format string, args ...any) {
 // failed move just means the log grows a little past limit.
 func write(path string, limit int64, now time.Time, prefix, msg string) {
 	if fi, err := os.Stat(path); err == nil && fi.Size() >= limit {
+		// AUDIT_0030: another process may have just rotated it; this then replaces that copy (see docs/audit.md)
 		os.Rename(path, path+".1") // replaces an older .1
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -80,6 +80,7 @@ func TestInterruptedBigFileAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 	f.WriteString(laterPrompt + "\n")
 	f.Close()
 	if in.Since(path, since) {

@@ -7,6 +7,8 @@ package win
 
 import "golang.org/x/sys/windows"
 
+// AUDIT_0033: has unused parts (see docs/audit.md)
+
 // Window messages.
 const (
 	WM_NULL    = 0x0000
@@ -128,6 +130,7 @@ type NOTIFYICONDATAW struct {
 
 // SetTip copies s into SzTip, cut to fit (Windows allows 127 characters).
 func (n *NOTIFYICONDATAW) SetTip(s string) {
+	// AUDIT_0006: panics if s has a zero character, and titles come from outside (see docs/audit.md)
 	u := windows.StringToUTF16(s) // includes the trailing zero
 	if len(u) > len(n.SzTip) {
 		u = u[:len(n.SzTip)]

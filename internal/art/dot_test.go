@@ -138,6 +138,7 @@ func TestLoadSourcesOverrides(t *testing.T) {
 	}
 
 	// A broken custom file is reported and skipped.
+	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 	os.WriteFile(filepath.Join(dir, "blip-16.png"), []byte("not a png"), 0o644)
 	got, err = LoadSources(dir)
 	if err == nil || len(got) != 1 {
@@ -146,6 +147,7 @@ func TestLoadSourcesOverrides(t *testing.T) {
 
 	// A valid custom file replaces the built-in art.
 	os.WriteFile(filepath.Join(dir, "blip-24.png"), assets.Blip24, 0o644)
+	// AUDIT_0020: uses the built-in art as the custom art, so this cannot fail (see docs/audit.md)
 	got, _ = LoadSources(dir)
 	if len(got) != 1 {
 		t.Fatalf("custom: %d sources, want 1", len(got))

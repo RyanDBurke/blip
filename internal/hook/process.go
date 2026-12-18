@@ -12,6 +12,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+
 // trayMutex must match the name blip-tray locks (cmd/blip-tray).
 const trayMutex = `Local\Blip.Tray`
 
@@ -42,6 +44,8 @@ type procInfo struct {
 	parent  uint32    // parent process ID
 	started time.Time // when the process started
 }
+
+// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
 
 // lookup asks Windows for one process's exe name, parent and start time.
 func lookup(pid uint32) (procInfo, bool) {
@@ -83,12 +87,14 @@ func EnsureTray() {
 	if err != nil {
 		return
 	}
+	// AUDIT_0001: the tray inherits this folder and keeps it locked; set cmd.Dir (see docs/audit.md)
 	cmd := exec.Command(filepath.Join(filepath.Dir(exe), "blip-tray.exe"))
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
 	}
 	// With Stdin/Stdout/Stderr left nil, Go gives the child the NUL device,
 	// not our pipes from Claude Code.
+	// AUDIT_0014: a tray that cannot start is silently ignored (see docs/audit.md)
 	if cmd.Start() == nil {
 		cmd.Process.Release()
 	}

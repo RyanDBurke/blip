@@ -219,6 +219,8 @@ func (r *Reader) state(s session.Status) session.State {
 	return s.State
 }
 
+// AUDIT_0033: has unused parts (see docs/audit.md)
+
 // Current is the tray's icon and hover text right now.
 func (r *Reader) Current() (art.State, string) {
 	entries := r.Entries()

@@ -35,9 +35,12 @@ const (
 	Delete               // remove the file (session ended)
 )
 
+// AUDIT_0036: this comment is out of date (see docs/audit.md)
+
 // Decide maps an event to what happens to the session's status file, and
 // for Write, the new state and a short detail for the hover text.
 func Decide(e Event) (Action, session.State, string) {
+	// AUDIT_0003: PostToolUseFailure and StopFailure are not handled, so the state sticks (see docs/audit.md)
 	switch e.HookEventName {
 	case "SessionStart":
 		return Write, session.Ready, ""
@@ -65,6 +68,7 @@ func Decide(e Event) (Action, session.State, string) {
 		return Ignore, "", ""
 	case "PostToolUse":
 		// A tool ran, so any permission prompt or question was answered.
+		// AUDIT_0002: a parallel or subagent tool finishing also clears a prompt that is still open (see docs/audit.md)
 		return Write, session.Working, ""
 	case "Stop":
 		return Write, session.Done, ""

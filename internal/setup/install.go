@@ -17,6 +17,8 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
+// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+
 // trayClass must match tray.ClassName: uninstall finds the running tray by it.
 const trayClass = "BlipTrayWindow"
 
@@ -52,6 +54,7 @@ func (o Options) finishInstall(blipExe string) {
 	if !o.System {
 		return
 	}
+	// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
 	if !o.listsApp(blipExe) {
 		unregisterApp()
 		if err := setUpWinget(filepath.Dir(blipExe), o.DataDir); err != nil {
@@ -67,6 +70,8 @@ func (o Options) finishInstall(blipExe string) {
 		fmt.Fprintln(o.Out, "Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.")
 	}
 }
+
+// AUDIT_0022: about 100 lines doing several jobs; split it up (see docs/audit.md)
 
 // Install copies Blip's programs to the install folder (DataDir) if they're
 // running from somewhere else (see installFrom), and adds Blip's hooks to
@@ -151,6 +156,7 @@ func Install(o Options) error {
 			forgetWinget() // the home tray is now this install's, not winget's copy
 		}
 		if restart {
+			// AUDIT_0014: a tray that cannot start is silently ignored (see docs/audit.md)
 			startTray(o.DataDir)
 		}
 	}
@@ -160,6 +166,7 @@ func Install(o Options) error {
 				return fmt.Errorf("back up settings: %w (settings not changed)", err)
 			}
 		}
+		// AUDIT_0005: writes settings read before the y/N question; later changes are lost (see docs/audit.md)
 		if err := WriteSettings(o.Settings, after); err != nil {
 			return fmt.Errorf("write %s: %w", o.Settings, err)
 		}
@@ -215,6 +222,9 @@ func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bo
 	return backup
 }
 
+// AUDIT_0019: important and untested (see docs/audit.md)
+// AUDIT_0022: about 100 lines doing several jobs; split it up (see docs/audit.md)
+
 // Uninstall removes everything Blip added: its hooks, its Start with Windows
 // entry, its saved settings and its Installed apps entry; it closes the tray,
 // and deletes Blip's folder (DataDir: the programs, status files and log)
@@ -226,6 +236,7 @@ func Uninstall(o Options) error {
 	}
 	var after []byte
 	if exists {
+		// AUDIT_0008: an unreadable settings.json stops the whole uninstall (see docs/audit.md)
 		if after, err = RemoveHooks(before); err != nil {
 			return fmt.Errorf("can't read %s: %w (nothing was changed)", o.Settings, err)
 		}
@@ -277,6 +288,7 @@ func Uninstall(o Options) error {
 		return nil
 	}
 	if hasHooks {
+		// AUDIT_0005: writes settings read before the y/N question; later changes are lost (see docs/audit.md)
 		if err := writeWithBackup(o.Settings, backup, before, after); err != nil {
 			return err
 		}
@@ -290,6 +302,7 @@ func Uninstall(o Options) error {
 		RemoveCheck()
 	}
 	if savedSettings {
+		// AUDIT_0027: the tray still running can write this key again; close it first (see docs/audit.md)
 		errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, blipKey))
 	}
 	if listed {

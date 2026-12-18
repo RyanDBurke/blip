@@ -38,9 +38,13 @@ import (
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
 var version = "dev"
 
+// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+
 // mutexName is a named lock in this Windows session; whichever copy creates
 // it first is the one that runs.
 const mutexName = `Local\Blip.Tray`
+
+// AUDIT_0022: about 100 lines doing several jobs; split it up (see docs/audit.md)
 
 func main() {
 	logfile.Prefix = "blip-tray " + version
@@ -48,6 +52,7 @@ func main() {
 	// (A panic in another goroutine still ends the program unlogged.)
 	defer func() {
 		if r := recover(); r != nil {
+			// AUDIT_0013: panics here are not logged with a stack trace, or not at all (see docs/audit.md)
 			fatal(fmt.Errorf("panic: %v", r))
 		}
 	}()
@@ -82,10 +87,12 @@ func main() {
 
 	// Installed with winget? Run from a copy in Blip's home folder, so
 	// winget can upgrade and uninstall (TODO_0061; see internal/setup/winget.go).
+	// AUDIT_0009: a missing environment variable makes this a relative path (see docs/audit.md)
 	home := filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip")
 	exe, _ := os.Executable()
 	wingetTray := setup.WingetTray()
 	var other string // where to hand over to, if anywhere
+	// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
 	switch setup.PlanTrayStart(exe, home, wingetTray) {
 	case setup.MoveHome:
 		if err := setup.MoveTrayHome(exe, home); err != nil {
@@ -111,6 +118,7 @@ func main() {
 		// When winget upgrades Blip, restart on the new version. When it
 		// uninstalls Blip (also while this wasn't running), undo what
 		// `blip install` set up (TODO_0062), then close.
+		// AUDIT_0013: panics here are not logged with a stack trace, or not at all (see docs/audit.md)
 		go setup.WatchTray(wingetTray, 5*time.Second, func(gone bool) {
 			if gone {
 				cleaned, err := setup.AfterWingetUninstall(wingetTray, time.Now())
@@ -148,6 +156,8 @@ func main() {
 		}
 	}
 }
+
+// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
 
 // wingetCheck is the sign-in check (TODO_0064; see internal/setup/winget.go):
 // if winget has uninstalled Blip, undo `blip install`, as a running tray

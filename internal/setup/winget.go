@@ -24,6 +24,8 @@ import (
 // tray restarts through it (which copies the new version home); when an
 // uninstall deletes it, the tray exits.
 
+// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
+
 // wingetTrayValue, in HKCU\Software\Blip, is winget's blip-tray.exe.
 const wingetTrayValue = "WingetTray"
 

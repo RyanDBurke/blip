@@ -1,3 +1,5 @@
+// AUDIT_0036: this comment is out of date (see docs/audit.md)
+
 // Package setup changes Windows and Claude Code settings for Blip: pinning
 // the tray icon, starting with Windows, and (later) Claude Code's hooks.
 package setup

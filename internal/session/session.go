@@ -28,6 +28,8 @@ const (
 	Stopped State = "stopped"
 )
 
+// AUDIT_0033: has unused parts (see docs/audit.md)
+
 // Status is one status file's contents.
 type Status struct {
 	SessionID      string    `json:"sessionId"`
@@ -43,6 +45,7 @@ type Status struct {
 
 // Dir is where status files live: %LOCALAPPDATA%\Blip\sessions.
 func Dir() string {
+	// AUDIT_0009: a missing environment variable makes this a relative path (see docs/audit.md)
 	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "sessions")
 }
 
@@ -67,6 +70,8 @@ func Path(dir, id string) string {
 	return filepath.Join(dir, id+".json")
 }
 
+// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+
 // Write saves s as its session's status file, atomically: it writes a temp
 // file in the same folder, then renames it over the old file, so a reader
 // never sees a half-written file.
@@ -81,6 +86,7 @@ func Write(dir string, s Status) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	// AUDIT_0025: never removed (see docs/audit.md)
 	tmp, err := os.CreateTemp(dir, s.SessionID+".*.tmp")
 	if err != nil {
 		return err
@@ -97,6 +103,8 @@ func Write(dir string, s Status) error {
 	}
 	return nil
 }
+
+// AUDIT_0011: 20 ms of retries is not always enough when hooks run at the same time (see docs/audit.md)
 
 // renameRetry renames, retrying briefly: on Windows a rename fails if another
 // process (the tray) happens to have the target open at that moment.

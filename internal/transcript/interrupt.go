@@ -55,6 +55,7 @@ func (in *Interrupts) Since(path string, since time.Time) bool {
 	last, ok := in.files[path]
 	if !ok || last.size != info.Size() {
 		last = readLastTurn(path, info.Size())
+		// AUDIT_0025: never removed (see docs/audit.md)
 		in.files[path] = last
 	}
 	return last.interrupted && last.at.After(since)

@@ -59,6 +59,7 @@ func TestRunning(t *testing.T) {
 func TestPrune(t *testing.T) {
 	dir := t.TempDir()
 	me := uint32(os.Getpid())
+	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 	Write(dir, Status{SessionID: "alive", State: Working, ClaudePID: me, ClaudeStarted: startTime(t, me)})
 	Write(dir, Status{SessionID: "unknown", State: Working})
 	Write(dir, Status{SessionID: "gone", State: Needs, ClaudePID: exitedPID(t), ClaudeStarted: time.Now()})
