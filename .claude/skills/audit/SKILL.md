@@ -84,7 +84,19 @@ Reproduce a suspected bug before flagging it. Put throwaway tests in the scratch
 
 Drop suspicions that don't hold up. Grade by what really happens, not by the worst wording.
 
-### 4. Write it up
+### 4. Keep exploitable issues private
+
+This repo is public: whatever is committed and pushed, anyone can read, and so are branch names and commit messages. So before writing anything up, ask of each finding: **could someone use this to harm a Blip user?** For example: run code, gain access they don't have, read or leak private data, or change or delete files, starting from something they control (a cloned repo, a file name, a web page, another account on the PC).
+
+If yes, or if you're not sure:
+
+1. Tell the user, in the report only, with the evidence. Put nothing about it in `docs/audit.md`, code comments, `docs/to-do.md`, commits, branches, issues or pull requests. Don't reserve an ID or hint at a gap.
+2. Suggest tracking it in a private GitHub security advisory (the repo's **Security** tab) and fixing it in the advisory's private fork. Creating one is the user's decision.
+3. Once the fix is released, add it as a normal entry with Status `Resolved`, and no code comment.
+
+Hardening with no known way to use it, and bugs that only someone who already controls the user's account could trigger, go in `docs/audit.md` like the rest.
+
+### 5. Write it up
 
 - **Already known?** Skip anything that's in `docs/audit.md`, or an open task in `docs/to-do.md` (mention the `TODO_####` if a new entry touches on it).
 - **Group repeats:** one entry for a repeated issue, listing every location. Many in one file can be one location with a count.
@@ -151,5 +163,6 @@ Short:
 1. Closed, still open, and comments that had gone missing (close mode).
 2. New entries by severity and by category.
 3. The top 5 to look at first, one line each.
-4. Anything that couldn't be run or reproduced.
-5. Questions for the user, numbered.
+4. Anything exploitable, kept out of the repo (Flag mode, step 4). Say plainly if there was nothing.
+5. Anything that couldn't be run or reproduced.
+6. Questions for the user, numbered.

@@ -177,7 +177,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Keep code plain. Add a short comment where a Go idiom or a Windows quirk isn't obvious from the code.
 - **American English** everywhere: code, comments, docs and what users see ("color", "gray", "behavior").
 - **Task comments carry an ID:** `// TODO_0015: <short note>`, never a bare `TODO`. See `CLAUDE.md`.
-- **Audit comments:** `// AUDIT_####: <summary> (see docs/audit.md)` marks a known issue, one at every location of each Open entry in `docs/audit.md`. The `/audit` skill (`.claude/skills/audit/`) adds and removes them, and `bash .claude/skills/audit/check.sh` checks that the two agree. Fixing one: leave its comment and entry for `/audit close`, which records the commit.
+- **Audit comments:** `// AUDIT_####: <summary> (see docs/audit.md)` marks a known issue, one at every location of each Open entry in `docs/audit.md`. The `/audit` skill (`.claude/skills/audit/`) adds and removes them, and `bash .claude/skills/audit/check.sh` checks that the two agree. Fixing one: leave its comment and entry for `/audit close`, which records the commit. The repo is public, so an issue someone could exploit never goes in there: it stays in a private GitHub security advisory until the fix is released (`SECURITY.md`).
 - Line endings are LF in the repo (`.gitattributes`, TODO_0041).
 
 ## Testing

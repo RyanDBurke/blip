@@ -5,7 +5,7 @@ The single list of what's open, shelved, obsolete and done. `CLAUDE.md` says whe
 ## How IDs work
 
 - Every task has a permanent ID: `TODO_` + four digits, e.g. `TODO_0014` (older commits use `TODO014`).
-- **Next free ID: `TODO_0100`.** Use it for the next new task, then bump this line. (`TODO_0074` and `TODO_0075` were taken by tasks on their own branches.)
+- **Next free ID: `TODO_0101`.** Use it for the next new task, then bump this line. (`TODO_0074` and `TODO_0075` were taken by tasks on their own branches.)
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved, Obsolete or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -62,6 +62,7 @@ Format: `- [ ] TODO_#### task` (open) · `- [x] TODO_#### task (YYYY-MM-DD)` (do
 - TODO_0010 One-line `irm | iex` installer. User isn't keen; Releases + winget instead. (2026-12-16) **Obsolete (user, 2026-12-17).**
 
 ## Done
+- [x] TODO_0100 A private way to handle security problems (user, 2026-12-18): `SECURITY.md`, private vulnerability reporting turned on in the repo's settings, and a rule in the `/audit` skill that exploitable issues are never written into this public repo before their fix is released. `docs/audit.md` itself stays public. (2026-12-18)
 - [x] TODO_0098 Released `v0.6.0` (user, 2026-12-18) from `c4d7ab7`. No program changes since `v0.5.0`: only the README and docs (demo GIFs, table of contents, winget as the recommended install). The maintainer approved the run; both zips match `SHA256SUMS.txt`, and both programs' `blip version` says `v0.6.0`. PR #509929 updated to 0.6.0 with TODO_0095's manifest; `winget validate` passes. Not install-tested with the 0.6.0 zips: the same manifest was tested with 0.5.0's. (2026-12-18)
 - [x] TODO_0097 Table of contents in the README, under the demo GIF (user, 2026-12-18). (2026-12-18)
 - [x] TODO_0089 Released `v0.5.0` (user, 2026-12-18) from `6b38d45`. Ships what's merged since `v0.4.0`: the dot as the default icon (TODO_0071), an icon per session, up to five (TODO_0050, TODO_0076), switching to the session's Windows Terminal tab (TODO_0052), blink options (TODO_0075), the reworked menu and hover popup (TODO_0077, TODO_0081 to TODO_0084), dark menus and the dark ring on light taskbars (TODO_0079, TODO_0080). The maintainer approved the run; both zips match `SHA256SUMS.txt` and the x64 `blip version` says `v0.5.0`. winget: see TODO_0067. (2026-12-18)
