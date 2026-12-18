@@ -1,5 +1,6 @@
 // Package overview turns every session's status file into what the tray shows:
-// one overall state for the icon, and hover text with a line per session.
+// which tray icon shows which sessions, each icon's state, and hover text with
+// a line per session.
 package overview
 
 import (
@@ -26,7 +27,8 @@ type Entry struct {
 	Title     string
 	State     session.State
 	Updated   time.Time
-	ClaudePID uint32 // the session's claude.exe, or 0 if unknown
+	Started   time.Time // when the session's claude.exe started; zero if unknown
+	ClaudePID uint32    // the session's claude.exe, or 0 if unknown
 }
 
 // Line is how a session reads in the hover text and menus, e.g.
@@ -90,8 +92,8 @@ func Sort(entries []Entry) {
 	})
 }
 
-// Overall is the icon for all sessions together: the most urgent one wins.
-// No sessions means Blip is asleep.
+// Overall is the state an icon shows for its sessions together: the most
+// urgent one wins. No sessions means Blip is asleep.
 func Overall(entries []Entry) art.State {
 	best := art.Sleeping
 	top := -1
@@ -181,7 +183,7 @@ func (r *Reader) Entries() []Entry {
 	entries := make([]Entry, 0, len(statuses))
 	for _, s := range statuses {
 		entries = append(entries, Entry{ID: s.SessionID, Title: r.title(s), State: r.state(s),
-			Updated: s.Updated, ClaudePID: s.ClaudePID})
+			Updated: s.Updated, Started: s.ClaudeStarted, ClaudePID: s.ClaudePID})
 	}
 	Sort(entries)
 	return entries

@@ -24,16 +24,22 @@ const (
 	menuIcons
 	menuStartup
 	menuShowBlip
+	menuPerSession
 	menuSession = 100
 )
 
 // maxMenuTitle is how many characters of a title a menu shows.
 const maxMenuTitle = 60
 
-// leftClick opens the session: with one session, its window comes to the
-// front; with several, a menu asks which. With none, the full menu shows.
-func leftClick() {
-	entries := state.src.Entries()
+// leftClick opens what icon i shows: if it's one session, its window comes to
+// the front; if several, a menu asks which. If none (Blip is asleep), the full
+// menu shows.
+func leftClick(i int) {
+	refresh() // so the icon's sessions are current
+	if i < 0 || i >= len(state.slots) || !state.slots[i].view.Shown {
+		return // the icon was just removed
+	}
+	entries := state.slots[i].view.Entries
 	switch len(entries) {
 	case 0:
 		fullMenu()
@@ -79,6 +85,11 @@ func fullMenu() {
 		blipFlags |= win.MF_CHECKED
 	}
 	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip")
+	perSessionFlags := uint32(win.MF_STRING)
+	if state.perSession {
+		perSessionFlags |= win.MF_CHECKED
+	}
+	win.AppendMenu(menu, perSessionFlags, menuPerSession, "One icon per session")
 	startupFlags := uint32(win.MF_STRING)
 	if setup.StartsWithWindows(state.exe) {
 		startupFlags |= win.MF_CHECKED
@@ -95,6 +106,8 @@ func fullMenu() {
 		openFolder(state.iconsDir)
 	case menuShowBlip:
 		setShowBlip(!setup.ShowBlip())
+	case menuPerSession:
+		setIconPerSession(!state.perSession)
 	case menuStartup:
 		on := !setup.StartsWithWindows(state.exe)
 		if err := setup.SetStartWithWindows(state.exe, on); err != nil {
@@ -124,8 +137,24 @@ func setShowBlip(on bool) {
 	}
 	old := state.icons
 	state.icons = icons
-	updateIcon() // both styles have the same frames per state, so the pulse carries on
+	// Both styles have the same frames per state, so the pulse carries on.
+	for i := range state.slots {
+		if state.slots[i].added {
+			updateIcon(i)
+		}
+	}
 	old.Destroy()
+}
+
+// setIconPerSession switches between an icon for each session and one icon
+// for all of them (TODO_0050), remembering the choice and applying it at once.
+func setIconPerSession(on bool) {
+	if err := setup.SetIconPerSession(on); err != nil {
+		logfile.Printf("icon per session (%v): %v", on, err)
+		return
+	}
+	state.perSession = on
+	refresh()
 }
 
 // addSessions lists the sessions as menu items. A session whose claude.exe
@@ -185,14 +214,21 @@ func openFolder(dir string) {
 	windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(dir), nil, nil, windows.SW_SHOWNORMAL)
 }
 
-// pinOnce puts Blip on the taskbar, next to the ^ overflow, the first time it
-// runs (Windows puts new tray icons in the overflow). Windows only records the
-// icon shortly after it first appears, so this is retried on each refresh for
-// a while. After that, where the icon sits is up to the user.
+// pinOnce puts each of Blip's icons on the taskbar, next to the ^ overflow,
+// the first time it appears (Windows puts new tray icons in the overflow);
+// see setup.PinOnce. Windows only records an icon shortly after it first
+// appears, so this is retried on each refresh for a while. After that, where
+// the icon sits is up to the user.
 func pinOnce() {
-	if state.pinned || state.exe == "" || state.pinTries >= pinTries {
+	if state.exe == "" {
 		return
 	}
-	state.pinTries++
-	state.pinned = setup.PinOnce(state.exe)
+	for i := range state.slots {
+		sl := &state.slots[i]
+		if !sl.added || sl.pinned || sl.pinTries >= pinTries {
+			continue
+		}
+		sl.pinTries++
+		sl.pinned = setup.PinOnce(state.exe, uint32(i+1))
+	}
 }
