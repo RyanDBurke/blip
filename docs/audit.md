@@ -55,9 +55,9 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** High
 - **Category:** Correctness
-- **Location(s):** `internal/hook/process.go:91`, `internal/setup/copy.go:120`
+- **Location(s):** `internal/hook/process.go:101`, `internal/setup/copy.go:129`
 - **Problem:** Claude Code runs hooks in the session's current directory, and `EnsureTray` starts `blip-tray.exe` without setting `cmd.Dir`, so the tray's working directory is the user's project. Windows keeps a handle open on a running program's working directory, so that folder can't be deleted, renamed or moved (and `git worktree remove` fails) for as long as Blip runs, with nothing pointing at Blip as the reason. `startDetached` has the same problem: after an update from an unzipped download it starts the tray from that folder, then tells the user they can delete it. **Reproduced** with a small program using the same start flags: deleting the folder fails with "being used by another process" until the child exits.
-- **Suggested fix:** Set `cmd.Dir` to the folder the tray's exe is in, in both places (`deleteAfterExit` already does this for the same reason). Consider a minimal `cmd.Env` too: the tray also inherits Claude Code's whole environment, API keys included, and needs none of it.
+- **Suggested fix:** Set `cmd.Dir` to the folder the tray's exe is in, in both places (`deleteAfterExit` already does this for the same reason). Consider a minimal `cmd.Env` too: the tray also inherits Claude Code's whole environment, API keys included, and needs none of it. Being fixed in TODO_0101.
 
 ### AUDIT_0002: "Needs your input" is cleared while Claude is still waiting
 - **Status:** Open
@@ -159,7 +159,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Medium
 - **Category:** Correctness
-- **Location(s):** `internal/hook/process.go:98`, `internal/setup/install.go:160`
+- **Location(s):** `internal/hook/process.go:92`, `internal/setup/install.go:160`
 - **Problem:** If `blip-tray.exe` is missing, blocked by antivirus or held by SmartScreen (likely for unsigned programs), `EnsureTray` drops the error. The README tells users whose Blip doesn't appear to look in `blip.log`, which is empty. `install` does the same after an update: it closes the old tray, ignores the failure to start the new one and prints "Done."
 - **Suggested fix:** Have `EnsureTray` return an error and `Handle` pass it on, so `blip hook` logs it (it still prints nothing and exits 0). It would repeat on every event, so log it once per session. In `install`, print a warning.
 
@@ -327,7 +327,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Low
 - **Category:** Testing
-- **Location(s):** `internal/art/dot_test.go:142`, `internal/hook/bench_test.go:46`, `internal/overview/overview_test.go:76`, `internal/session/process_test.go:63`, `internal/session/session_test.go:103`, `internal/setup/copy_test.go:16`, `internal/setup/install_test.go:28`, `internal/setup/winget_test.go:20`, `internal/transcript/interrupt_test.go:84`, `internal/transcript/transcript_test.go:31`
+- **Location(s):** `internal/art/dot_test.go:142`, `internal/hook/bench_test.go:46`, `internal/overview/overview_test.go:76`, `internal/session/process_test.go:63`, `internal/session/session_test.go:103`, `internal/setup/copy_test.go:18`, `internal/setup/install_test.go:28`, `internal/setup/winget_test.go:20`, `internal/transcript/interrupt_test.go:84`, `internal/transcript/transcript_test.go:31`
 - **Problem:** About 40 calls that prepare files drop their errors (the first in each file is listed). When one fails, the test fails later with a confusing message or, where it checks that something is *absent*, passes for the wrong reason.
 - **Suggested fix:** Small `t.Helper` functions, like `writeLines` in `interrupt_test.go`, that call `t.Fatal` on an error: `writeFile`, `mkdir`, `writeStatus`.
 

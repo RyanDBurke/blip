@@ -87,17 +87,25 @@ func EnsureTray() {
 	if err != nil {
 		return
 	}
+	cmd := trayCommand(exe)
+	// AUDIT_0014: a tray that cannot start is silently ignored (see docs/audit.md)
+	if cmd.Start() == nil {
+		cmd.Process.Release()
+	}
+}
+
+// trayCommand is the command that starts the blip-tray.exe next to blipExe.
+func trayCommand(blipExe string) *exec.Cmd {
+	dir := filepath.Dir(blipExe)
 	// AUDIT_0001: the tray inherits this folder and keeps it locked; set cmd.Dir (see docs/audit.md)
-	cmd := exec.Command(filepath.Join(filepath.Dir(exe), "blip-tray.exe"))
+	cmd := exec.Command(filepath.Join(dir, "blip-tray.exe"))
+	cmd.Dir = dir // not the hook's folder (the user's project): Windows would keep it locked
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
 	}
 	// With Stdin/Stdout/Stderr left nil, Go gives the child the NUL device,
 	// not our pipes from Claude Code.
-	// AUDIT_0014: a tray that cannot start is silently ignored (see docs/audit.md)
-	if cmd.Start() == nil {
-		cmd.Process.Release()
-	}
+	return cmd
 }
 
 // trayRunning reports whether blip-tray holds its single-instance mutex.
