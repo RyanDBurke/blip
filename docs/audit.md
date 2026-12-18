@@ -44,6 +44,8 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 | AUDIT_0036 | Low | Documentation | Comments that no longer match the code | Open |
 | AUDIT_0037 | Low | Documentation | Three exported names lack a proper doc comment | Open |
 | AUDIT_0038 | Low | Documentation | The README understates what Blip reads and stores | Open |
+| AUDIT_0039 | Medium | Correctness | The dot stays red while an approved command runs | Open |
+| AUDIT_0040 | Medium | Architecture | `setup` does several unrelated jobs | Open |
 
 ### AUDIT_0001: The tray keeps the project folder it was started from locked
 - **Status:** Open
@@ -57,7 +59,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** High
 - **Category:** Correctness
-- **Location(s):** `internal/hook/event.go:72`
+- **Location(s):** `internal/hook/event.go:73`
 - **Problem:** Every `PostToolUse` writes `working`, on the assumption in the comment that "a tool ran, so any permission prompt or question was answered". That doesn't hold when Claude runs tools in parallel or a subagent is working: Claude Code fires `PostToolUse` for each of those too, with `agent_id` set for subagents. One of them finishing turns the red dot yellow while the prompt still waits, which is the one thing Blip exists to show. The `permission_prompt` notification may turn it red again after about 6 s, until the next tool finishes. **Reproduced** by feeding `Handle` a `PermissionRequest`, then a subagent's `PostToolUse`: the state becomes `working`.
 - **Suggested fix:** Remember what is being waited for in the status file, and only leave `needs` on the matching `PostToolUse`, or on `UserPromptSubmit`, `Stop` or `SessionEnd`. The hooks reference says `PermissionRequest` has `tool_name` and `tool_input` but **no `tool_use_id`**, so match on the tool name and a hash of its input (plus `agent_id`, if real payloads turn out to carry it). Several prompts can be waiting at once, so keep a list. Add a table test of event sequences, not just single events.
 
@@ -65,7 +67,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** High
 - **Category:** Correctness
-- **Location(s):** `internal/setup/hooks.go:26`, `internal/hook/event.go:44`
+- **Location(s):** `internal/setup/hooks.go:28`, `internal/hook/event.go:44`
 - **Problem:** The hooks reference says `PostToolUse` fires only after a tool call *succeeds*; a failure fires `PostToolUseFailure`. And a turn that ends in an API error fires `StopFailure` *instead of* `Stop`. Blip listens to neither. So: approve a command that then fails, and the dot stays red (NEEDS YOUR INPUT) while Claude carries on; hit a rate limit or API error, and it blinks yellow (THINKING...) until the next prompt. **Reproduced** in `Handle`: both events are ignored and the old state stays.
 - **Suggested fix:** Add both events to `Hooks` and `Decide` (`PostToolUseFailure` like `PostToolUse`, `StopFailure` like `Stop`), with real captured payloads as fixtures. The docs now list `Interrupt` as well, which TODO_0053 was waiting for. Check which Claude Code versions know these names before adding them, since TODO_0053 notes that an older one may reject the settings file.
 
@@ -73,7 +75,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** High
 - **Category:** Correctness
-- **Location(s):** `internal/setup/hooks.go:53`
+- **Location(s):** `internal/setup/hooks.go:55`
 - **Problem:** `HookCommand` builds a shell command and quotes the path only if it has a space or tab. (1) Windows user names may contain `&`, `'`, `(`, `)` and `$`; unquoted, `C:/Users/R&D/.../blip.exe hook` runs as two broken commands. (2) Claude Code runs hooks in Git Bash, or in **PowerShell when Git Bash isn't installed**, where a quoted path followed by a word is a parse error. So anyone with a space in their user name and no Git Bash gets an error on every hook event, and Blip never works. **Reproduced:** bash reports `C:/Users/R: No such file or directory`; PowerShell reports `Unexpected token 'hook'`.
 - **Suggested fix:** Use the hooks' exec form, which involves no shell: `"command": "C:/.../blip.exe", "args": ["hook"]`. Teach `isBlipCommand`, `withoutBlip` and `runsCommand` to recognize both forms, so updates and uninstall still find old entries. Check the oldest Claude Code version that supports `args`.
 
@@ -97,7 +99,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Medium
 - **Category:** Correctness
-- **Location(s):** `internal/setup/hooks.go:318`
+- **Location(s):** `internal/setup/hooks.go:320`
 - **Problem:** `parseObject` takes *any* error after the closing brace to mean the file ended. Only `io.EOF` means that. So for `{"a":1},"b":2}` (a stray brace) Blip goes ahead, deletes everything after the first object and says that nothing else in the file changes. The design is to leave a file it can't read alone, and `TestBadSettings` checks `{} {}` but not this. **Reproduced** with `}`, ` xyz` and `,"b":2}` after the object. The backup does keep the original.
 - **Suggested fix:** Return an error unless `errors.Is(err, io.EOF)`, and add the three cases to `TestBadSettings`.
 
@@ -113,7 +115,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Medium
 - **Category:** Correctness
-- **Location(s):** `internal/session/session.go:49`, `internal/logfile/logfile.go:25`, `cmd/blip/main.go:119`, `cmd/blip-tray/main.go:91`, `internal/setup/hooks.go:44`
+- **Location(s):** `internal/session/session.go:49`, `internal/logfile/logfile.go:25`, `cmd/blip/main.go:119`, `cmd/blip-tray/main.go:91`, `internal/setup/hooks.go:46`
 - **Problem:** If `LOCALAPPDATA` is unset (a trimmed environment, some CI and sandboxes), all of these become the relative path `Blip\...`. A hook would then create `Blip\sessions` in the user's project, and `install` would copy the programs there. `SettingsPath` drops `UserHomeDir`'s error the same way, so `install` could edit the *project's* `.claude\settings.json`. `canDeleteDataDir` guards against exactly this, but only for deleting. **Reproduced:** `DefaultDeps().Dir` is `Blip\sessions`. The path is also built separately in four places.
 - **Suggested fix:** One function for Blip's folder, from `windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)`, returning an error if it fails. Use it everywhere, and return `UserHomeDir`'s error too.
 
@@ -177,7 +179,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Medium
 - **Category:** Architecture
-- **Location(s):** `internal/hook/process.go:18`, `cmd/blip-tray/main.go:45`, `internal/setup/install.go:23`, `internal/tray/tray.go:24`, `internal/hook/process.go:51`, `internal/focus/focus.go:87`, `internal/session/session.go:78`, `internal/setup/hooks.go:232`
+- **Location(s):** `internal/hook/process.go:18`, `cmd/blip-tray/main.go:45`, `internal/setup/install.go:23`, `internal/tray/tray.go:24`, `internal/hook/process.go:51`, `internal/focus/focus.go:87`, `internal/session/session.go:78`, `internal/setup/hooks.go:234`
 - **Problem:** The tray's lock name and window class are each written twice, held together by a "must match" comment. If the lock name drifted, every tool call would start another `blip-tray.exe`; if the class did, uninstall would never close the tray. The code for a process's name and parent exists twice, as does writing a file atomically, and the copies already differ: only the status file version retries when the rename fails, so saving `settings.json` can fail where a retry would work.
 - **Suggested fix:** Put the lock name and window class in one small package that everything here may import, and the process lookup in `win` (`architecture.md` already allows `hook` to import it). Share one atomic write, with the retry.
 
@@ -289,7 +291,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Low
 - **Category:** Correctness
-- **Location(s):** `internal/setup/hooks.go:247`
+- **Location(s):** `internal/setup/hooks.go:249`
 - **Problem:** People who keep their settings in a dotfiles repo link `settings.json` to it. Renaming over a link replaces the link, so the repo's file quietly stops being the one in use. **Not reproduced:** creating links needs rights this PC doesn't give, so this rests on how Windows' rename works.
 - **Suggested fix:** Resolve the path with `filepath.EvalSymlinks` first when the file exists, and write next to the real file.
 
@@ -329,7 +331,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Status:** Open
 - **Severity:** Low
 - **Category:** Documentation
-- **Location(s):** `internal/setup/registry.go:5`, `internal/hook/hook.go:39`, `internal/hook/event.go:42`, `internal/art/dot.go:11`, `internal/focus/focus.go:111`, `internal/setup/hooks.go:26`, `tools/appicon/main.go:112`
+- **Location(s):** `internal/setup/registry.go:6`, `internal/hook/hook.go:39`, `internal/hook/event.go:42`, `internal/art/dot.go:11`, `internal/focus/focus.go:111`, `internal/setup/hooks.go:28`, `tools/appicon/main.go:112`
 - **Problem:** In order: the package doc says Claude Code's hooks come "later" and leaves out install, uninstall and display settings; `blip hook` logs `Handle`'s errors, it doesn't ignore them; the detail isn't in the hover text; the tray picks a state per icon, not one for all; `Find` is now `find`; `docs/plan.md` is gitignored, so contributors can't follow that reference; the style is now called **Single dot**. `docs/architecture.md` also says `hook` imports `win`, which it doesn't.
 - **Suggested fix:** Correct each one. For `Hooks`, put the needed reasoning in the comment or point to `architecture.md`.
 
@@ -348,3 +350,19 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Location(s):** `README.md:136`
 - **Problem:** The Privacy section says the hooks tell Blip "which session, which event" and that it reads "the end of" each history file. The status file also holds the project folder, the history file's path, the process ID, and the tool name or Claude's notification text. And Blip reads a history file from the start when its end has no title. None of it leaves the PC, but this is the section people check before trusting an unsigned program.
 - **Suggested fix:** List what's stored, and say that Blip may read the whole file to find a title. Removing `Detail` (AUDIT_0033) shortens the list.
+
+### AUDIT_0039: The dot stays red while an approved command runs
+- **Status:** Open
+- **Severity:** Medium
+- **Category:** Correctness
+- **Location(s):** `internal/hook/event.go:64`
+- **Problem:** `PermissionRequest` turns the dot red, and the next event Blip gets is `PostToolUse`, when the tool has *finished*. Claude Code sends nothing when the user approves (its hooks reference lists no such event). So after approving a four-minute test run, the dot says NEEDS YOUR INPUT for four minutes while nothing is needed. Quick commands barely show it; builds, test runs and installs do, and false reds teach people to ignore red. Follows from the hooks reference and the code; not timed in a real session. A tool that then fails keeps it red for longer still: AUDIT_0003.
+- **Suggested fix:** First find out whether anything else changes on approval, such as the conversation's history file, which the tray already reads: compare it before and after approving a slow command. If something does, use it to go back to `working`. If not, document it as a known limit in the README and close this as Won't Fix (the user's decision). Don't guess with a timer: that could hide a prompt that is still waiting. Do it together with AUDIT_0002, which changes the same rule.
+
+### AUDIT_0040: `setup` does several unrelated jobs
+- **Status:** Open
+- **Severity:** Medium
+- **Category:** Architecture
+- **Location(s):** `internal/setup/display.go:3`, `internal/setup/hooks.go:3`, `internal/setup/registry.go:6`
+- **Problem:** One package holds install and uninstall, editing Claude Code's `settings.json`, Blip's own display settings, Start with Windows, pinning, the Windows theme and the portable winget code. The tray needs only the settings, but has to import the package that also edits `settings.json` and deletes folders.
+- **Suggested fix:** After AUDIT_0021 has removed `winget.go`, split it in three. `internal/prefs`: Blip's own settings, pinning, Start with Windows and the theme (`display.go`, `registry.go`). `internal/claudeconfig`: editing `settings.json` safely (`hooks.go`, and the backup helpers from `install.go`). `internal/setup`: install, uninstall, copying and the Installed apps entry, using the other two. The tray then imports only `prefs`. Move code without changing behavior, and update the layout and import table in `architecture.md`. Best done after the High fixes, so they don't conflict.
