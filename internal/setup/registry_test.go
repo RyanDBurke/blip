@@ -24,7 +24,7 @@ func TestExpandKnownFolder(t *testing.T) {
 func TestPinnedName(t *testing.T) {
 	// Icon 1 keeps the name older versions wrote, so it isn't pinned again
 	// after an upgrade (the user may have moved it since).
-	for uid, want := range map[uint32]string{1: "PinnedOnce", 2: "PinnedOnce2", 3: "PinnedOnce3"} {
+	for uid, want := range map[uint32]string{1: "PinnedOnce", 2: "PinnedOnce2", 3: "PinnedOnce3", 5: "PinnedOnce5"} {
 		if got := pinnedName(uid); got != want {
 			t.Errorf("pinnedName(%d) = %q, want %q", uid, got, want)
 		}

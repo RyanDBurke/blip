@@ -5,7 +5,7 @@ The single list of what's open, shelved, obsolete and done. `CLAUDE.md` says whe
 ## How IDs work
 
 - Every task has a permanent ID: `TODO_` + four digits, e.g. `TODO_0014` (older commits use `TODO014`).
-- **Next free ID: `TODO_0074`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO_0077`.** Use it for the next new task, then bump this line. (`TODO_0074` and `TODO_0075` were taken by tasks on their own branches.)
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved, Obsolete or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -25,6 +25,9 @@ Format: `- [ ] TODO_#### task` (open) · `- [x] TODO_#### task (YYYY-MM-DD)` (do
 
 ### README (branch `readme-updates`, from `main`)
 - [ ] TODO_0072 The README's top picture shows Blip with a blinking green dot instead of Blip with no dot (user, 2026-12-18; first yellow like the tray's working dot, then changed to green and blinking 10% less often). An animated GIF, which GitHub plays in a README: `docs/images/blip.gif`, made by `tools/appicon` with Go's `image/gif` (no new dependency). The art is only fully opaque or fully transparent pixels in a few colors, so a GIF shows it exactly. Two frames, done's green and a dim green (`#21602D`, about half brightness like the tray's dim yellow and red; the tray's green never blinks, so it has no dim color of its own), 560 ms each (10% fewer blinks than the tray's 500 ms, rounded to GIF's hundredths of a second), looping forever; 384 px shown at 192 px, like the old still. The still `docs/images/blip.png` is no longer made and was deleted. The tray is unchanged. **Built 2026-12-18:** the GIF's bright frame matches `state-done.png` pixel for pixel; only the dot's 36 inner pixels change between frames; gofmt, vet and staticcheck clean. **Left:** the maintainer checks it on GitHub (playing, in light and dark mode) once pushed.
+
+### Tray icons (branch `five-session-icons`, from `icon-per-session`)
+- [ ] TODO_0076 Raise the most session icons from 3 to 5 (user, 2026-12-18): up to five dots, one per session, the newest on the left; with more than five sessions, the fifth (leftmost) shows the newest ones together. Icon IDs 1–5; icons 4 and 5 are pinned once like 2 and 3, copying icon 1's taskbar setting (`PinnedOnce4`, `PinnedOnce5`). `maxIcons` in `internal/tray/tray.go`; `overview.Layout` already takes the count. Branched from `icon-per-session` (PR #20, not merged yet), so it merges after #20. **Built 2026-12-18:** layout tests for five icons (five sessions, fewer, more) and `pinnedName(5)`; README and architecture.md updated; gofmt, vet, staticcheck and tests pass. **Left:** a by-hand check with fake sessions (architecture.md, Manual tests): five sessions give five dots, newest on the left; a sixth joins the leftmost; icons 4 and 5 pinned next to the others; every dot back after an Explorer restart.
 
 ### Art
 - [ ] TODO_0015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. The 24×24 art is final (TODO_0014, done); until a 16×16 exists, the app trims the 24×24 art's empty margin and scales it down for 16 px tray icons (plan 4.5).
