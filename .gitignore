@@ -10,3 +10,6 @@ docs/phase.md
 .vs/
 .vscode/
 *.user
+
+# Claude Code worktrees (separate checkouts; never commit)
+/.claude/worktrees/
