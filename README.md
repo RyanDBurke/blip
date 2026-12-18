@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/blip.gif" width="192" alt="Blip, a pixel-art French bulldog, with a blinking green dot">
+  <img src="docs/readme-images/blip.gif" width="192" alt="Blip, a pixel-art French bulldog, with a blinking green dot">
 </p>
 
 <h1 align="center">Blip</h1>
@@ -12,28 +12,37 @@
 </p>
 
 <p align="center">
-  Blip, a small Frenchie who sits in your Windows taskbar and monitors your
-  <a href="https://claude.com/claude-code">Claude Code</a> sessions so you can see their status at a glance.
+  Blip, a small Frenchie who sits in your Windows taskbar and monitors your CLI
+  <a href="https://claude.com/claude-code"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/claude-logo-dark.png"><img src="docs/readme-images/claude-logo-light.png" height="20" align="center" alt="Claude Code" title="Claude Code"></picture></a> sessions so you can see their status at a glance.
 </p>
 
 ---
 
 ## What the dot means
 
-Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Pick **Select tray icon** → **Blip with dot** to see Blip with the dot in his corner instead. The dot's outline is white on a dark taskbar and black on a light one.
+Each Claude Code session gets its own dot in your taskbar, the newest on the left. With more than five sessions, the leftmost dot stands for the newest ones together and shows the most urgent of them.
 
 | Dot | Status | Meaning | Blip with dot |
 |---|---|---|:---:|
-| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
-| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> | **THINKING...** | Claude is thinking | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
-| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> | **DONE** / **STOPPED** | Claude is ready for the next prompt / you pressed `ESC` | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
-| <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> | **READY** / **SLEEPING** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
+| <img src="docs/readme-images/dot-needs.png" width="24" alt="Red dot"> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/readme-images/state-needs.png" width="48" alt="Blip with a red dot"> |
+| <img src="docs/readme-images/dot-working.png" width="24" alt="Yellow dot"> | **THINKING...** | Claude is thinking | <img src="docs/readme-images/state-working.png" width="48" alt="Blip with a yellow dot"> |
+| <img src="docs/readme-images/dot-done.png" width="24" alt="Green dot"> | **DONE** / **STOPPED** | Claude is ready for the next prompt / you pressed `ESC` | <img src="docs/readme-images/state-done.png" width="48" alt="Blip with a green dot"> |
+| <img src="docs/readme-images/dot-sleeping.png" width="24" alt="Gray dot"> | **READY** / **SLEEPING** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <img src="docs/readme-images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
 
 ## Using Blip
 
 - **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
-- **Right-click** for all your sessions, each with its dot, and Blip's options: **Select tray icon** lets you choose between **Single dot** (the default) and **Blip with dot**: Blip with a small dot in his corner, in the same colors. **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Blinking dots** picks which colors blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
+- **Right-click** any dot for all your sessions and Blip's settings:
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Select tray icon** | **Single dot**, or **Blip with dot**: Blip with a small dot in his corner | Single dot |
+| **One icon per session** | Gives each session its own dot. Untick it for one dot showing the most urgent status | On |
+| **Blinking dots** | Picks which dots blink: **Needs your input** (red), **Thinking** (yellow), **Done or stopped** (green) | Red and yellow |
+| **Start with Windows** | Starts Blip when you sign in | Off |
+
+**Exit** closes Blip only until a Claude Code session next does something, such as when you send a prompt; then he comes back. To remove him for good, [uninstall](#uninstall) him.
 
 ## Requirements
 

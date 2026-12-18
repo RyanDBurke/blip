@@ -6,7 +6,7 @@
 // scaled with the same rules as the tray icon (art.Fit), so pixel art stays
 // sharp instead of blurring.
 //
-// The README's pictures (docs/images/). Blip is enlarged by whole pixels
+// The README's pictures (docs/readme-images/). Blip is enlarged by whole pixels
 // because GitHub would blur 24 px art; all of those use
 // assets/icons/24/blip-outline.png (Blip with a 1 px white outline): at the
 // top, an animated GIF with a blinking green dot (blip.gif); in the dot
@@ -14,7 +14,7 @@
 // state's big dot (dot-*.png), drawn at full size.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
-// docs/images/ and the .syso files (from the repo root):
+// docs/readme-images/ and the .syso files (from the repo root):
 //
 //	go run ./tools/appicon
 //	go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --manifest none --icon dist/blip.ico --out cmd/blip/rsrc
@@ -51,7 +51,7 @@ import (
 var sizes = []int{16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
 
 // readmeDir holds the README's pictures of Blip, committed with the repo.
-var readmeDir = filepath.Join("docs", "images")
+var readmeDir = filepath.Join("docs", "readme-images")
 
 func main() {
 	out := flag.String("o", filepath.Join("dist", "blip.ico"), "output .ico file")
