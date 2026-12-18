@@ -57,7 +57,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 - **Category:** Correctness
 - **Location(s):** `internal/hook/process.go:101`, `internal/setup/copy.go:129`
 - **Problem:** Claude Code runs hooks in the session's current directory, and `EnsureTray` starts `blip-tray.exe` without setting `cmd.Dir`, so the tray's working directory is the user's project. Windows keeps a handle open on a running program's working directory, so that folder can't be deleted, renamed or moved (and `git worktree remove` fails) for as long as Blip runs, with nothing pointing at Blip as the reason. `startDetached` has the same problem: after an update from an unzipped download it starts the tray from that folder, then tells the user they can delete it. **Reproduced** with a small program using the same start flags: deleting the folder fails with "being used by another process" until the child exits.
-- **Suggested fix:** Set `cmd.Dir` to the folder the tray's exe is in, in both places (`deleteAfterExit` already does this for the same reason). Consider a minimal `cmd.Env` too: the tray also inherits Claude Code's whole environment, API keys included, and needs none of it. Being fixed in TODO_0101.
+- **Suggested fix:** Set `cmd.Dir` to the folder the tray's exe is in, in both places (`deleteAfterExit` already does this for the same reason). Consider a minimal `cmd.Env` too: the tray also inherits Claude Code's whole environment, API keys included, and needs none of it. The folder is fixed in TODO_0101; the environment is TODO_0102.
 
 ### AUDIT_0002: "Needs your input" is cleared while Claude is still waiting
 - **Status:** Open
