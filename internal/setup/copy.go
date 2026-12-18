@@ -125,7 +125,6 @@ func startDetached(exe string, args ...string) error {
 
 // detachedCommand is the command startDetached starts.
 func detachedCommand(exe string, args ...string) *exec.Cmd {
-	// AUDIT_0001: the tray inherits this folder and keeps it locked; set cmd.Dir (see docs/audit.md)
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = filepath.Dir(exe) // not our folder, which the user may want to delete: Windows would keep it locked
 	cmd.SysProcAttr = &syscall.SysProcAttr{

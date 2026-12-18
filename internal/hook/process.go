@@ -97,7 +97,6 @@ func EnsureTray() {
 // trayCommand is the command that starts the blip-tray.exe next to blipExe.
 func trayCommand(blipExe string) *exec.Cmd {
 	dir := filepath.Dir(blipExe)
-	// AUDIT_0001: the tray inherits this folder and keeps it locked; set cmd.Dir (see docs/audit.md)
 	cmd := exec.Command(filepath.Join(dir, "blip-tray.exe"))
 	cmd.Dir = dir // not the hook's folder (the user's project): Windows would keep it locked
 	cmd.SysProcAttr = &syscall.SysProcAttr{
