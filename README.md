@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme-images/blip.gif" width="192" alt="Blip, a pixel-art French bulldog, with a blinking green dot">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/blip-dark.gif"><img src="docs/readme-images/blip-light.gif" width="192" alt="Blip, a pixel-art French bulldog, with a blinking green dot"></picture>
 </p>
 
 <h1 align="center">Blip</h1>
@@ -13,7 +13,7 @@
 
 <p align="center">
   Blip, a small Frenchie who sits in your Windows taskbar and monitors your command-line
-  <a href="https://claude.com/claude-code"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/claude-logo-dark.png"><img src="docs/readme-images/claude-logo-light.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></picture></a> sessions so you can see their statuses at a glance.
+  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions so you can see their statuses at a glance.
 </p>
 
 ---
@@ -24,10 +24,10 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 | Dot | Status | Meaning | Blip with dot |
 |---|---|---|:---:|
-| <img src="docs/readme-images/dot-needs.png" width="24" alt="Red dot"> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/readme-images/state-needs.png" width="48" alt="Blip with a red dot"> |
-| <img src="docs/readme-images/dot-working.png" width="24" alt="Yellow dot"> | **THINKING...** | Claude is thinking | <img src="docs/readme-images/state-working.png" width="48" alt="Blip with a yellow dot"> |
-| <img src="docs/readme-images/dot-done.png" width="24" alt="Green dot"> | **DONE** / **STOPPED** | Claude is ready for the next prompt / you pressed `ESC` | <img src="docs/readme-images/state-done.png" width="48" alt="Blip with a green dot"> |
-| <img src="docs/readme-images/dot-sleeping.png" width="24" alt="Gray dot"> | **READY** / **SLEEPING** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <img src="docs/readme-images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-needs-dark.png"><img src="docs/readme-images/dot-needs-light.png" width="24" alt="Red dot"></picture> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/state-needs-dark.png"><img src="docs/readme-images/state-needs-light.png" width="48" alt="Blip with a red dot"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-working-dark.png"><img src="docs/readme-images/dot-working-light.png" width="24" alt="Yellow dot"></picture> | **THINKING...** | Claude is thinking | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/state-working-dark.png"><img src="docs/readme-images/state-working-light.png" width="48" alt="Blip with a yellow dot"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="24" alt="Green dot"></picture> | **DONE** / **STOPPED** | Claude is ready for the next prompt / you pressed `ESC` | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/state-done-dark.png"><img src="docs/readme-images/state-done-light.png" width="48" alt="Blip with a green dot"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-sleeping-dark.png"><img src="docs/readme-images/dot-sleeping-light.png" width="24" alt="Gray dot"></picture> | **READY** / **SLEEPING** | A new session is waiting for its first prompt, or no Claude Code sessions are open | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/state-sleeping-dark.png"><img src="docs/readme-images/state-sleeping-light.png" width="48" alt="Blip with a gray dot"></picture> |
 
 ## Using Blip
 
@@ -37,9 +37,9 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 | Setting | What it does | &nbsp;&nbsp;&nbsp;&nbsp;Default&nbsp;&nbsp;&nbsp;&nbsp; |
 |---|---|---|
-| **Select tray icon** | **Single dot**, or **Blip with dot**: Blip with a small dot in his corner | <img src="docs/readme-images/dot-sleeping.png" width="14" align="absmiddle" alt="Single dot" title="Single dot"> |
+| **Select tray icon** | **Single dot**, or **Blip with dot**: Blip with a small dot in his corner | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-sleeping-dark.png"><img src="docs/readme-images/dot-sleeping-light.png" width="14" align="absmiddle" alt="Single dot" title="Single dot"></picture> |
 | **One icon per session** | Gives each session its own dot. Untick it for one dot showing the most urgent status | On |
-| **Blinking dots** | Picks which dots blink: <img src="docs/readme-images/dot-needs.png" width="14" align="absmiddle" alt="Red dot"> **Needs your input**, <img src="docs/readme-images/dot-working.png" width="14" align="absmiddle" alt="Yellow dot"> **Thinking**, <img src="docs/readme-images/dot-done.png" width="14" align="absmiddle" alt="Green dot"> **Done or stopped** | <img src="docs/readme-images/dot-needs.png" width="14" align="absmiddle" alt="Red dot"> Enabled<br><img src="docs/readme-images/dot-working.png" width="14" align="absmiddle" alt="Yellow dot"> Enabled<br><img src="docs/readme-images/dot-done.png" width="14" align="absmiddle" alt="Green dot"> Disabled |
+| **Blinking dots** | Picks which dots blink: <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-needs-dark.png"><img src="docs/readme-images/dot-needs-light.png" width="14" align="absmiddle" alt="Red dot"></picture> **Needs your input**, <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-working-dark.png"><img src="docs/readme-images/dot-working-light.png" width="14" align="absmiddle" alt="Yellow dot"></picture> **Thinking**, <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt="Green dot"></picture> **Done or stopped** | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-needs-dark.png"><img src="docs/readme-images/dot-needs-light.png" width="14" align="absmiddle" alt="Red dot"></picture> Enabled<br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-working-dark.png"><img src="docs/readme-images/dot-working-light.png" width="14" align="absmiddle" alt="Yellow dot"></picture> Enabled<br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt="Green dot"></picture> Disabled |
 | **Start with Windows** | Starts Blip when you sign in | Off |
 
 **Exit** closes Blip only until a Claude Code session next does something, such as when you send a prompt; then he comes back. To remove him for good, [uninstall](#uninstall) him.

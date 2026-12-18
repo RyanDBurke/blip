@@ -54,7 +54,7 @@ var (
 	LightRing = color.NRGBA{0xF5, 0xF5, 0xF5, 0xFF}
 	DarkRing  = color.NRGBA{0x10, 0x10, 0x10, 0xFF}
 
-	// DefaultRing is used for the README's pictures, and by the tray on a
+	// DefaultRing is used for the README's dark-mode pictures, and by the tray on a
 	// dark taskbar (RingFor). Light stands out against
 	// the black coat and the dark taskbar.
 	DefaultRing = LightRing
