@@ -7,7 +7,7 @@ A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/bli
 | File | What it is | In git? |
 |---|---|---|
 | `docs/plan.md` | The full design and its decisions | **No.** Gitignored; never commit it |
-| `docs/phase.md` | Phases 1–10: what to build in what order, with each phase's to-do IDs and exit check | **No.** Gitignored; never commit it |
+| `docs/phase.md` | Phases 1–11: what to build in what order, with each phase's to-do IDs and exit check | **No.** Gitignored; never commit it |
 | `docs/architecture.md` | **Repo conventions:** code layout, package rules, dependencies, Windows API usage, style, testing, building | Yes |
 | `docs/to-do.md` | The one list of open, shelved, obsolete and done tasks | Yes |
 
