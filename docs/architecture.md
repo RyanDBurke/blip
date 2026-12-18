@@ -39,7 +39,7 @@ blip/
 │   ├── overview/        all sessions → one icon state + hover text; watches the sessions folder
 │   ├── tray/            hidden window, message loop, tray icon, menus, timers
 │   ├── art/             art → Windows icons: the big dot (default); Blip with the state dot (trim, scale); custom overrides
-│   ├── focus/           find and focus the right terminal window
+│   ├── focus/           find and focus the right terminal window, and its Windows Terminal tab
 │   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
 │   └── win/             Windows API declarations missing from x/sys/windows
@@ -73,7 +73,8 @@ tray           → art, win, overview, focus, setup, logfile; gets its sessions 
 overview       → session, transcript, art
 hook           → session, win
 art            → assets, win
-setup, focus, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
+focus          → win, logfile
+setup, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
 ```
 
 - `win`, `assets` and `logfile` import nothing from this module.
@@ -90,7 +91,7 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 
 ## Windows API calls
 
-"Windows API" here means functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32). They are local calls; **Blip makes no network calls at all.**
+"Windows API" here means functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32, ole32, oleaut32) and UI Automation, a COM API in UIAutomationCore.dll. They are local calls; **Blip makes no network calls at all.**
 
 - Use `golang.org/x/sys/windows` when it already has the function or constant.
 - Otherwise declare it in `internal/win`, loading DLLs with `windows.NewLazySystemDLL` (System32 only, never the current folder).
@@ -100,7 +101,9 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - **DPI awareness is set in code**, not in an embedded manifest: `blip-tray` calls `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` as its first step, before any window exists. The exes do embed a resource, but only the program icon (see Building).
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
 - Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
-- **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code). It can't switch Windows Terminal tabs.
+- **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code).
+- **Switching to a session's Windows Terminal tab** (`internal/focus/tab.go`, TODO_0052): Windows Terminal can't say which tab runs which process, but a tab's name is its console's title, which `win.ConsoleOf` reads while attached. After the window comes forward, UI Automation lists the window's tabs (`TabItem`s) and selects the one with that name (its `SelectionItem` pattern, as a click). If several share it, the console gets a unique title for a moment (`win.SwapConsoleTitle`) to tell them apart, then its own back, unless something changed it meanwhile. No match leaves the window as it is. Only for windows of class `CASCADIA_HOSTING_WINDOW_CLASS`. Console attaching is process-wide, so `win`'s console functions share a mutex.
+- **COM** (UI Automation): objects are called through their method tables in `internal/win/uia.go`, by positions read from UIAutomationCore.dll's type library; `win.UIA` and `win.Element` wrap them. The tab switch runs on its own goroutine, locked to its thread with COM in the multithreaded apartment (what UI Automation recommends for clients), so the tray's thread never waits on another program; only `CoInitializeEx` happens outside `internal/win`, through `x/sys/windows`.
 - **Registry:** Blip's own settings live under `HKCU\Software\Blip`: `PinnedOnce`, `WingetTray`, and `ShowBlip` (1 = the menu's **Show Blip**: Blip with the dot in his corner; missing = just the dot, the default; TODO_0065, TODO_0071). The tray rebuilds its icons when that changes, without a restart. v0.4.0's `DotOnly` value (just the dot was opt-in then) is no longer read; uninstall still removes it with the key. Pinning sets `IsPromoted` in `HKCU\Control Panel\NotifyIconSettings` **once** (first run) so a later choice by the user sticks. Start with Windows is the `Blip` value under `HKCU\...\CurrentVersion\Run`; winget installs also add `BlipWingetCheck` there (the sign-in check, TODO_0064; see Installing).
 - The tray re-adds its icon on the `TaskbarCreated` broadcast (Explorer restarted) and retries on a timer if adding fails at startup.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
@@ -153,7 +156,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - Errors that can't be shown go to **`%LOCALAPPDATA%\Blip\blip.log`** (`internal/logfile`), one line each: time, program and version, message. Only errors: a working Blip writes nothing.
 - `blip hook` logs `hook.Handle`'s error and any recovered panic, still printing nothing and exiting 0. It only opens the file when something failed, so the fast path is unchanged.
-- `blip-tray` logs startup failures (and still shows the message box, which now names the log), unreadable custom icons, and failed clicks and menu actions (focusing a window, Start with Windows).
+- `blip-tray` logs startup failures (and still shows the message box, which now names the log), unreadable custom icons, and failed clicks and menu actions (focusing a window, switching to its tab, Start with Windows).
 - At 1 MiB the log moves to `blip.log.1`, replacing the older one, so it stays under about 2 MiB.
 - Logging never fails loudly: if the file can't be written, the entry is dropped.
 - `blip install`/`uninstall` print errors to the terminal instead.

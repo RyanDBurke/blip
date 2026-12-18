@@ -32,7 +32,7 @@ Blip shows a colored dot in your taskbar for the most urgent state across all yo
 ## Using Blip
 
 - **Hover** over Blip to see each session on its own line, most urgent first, e.g. `[blip]: needs you`.
-- **Left-click** to bring a session's window to the front. With several sessions, pick one from the menu.
+- **Left-click** to bring a session's window to the front, switching to its tab in Windows Terminal. With several sessions, pick one from the menu.
 - **Right-click** for your sessions and Blip's options: **Show Blip** swaps the dot for Blip with a small dot in his corner, in the same colours, and **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
