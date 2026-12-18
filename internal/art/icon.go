@@ -53,6 +53,8 @@ func LoadSources(dir string) ([]*image.NRGBA, error) {
 	return []*image.NRGBA{Trim(builtIn)}, errors.Join(problems...)
 }
 
+// AUDIT_0033: has unused parts (see docs/audit.md)
+
 // Icons holds a Windows icon for every frame of every state, at one size.
 type Icons struct {
 	Size   int

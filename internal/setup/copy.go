@@ -30,6 +30,8 @@ func installFrom(src, dst string) (copyThem bool) {
 	return !samePath(src, dst) && !managedByWinget(src)
 }
 
+// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
+
 // managedByWinget reports whether dir is in a winget package folder:
 // %LOCALAPPDATA%\Microsoft\WinGet\Packages\... or, for machine-wide
 // installs, %ProgramFiles%\WinGet\Packages\...
@@ -114,6 +116,7 @@ func startTray(dir string) error {
 
 // startDetached starts exe with args, detached, so it outlives us.
 func startDetached(exe string, args ...string) error {
+	// AUDIT_0001: the tray inherits this folder and keeps it locked; set cmd.Dir (see docs/audit.md)
 	cmd := exec.Command(exe, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,

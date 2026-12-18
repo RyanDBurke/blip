@@ -45,6 +45,8 @@ var blinkDots = map[setup.Color]art.State{
 // maxMenuTitle is how many characters of a title a menu or the popup shows.
 const maxMenuTitle = 60
 
+// AUDIT_0019: important and untested (see docs/audit.md)
+
 // leftClick opens what icon i shows: if it's one session, its window comes to
 // the front; if several, a menu asks which. If none (Blip is asleep), the full
 // menu shows.
@@ -77,6 +79,7 @@ func leftClick(i int) {
 
 // fullMenu is the right-click menu: every session, then Blip's commands.
 func fullMenu() {
+	// AUDIT_0015: reads files on the thread that runs the menus, for every change (see docs/audit.md)
 	entries := state.src.Entries()
 	dots := newMenuDots()
 	defer dots.destroy() // runs after DestroyMenu
@@ -255,6 +258,7 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 		if e.ClaudePID == 0 {
 			flags |= win.MF_GRAYED
 		}
+		// AUDIT_0006: panics if s has a zero character, and titles come from outside (see docs/audit.md)
 		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
 		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}

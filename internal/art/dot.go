@@ -5,6 +5,8 @@ import (
 	"image/color"
 )
 
+// AUDIT_0036: this comment is out of date (see docs/audit.md)
+
 // State is what Blip's dot shows. The tray picks one for all sessions.
 type State int
 
@@ -19,6 +21,8 @@ const (
 
 // States lists every state, in the order above.
 var States = []State{Sleeping, Done, Stopped, Working, Needs}
+
+// AUDIT_0037: needs a doc comment that starts with its name (see docs/audit.md)
 
 func (s State) String() string {
 	switch s {
@@ -53,6 +57,8 @@ var (
 var (
 	LightRing = color.NRGBA{0xF5, 0xF5, 0xF5, 0xFF}
 	DarkRing  = color.NRGBA{0x10, 0x10, 0x10, 0xFF}
+
+	// AUDIT_0033: has unused parts (see docs/audit.md)
 
 	// DefaultRing is used for the README's dark-mode pictures, and by the tray on a
 	// dark taskbar (RingFor). Light stands out against

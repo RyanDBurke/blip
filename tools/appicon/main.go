@@ -104,6 +104,8 @@ var readmeImageList = []struct {
 	{"state-sleeping", outlined, true, art.Sleeping, 4},
 }
 
+// AUDIT_0036: this comment is out of date (see docs/audit.md)
+
 // The dot table's Dot column: each state's big dot (the tray's "Show only the
 // dot" style, TODO_0065), drawn at 48 px and shown at 24 px. It's drawn at
 // full size, smooth edges and all, rather than enlarged.

@@ -58,6 +58,7 @@ jobs:
       - name: staticcheck
         run: go tool staticcheck ./...
 
+      # AUDIT_0018: runs without -race, and nothing else checks for data races (see docs/audit.md)
       - name: go test
         run: go test ./...
 

@@ -39,6 +39,8 @@ type hoverRow struct {
 	state         art.State
 }
 
+// AUDIT_0016: shared package state, wired straight to the registry and Windows (see docs/audit.md)
+
 // hover is the popup. Like state, only the tray's own thread touches it.
 var hover struct {
 	hwnd    windows.HWND // 0 if it couldn't be made

@@ -12,6 +12,7 @@ import (
 func unzipped(t *testing.T, o *Options, contents string) string {
 	t.Helper()
 	dir := filepath.Join(filepath.Dir(o.DataDir), "Downloads", "Blip-0.2.0-x64")
+	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 	os.MkdirAll(dir, 0o755)
 	for _, name := range Programs {
 		os.WriteFile(filepath.Join(dir, name), []byte(name+" "+contents), 0o755)

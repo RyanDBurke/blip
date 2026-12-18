@@ -52,6 +52,7 @@ func Running(s Status) bool {
 func Prune(dir string) int {
 	removed := 0
 	for _, s := range ReadAll(dir) {
+		// AUDIT_0024: removes the file named by the contents, not the file that was read (see docs/audit.md)
 		if !Running(s) && os.Remove(Path(dir, s.SessionID)) == nil {
 			removed++
 		}

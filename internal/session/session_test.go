@@ -99,6 +99,7 @@ func TestReadAllSkipsBadFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 	os.Mkdir(filepath.Join(dir, "folder.json"), 0o755)
 
 	all := ReadAll(dir)

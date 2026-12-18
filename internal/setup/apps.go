@@ -126,6 +126,7 @@ func deleteAfterExit(dir string) error {
 			"Start-Sleep -Milliseconds 500; "+
 			"[IO.Directory]::Delete('%s', $true)",
 		os.Getpid(), strings.ReplaceAll(dir, "'", "''"))
+	// AUDIT_0028: use the full System32 path; a failed delete is also silent (see docs/audit.md)
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(script))
 	cmd.Dir = os.TempDir() // not inside dir, which would stop it being deleted
 	cmd.SysProcAttr = &syscall.SysProcAttr{

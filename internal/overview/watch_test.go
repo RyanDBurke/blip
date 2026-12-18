@@ -14,6 +14,7 @@ func TestStopLetsTheFolderBeDeleted(t *testing.T) {
 		r.Watch(func() {})
 		close(done)
 	}()
+	// AUDIT_0034: depends on timing; a slow machine can fail it (see docs/audit.md)
 	time.Sleep(100 * time.Millisecond)
 	if _, err := os.Stat(r.Dir); err != nil {
 		t.Fatalf("Watch didn't create the folder: %v", err)

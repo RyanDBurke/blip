@@ -27,6 +27,7 @@ func TestTitle(t *testing.T) {
 func TestTitleBigFileAndCache(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "big.jsonl")
 	filler := strings.Repeat(`{"type":"assistant","message":{"content":"`+strings.Repeat("x", 200)+`"}}`+"\n", 4000)
+	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
 	os.WriteFile(path, []byte(`{"type":"ai-title","aiTitle":"Early"}`+"\n"+filler), 0o644)
 	var titles Titles
 	if got := titles.Title(path); got != "Early" {
