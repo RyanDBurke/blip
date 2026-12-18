@@ -2,6 +2,9 @@
 docs/plan.md
 docs/phase.md
 
+# The maintainer's /audit skill (local only); its results are in docs/audit.md
+/.claude/skills/audit/
+
 # Build output
 /dist/
 *.exe

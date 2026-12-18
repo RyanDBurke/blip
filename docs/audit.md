@@ -1,6 +1,8 @@
 # Audit
 
-Known issues in Blip's code, found by auditing it before v1.0.0. The `/audit` skill (`.claude/skills/audit/SKILL.md`) keeps this file: it defines the format, the severities and how IDs work. Each Open entry has a matching `AUDIT_####` comment at every location in the code; `bash .claude/skills/audit/check.sh` checks that they agree. Line numbers can drift as code changes, so search for the ID.
+Known issues in Blip's code, found by auditing it before v1.0.0. Each Open entry has a matching `AUDIT_####` comment at every location in the code. Line numbers can drift as code changes, so search for the ID. IDs are never reused, and closed entries stay as history. Found a security problem? Please report it privately: see [SECURITY.md](../SECURITY.md).
+
+**Severity:** Critical = exploitable, causes data loss, or crashes in production. High = a real bug or serious design flaw. Medium = tech debt that will hurt later. Low = polish.
 
 First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`, `govulncheck` and `go test` were clean; `go test -race` **could not run** (see AUDIT_0018).
 
