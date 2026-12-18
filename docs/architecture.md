@@ -210,3 +210,22 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Only the release job gets `contents: write`; everything else is read-only.
 - **The release job runs in the `release` environment:** it waits until the maintainer approves the run (required reviewer; self-review allowed, since the maintainer pushes the tags; no admin bypass), and the environment accepts only `v*` tags. Secrets for publishing (e.g. a winget token) belong in this environment, nowhere else.
 - To release: merge to `main` by pull request, then tag `main` and push the tag (`git tag v0.3.0 origin/main`, `git push origin v0.3.0`). When the run shows **Waiting for review**, open it → **Review deployments** → **release** → **Approve and deploy**.
+
+## winget
+
+Blip is in winget as `RyanDBurke.Blip` (moniker `blip`): the first submission is microsoft/winget-pkgs#509929 (TODO_0036).
+- **Manifests:** three YAML files (version, installer, `locale.en-US`), schema 1.28.0 (what winget-pkgs asks for): `InstallerType: zip`, `NestedInstallerType: portable`, `blip.exe` with `PortableCommandAlias: blip`, one installer each for x64 and arm64 pointing at the release zips, with their SHA256 from `SHA256SUMS.txt` (uppercase). Working copies live in `dist\winget\manifests\r\RyanDBurke\Blip\<version>\` (gitignored, so only on the PC that made them); the published ones are in microsoft/winget-pkgs under `manifests/r/RyanDBurke/Blip/<version>/`.
+- **New version:** copy the previous version's folder from winget-pkgs (or `dist\winget\...`), change `PackageVersion`, both `InstallerUrl`s and `InstallerSha256`s, `ReleaseDate` and `ReleaseNotesUrl`, then:
+  1. `winget validate --manifest <folder>`.
+  2. Test: `winget install --manifest <folder>` (needs `winget settings --enable LocalManifestFiles`, run once as admin), check `blip version`, then `winget uninstall --product-code RyanDBurke.Blip__DefaultSource` (a local-manifest install isn't found by `--id`).
+  3. Submit from the fork `RyanDBurke/winget-pkgs`, without cloning it (it's huge): through GitHub's API, create blobs for the three files, a tree on upstream `master`'s tree, one commit (`New version: RyanDBurke.Blip version X.Y.Z`; first time was `New package: …`), and a branch `RyanDBurke.Blip-X.Y.Z`; then `gh pr create -R microsoft/winget-pkgs --head RyanDBurke:RyanDBurke.Blip-X.Y.Z --base master`, filling in winget-pkgs' PR template (Microsoft's CLA is already signed). Opening that PR is public: ask the maintainer first.
+  4. Microsoft's 10 validation steps run (installation validation took ~1 h), then a volunteer moderator approves; it merges itself.
+- Automating this from `release.yml` is TODO_0068.
+
+## Manual tests
+
+Tests of install, uninstall and winget behaviour on the maintainer's PC touch their real setup. To keep it safe:
+- Point Blip elsewhere: set `LOCALAPPDATA` (Blip's folder) and `CLAUDE_CONFIG_DIR` (Claude Code's `settings.json`) to folders in a scratch directory for the test's shell.
+- Shared anyway, since they're per-user registry keys: `HKCU\Software\Blip` (its `PinnedOnce` value is normally 1), `HKCU\...\Run\Blip`, `HKCU\...\Uninstall\Blip`. Read them before and put them back after. The tray is single-instance, so a test closes the real one.
+- Afterwards: `.\build.ps1`, then `& "$env:LOCALAPPDATA\Blip\blip.exe" install --yes` (build.ps1's install question gets no answer when run by an agent), and check the hooks in `~\.claude\settings.json` run `%LOCALAPPDATA%\Blip\blip.exe` and the tray runs from there.
+- What can't be automated (clicks in Settings, prompts typed by hand, the ARM64 laptop) is the maintainer's: give them numbered steps.
