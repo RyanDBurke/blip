@@ -62,7 +62,8 @@ var state struct {
 	icons      *art.Icons
 	makeIcons  MakeIcons
 	src        Source
-	perSession bool // an icon per session, not one for all (TODO_0050)
+	perSession bool                 // an icon per session, not one for all (TODO_0050)
+	blink      map[setup.Color]bool // which dot colors blink (TODO_0075)
 	slots      [maxIcons]slot
 	frame      int  // which frame blinking dots show; shared, so they blink together
 	pulsing    bool // the pulse timer is running
@@ -131,6 +132,10 @@ func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
 	state.hwnd, state.src, state.iconsDir = hwnd, src, iconsDir
 	state.exe, _ = os.Executable()
 	state.perSession = setup.IconPerSession()
+	state.blink = map[setup.Color]bool{}
+	for _, c := range setup.Colors {
+		state.blink[c] = setup.Blinks(c)
+	}
 
 	// If this fails, Blip still works; he just won't come back by himself
 	// after Explorer restarts.
@@ -198,12 +203,11 @@ func setSlot(i int, v overview.Icon) {
 	}
 }
 
-// pulse runs the blink timer while any icon is in a blinking state.
+// pulse runs the blink timer while any icon shows a dot that blinks.
 func pulse() {
 	blinking := false
 	for i := range state.slots {
-		sl := &state.slots[i]
-		if sl.view.Shown && len(state.icons.Frames(sl.shown)) > 1 {
+		if state.slots[i].view.Shown && len(frames(i)) > 1 {
 			blinking = true
 		}
 	}
@@ -223,10 +227,35 @@ func iconData(i int) win.NOTIFYICONDATAW {
 	return win.NOTIFYICONDATAW{Hwnd: state.hwnd, UID: uint32(i + 1)}
 }
 
+// dotColor is the blink setting that applies to a state's dot, and false for
+// Sleeping's gray, which never blinks.
+func dotColor(s art.State) (setup.Color, bool) {
+	switch s {
+	case art.Done, art.Stopped:
+		return setup.Green, true
+	case art.Working:
+		return setup.Yellow, true
+	case art.Needs:
+		return setup.Red, true
+	}
+	return 0, false
+}
+
+// frames is the pictures icon i takes turns showing: its state's bright and
+// dim frames if that color blinks (TODO_0075), else just the bright one.
+func frames(i int) []windows.Handle {
+	s := state.slots[i].shown
+	f := state.icons.Frames(s)
+	if c, ok := dotColor(s); !ok || !state.blink[c] {
+		return f[:1]
+	}
+	return f
+}
+
 // currentIcon is the picture icon i shows right now.
 func currentIcon(i int) windows.Handle {
-	frames := state.icons.Frames(state.slots[i].shown)
-	return frames[state.frame%len(frames)]
+	f := frames(i)
+	return f[state.frame%len(f)]
 }
 
 // addIcon puts icon i in the tray.
@@ -307,8 +336,7 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		if wParam == pulseTimer {
 			state.frame++
 			for i := range state.slots {
-				sl := &state.slots[i]
-				if sl.added && len(state.icons.Frames(sl.shown)) > 1 {
+				if state.slots[i].added && len(frames(i)) > 1 {
 					updateIcon(i)
 				}
 			}
