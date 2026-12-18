@@ -19,7 +19,6 @@ package main
 
 import (
 	"fmt"
-	"image/color"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -135,17 +134,10 @@ func main() {
 	if err != nil {
 		logfile.Printf("%v", err)
 	}
-	// The icons in either style: just the dot, or Blip with the dot (picked
-	// in the tray's menu, TODO_0065, TODO_0071), with a ring that suits the
-	// taskbar (TODO_0080).
-	size := win.SmallIconSize()
-	makeIcons := func(style art.Style, ring color.NRGBA) (*art.Icons, error) {
-		return art.NewIcons(sources, size, ring, style)
-	}
 
 	// The tray shows every session's status file, kept current as they change.
 	sessions := &overview.Reader{Dir: session.Dir()}
-	if err := tray.Run(makeIcons, sessions); err != nil {
+	if err := tray.Run(sources, sessions); err != nil {
 		fatal(err)
 	}
 	if uninstalled.Load() {

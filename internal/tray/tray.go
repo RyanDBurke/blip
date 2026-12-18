@@ -5,7 +5,7 @@ package tray
 
 import (
 	"fmt"
-	"image/color"
+	"image"
 	"os"
 	"runtime"
 
@@ -60,7 +60,7 @@ type slot struct {
 var state struct {
 	hwnd       windows.HWND
 	icons      *art.Icons
-	makeIcons  MakeIcons
+	sources    []*image.NRGBA // Blip's art
 	src        Source
 	lightBar   bool                 // icons are drawn for a light taskbar (TODO_0080)
 	perSession bool                 // an icon per session, not one for all (TODO_0050)
@@ -76,14 +76,14 @@ var state struct {
 	exe string // this program, for Start with Windows and pinning
 }
 
-// MakeIcons builds the tray's icons in a style, with a ring color around the
-// dot. The tray calls it at start, and again when the user switches between
-// just the dot and Blip with the dot (TODO_0065) or between a light and a dark
-// taskbar (TODO_0080).
-type MakeIcons func(art.Style, color.NRGBA) (*art.Icons, error)
+// makeIcons builds the icons for the style the user has picked (TODO_0065) and
+// the taskbar's color (TODO_0080).
+func makeIcons() (*art.Icons, error) {
+	return art.NewIcons(state.sources, win.SmallIconSize(), art.RingFor(state.lightBar), iconStyle())
+}
 
 // iconStyle is the style the user has picked in the menu: just the dot
-// unless they've ticked Show Blip and dot (TODO_0071).
+// unless they've picked Blip with dot (TODO_0071, TODO_0084).
 func iconStyle() art.Style {
 	if setup.ShowBlip() {
 		return art.BlipAndDot
@@ -93,19 +93,20 @@ func iconStyle() art.Style {
 
 // Run shows Blip in the tray, keeps him in step with src, and blocks until the
 // user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-func Run(makeIcons MakeIcons, src Source) error {
+// sources is Blip's art, from art.LoadSources.
+func Run(sources []*image.NRGBA, src Source) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	state.lightBar = setup.LightTaskbar()
-	icons, err := makeIcons(iconStyle(), art.RingFor(state.lightBar))
+	state.sources, state.lightBar = sources, setup.LightTaskbar()
+	icons, err := makeIcons()
 	if err != nil {
 		return err
 	}
-	state.icons, state.makeIcons = icons, makeIcons
+	state.icons = icons
 	defer func() { state.icons.Destroy() }()
 
 	var inst windows.Handle

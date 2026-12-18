@@ -20,9 +20,9 @@
 
 ## What the dot means
 
-Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Turn on **Show Blip and dot** to see Blip with the dot in his corner instead. The dot's outline is white on a dark taskbar and black on a light one.
+Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Pick **Select tray icon** → **Blip with dot** to see Blip with the dot in his corner instead. The dot's outline is white on a dark taskbar and black on a light one.
 
-| Dot | Status | Meaning | With Show Blip and dot |
+| Dot | Status | Meaning | Blip with dot |
 |---|---|---|:---:|
 | <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
 | <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> | **THINKING...** | Claude is thinking | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
@@ -33,7 +33,7 @@ Blip shows a colored dot in your taskbar for each Claude Code session, up to fiv
 
 - **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
-- **Right-click** for all your sessions, each with its dot, and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip and dot** swaps the dots for Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
+- **Right-click** for all your sessions, each with its dot, and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Select tray icon** lets you choose between **Single dot** (the default) and **Blip with dot**: Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 

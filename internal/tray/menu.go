@@ -20,7 +20,8 @@ const menuFlags = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | w
 const (
 	menuExit = 1 + iota
 	menuStartup
-	menuShowBlip
+	menuSingleDot // the Select tray icon submenu: menuSingleDot and menuBlipWithDot
+	menuBlipWithDot
 	menuPerSession
 	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
@@ -88,11 +89,7 @@ func fullMenu() {
 	addSessions(menu, entries, dots)
 	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
 	win.AppendMenu(menu, win.MF_GRAYED, 0, "Settings")
-	blipFlags := uint32(win.MF_STRING)
-	if setup.ShowBlip() {
-		blipFlags |= win.MF_CHECKED
-	}
-	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip and dot")
+	addIconMenu(menu, dots)
 	perSessionFlags := uint32(win.MF_STRING)
 	if state.perSession {
 		perSessionFlags |= win.MF_CHECKED
@@ -108,8 +105,10 @@ func fullMenu() {
 	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
 
 	switch cmd := pick(menu, entries); cmd {
-	case menuShowBlip:
-		setShowBlip(!setup.ShowBlip())
+	case menuSingleDot:
+		setShowBlip(false)
+	case menuBlipWithDot:
+		setShowBlip(true)
 	case menuPerSession:
 		setIconPerSession(!state.perSession)
 	case menuStartup:
@@ -124,6 +123,28 @@ func fullMenu() {
 			c := setup.Colors[i]
 			setBlinks(c, !state.blink[c])
 		}
+	}
+}
+
+// addIconMenu adds the Select tray icon submenu: just the dot, or Blip with the
+// dot, each with an example and a bullet on the one in use (TODO_0084).
+// Destroying menu destroys it too.
+func addIconMenu(menu windows.Handle, dots *menuDots) {
+	sub, err := win.CreatePopupMenu()
+	if err != nil {
+		return
+	}
+	win.AppendMenu(sub, win.MF_STRING, menuSingleDot, "Single dot")
+	win.AppendMenu(sub, win.MF_STRING, menuBlipWithDot, "Blip with dot")
+	inUse := uint32(menuSingleDot)
+	if setup.ShowBlip() {
+		inUse = menuBlipWithDot
+	}
+	win.CheckMenuRadioItem(sub, menuSingleDot, menuBlipWithDot, inUse)
+	dots.addStyle(sub, menuSingleDot, art.DotOnly, inUse == menuSingleDot)
+	dots.addStyle(sub, menuBlipWithDot, art.BlipAndDot, inUse == menuBlipWithDot)
+	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Select tray icon") != nil {
+		win.DestroyMenu(sub)
 	}
 }
 
@@ -168,6 +189,9 @@ func setBlinks(c setup.Color, on bool) {
 // setShowBlip switches the tray icon between just the dot and Blip with the
 // dot (TODO_0065, TODO_0071), remembering the choice and applying it at once.
 func setShowBlip(on bool) {
+	if on == setup.ShowBlip() {
+		return // picked the one already in use
+	}
 	if err := setup.SetShowBlip(on); err != nil {
 		logfile.Printf("show blip (%v): %v", on, err)
 		return
@@ -189,10 +213,9 @@ func taskbarChanged() {
 // rebuildIcons draws the icons again for the current style and taskbar and
 // swaps them in at once. If they can't be built, the old ones stay.
 func rebuildIcons() {
-	style := iconStyle()
-	icons, err := state.makeIcons(style, art.RingFor(state.lightBar))
+	icons, err := makeIcons()
 	if err != nil {
-		logfile.Printf("icons for style %d: %v", style, err)
+		logfile.Printf("build icons: %v", err)
 		return
 	}
 	old := state.icons

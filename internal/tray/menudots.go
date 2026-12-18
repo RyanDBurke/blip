@@ -33,7 +33,27 @@ func (d *menuDots) add(menu windows.Handle, id uint32, s art.State) {
 // addTicked is add for an item that can be ticked: Windows shows the picture
 // in place of the item's own tick, so the picture has one.
 func (d *menuDots) addTicked(menu windows.Handle, id uint32, s art.State, on bool) {
-	d.set(menu, id, art.RenderTickDot(win.SmallIconSize(), on, art.Frames(s)[0], art.RingFor(d.light)))
+	mark := art.NoMark
+	if on {
+		mark = art.Tick
+	}
+	d.addMarked(menu, id, mark, art.DotOnly, s)
+}
+
+// addStyle puts an example of a tray icon style beside a menu item, showing
+// the done state, with a bullet if it's the style in use (TODO_0084).
+func (d *menuDots) addStyle(menu windows.Handle, id uint32, style art.Style, inUse bool) {
+	mark := art.NoMark
+	if inUse {
+		mark = art.Bullet
+	}
+	d.addMarked(menu, id, mark, style, art.Done)
+}
+
+func (d *menuDots) addMarked(menu windows.Handle, id uint32, mark art.Mark, style art.Style, s art.State) {
+	ring := art.RingFor(d.light)
+	icon := art.RenderStyle(style, state.sources, win.SmallIconSize(), art.Frames(s)[0], ring)
+	d.set(menu, id, art.RenderMarked(mark, icon, ring))
 }
 
 // set puts img beside a menu item. The item's text names the state too, so if
