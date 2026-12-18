@@ -24,16 +24,16 @@ Blip shows a colored dot in your taskbar for each Claude Code session, up to fiv
 
 | Dot | State | Meaning | With Show Blip |
 |---|---|---|:---:|
-| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> red, blinking | **needs you** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
-| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> yellow, blinking | **working** | Claude is busy | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
-| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> green | **done** / **stopped** | The turn finished, or you pressed Esc | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
+| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> red, blinking | **NEEDS YOUR INPUT** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
+| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> yellow, blinking | **THINKING...** | Claude is busy | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
+| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> green | **DONE** / **stopped** | The turn finished, or you pressed Esc | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
 | <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> gray | **sleeping** | No Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
 
 ## Using Blip
 
-- **Hover** over a dot to see its session, e.g. `[blip]: needs you`. A dot that stands for several sessions lists them, most urgent first.
+- **Hover** over a dot to see its session, e.g. `[blip]: NEEDS YOUR INPUT`. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
-- **Right-click** for all your sessions and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip** swaps the dots for Blip with a small dot in his corner, in the same colours, and **Start with Windows** starts Blip when you sign in.
+- **Right-click** for all your sessions and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip** swaps the dots for Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: red and yellow do by default, and green can too. **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 

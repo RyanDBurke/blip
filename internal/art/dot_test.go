@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/RyanDBurke/blip/assets"
@@ -83,11 +84,11 @@ func TestRenderEveryStateAndSize(t *testing.T) {
 	}
 }
 
-func TestFramesPulseWhenWorkingOrNeeded(t *testing.T) {
+func TestFramesCanBlinkUnlessSleeping(t *testing.T) {
 	for _, s := range States {
 		n := len(Frames(s))
-		pulses := s == Working || s == Needs
-		if pulses && n != 2 || !pulses && n != 1 {
+		canBlink := s != Sleeping
+		if canBlink && n != 2 || !canBlink && n != 1 {
 			t.Errorf("%s has %d frames", s, n)
 		}
 	}
@@ -153,7 +154,7 @@ func TestLoadSourcesOverrides(t *testing.T) {
 
 func TestStoppedSharesDoneGreen(t *testing.T) {
 	stopped, done := Frames(Stopped), Frames(Done)
-	if len(stopped) != 1 || stopped[0] != done[0] {
+	if !slices.Equal(stopped, done) {
 		t.Errorf("stopped dot = %v, want done's %v", stopped, done)
 	}
 }

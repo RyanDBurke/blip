@@ -32,7 +32,7 @@ type Entry struct {
 }
 
 // Line is how a session reads in the hover text and menus, e.g.
-// "[blip]: needs you".
+// "[blip]: NEEDS YOUR INPUT".
 func (e Entry) Line() string {
 	return e.Title + ": " + label(e.State)
 }
@@ -66,15 +66,16 @@ func iconFor(s session.State) art.State {
 	return art.Sleeping
 }
 
-// label is how a state reads in the hover text.
+// label is how a state reads in the hover text. The dot's three colors read
+// in capitals: red, yellow, green.
 func label(s session.State) string {
 	switch s {
 	case session.Needs:
-		return "needs you"
+		return "NEEDS YOUR INPUT"
 	case session.Working:
-		return "working"
+		return "THINKING..."
 	case session.Done:
-		return "done"
+		return "DONE"
 	case session.Stopped:
 		return "stopped"
 	}

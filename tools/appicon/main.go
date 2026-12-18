@@ -118,8 +118,8 @@ var readmeDots = []struct {
 const readmeDotSize = 48
 
 // The top of the README (TODO_0072): outlined Blip with done's green dot,
-// blinking between it and readmeDim, looping forever. Like the PNGs it's saved
-// at twice the size the README shows it (192 px).
+// blinking between its bright and dim frames, looping forever. Like the PNGs
+// it's saved at twice the size the README shows it (192 px).
 const (
 	readmeGIF      = "blip.gif"
 	readmeGIFScale = 16 // 24 px × 16
@@ -127,11 +127,6 @@ const (
 	// (user, 2026-12-18): 555.6 ms, rounded to GIF's hundredths of a second.
 	readmeFrameMs = 560
 )
-
-// readmeDim is the blink's low point. In the tray green doesn't blink, so it
-// has no dim color of its own; this is done's green at about half brightness,
-// like the tray's dim yellow and red.
-var readmeDim = color.NRGBA{0x21, 0x60, 0x2D, 0xFF}
 
 // outlined is Blip with a 1 px white outline, drawn for the README.
 var outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
@@ -174,7 +169,7 @@ func readmeAnimation() error {
 		return err
 	}
 	var frames []*image.NRGBA
-	for _, fill := range []color.NRGBA{art.Frames(art.Done)[0], readmeDim} {
+	for _, fill := range art.Frames(art.Done) { // bright, then dim (TODO_0075)
 		icon, err := art.Decode(src) // a fresh copy: PaintDot draws in place
 		if err != nil {
 			return fmt.Errorf("%s: %w", outlined, err)
