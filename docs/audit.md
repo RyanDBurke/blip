@@ -10,7 +10,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 
 | ID | Severity | Category | Title | Status |
 |---|---|---|---|---|
-| AUDIT_0001 | High | Correctness | The tray keeps the project folder it was started from locked | Open |
+| AUDIT_0001 | High | Correctness | The tray keeps the project folder it was started from locked | Resolved (9be384e, 2026-12-18) |
 | AUDIT_0002 | High | Correctness | "Needs your input" is cleared while Claude is still waiting | Open |
 | AUDIT_0003 | High | Correctness | Failed tools and API errors leave the wrong state showing | Open |
 | AUDIT_0004 | High | Correctness | Hooks fail for some Windows user names | Open |
@@ -52,7 +52,7 @@ First run: 2026-12-18, on `c4d7ab7` (`v0.6.0`). `gofmt`, `go vet`, `staticcheck`
 | AUDIT_0040 | Medium | Architecture | `setup` does several unrelated jobs | Open |
 
 ### AUDIT_0001: The tray keeps the project folder it was started from locked
-- **Status:** Open
+- **Status:** Resolved (9be384e, 2026-12-18)
 - **Severity:** High
 - **Category:** Correctness
 - **Location(s):** `internal/hook/process.go:101`, `internal/setup/copy.go:129`
