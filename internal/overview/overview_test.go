@@ -46,7 +46,7 @@ func TestSortAndTip(t *testing.T) {
 		{Title: "blip", State: session.Needs, Updated: t0},
 	}
 	Sort(entries)
-	want := "blip: needs you\napi: working\nnew done: done\nold done: done"
+	want := "blip: NEEDS YOUR INPUT\napi: THINKING...\nnew done: DONE\nold done: DONE"
 	if got := Tip(entries); got != want {
 		t.Errorf("tip:\n%s\nwant:\n%s", got, want)
 	}
@@ -65,7 +65,7 @@ func TestTipFitsWindowsLimit(t *testing.T) {
 		t.Errorf("tip too long or missing +N more (%d): %q", utf16Len(tip), tip)
 	}
 	long := Tip([]Entry{{Title: strings.Repeat("é", 300), State: session.Done}, {Title: "b", State: session.Done}})
-	if utf16Len(long) > maxTip || !strings.Contains(long, "…: done\n+1 more") {
+	if utf16Len(long) > maxTip || !strings.Contains(long, "…: DONE\n+1 more") {
 		t.Errorf("long title not cut (%d): %q", utf16Len(long), long)
 	}
 }
@@ -77,7 +77,7 @@ func TestReaderTitles(t *testing.T) {
 		TranscriptPath: "../transcript/testdata/renamed.jsonl", Cwd: `C:\work\blip`, Updated: t0})
 	r := Reader{Dir: dir}
 	icon, tip := r.Current()
-	if icon != art.Needs || tip != "[blip]: needs you\napi: working" {
+	if icon != art.Needs || tip != "[blip]: NEEDS YOUR INPUT\napi: THINKING..." {
 		t.Errorf("got %v %q", icon, tip)
 	}
 }
@@ -94,7 +94,7 @@ func TestReaderStopped(t *testing.T) {
 
 	r := Reader{Dir: dir}
 	icon, tip := r.Current()
-	if icon != art.Stopped || tip != "api: stopped\nweb: done" {
+	if icon != art.Stopped || tip != "api: stopped\nweb: DONE" {
 		t.Errorf("got %v %q", icon, tip)
 	}
 
