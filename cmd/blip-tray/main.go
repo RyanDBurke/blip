@@ -9,6 +9,9 @@
 //	blip-tray --quit     ask the running copy to close
 //	blip-tray --replace  start once the running copy has exited (used when
 //	                     a tray hands over to another copy of itself)
+//	blip-tray --winget-check
+//	                     the sign-in check: clean up if winget has
+//	                     uninstalled Blip, else exit (TODO_0064)
 //
 // Installed with winget, it runs from a copy in %LOCALAPPDATA%\Blip so
 // winget can upgrade and uninstall it (see internal/setup/winget.go).
@@ -57,6 +60,9 @@ func main() {
 			return
 		case "--replace":
 			replacing = true
+		case setup.CheckFlag:
+			wingetCheck()
+			return
 		}
 	}
 
@@ -146,6 +152,42 @@ func main() {
 		sessions.Stop()
 		if err := os.RemoveAll(sessions.Dir); err != nil {
 			logfile.Printf("delete status files: %v", err)
+		}
+	}
+}
+
+// wingetCheck is the sign-in check (TODO_0064; see internal/setup/winget.go):
+// if winget has uninstalled Blip, undo `blip install`, as a running tray
+// would. It shows nothing.
+func wingetCheck() {
+	switch setup.PlanCheck(setup.WingetTray()) {
+	case setup.CheckForget:
+		setup.RemoveCheck()
+		return
+	case setup.CheckNothing:
+		return
+	}
+	// Gone. Look again in a minute: an upgrade may delete the old files
+	// before writing the new ones (as WatchTray waits).
+	time.Sleep(time.Minute)
+	wingetTray := setup.WingetTray()
+	if setup.PlanCheck(wingetTray) != setup.CheckCleanUp {
+		return
+	}
+	// A running tray cleans up itself, and would recreate the status files
+	// this deletes; while this holds the lock, none can start.
+	mutex := takeTurn(false)
+	if mutex == 0 {
+		return
+	}
+	defer windows.CloseHandle(mutex)
+	cleaned, err := setup.AfterWingetUninstall(wingetTray, time.Now())
+	if err != nil {
+		logfile.Printf("sign-in check, clean up after winget uninstall: %v", err)
+	}
+	if cleaned {
+		if err := os.RemoveAll(session.Dir()); err != nil {
+			logfile.Printf("sign-in check, delete status files: %v", err)
 		}
 	}
 }

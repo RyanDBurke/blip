@@ -80,7 +80,7 @@ Open **Settings → Apps → Installed apps**, find **Blip**, and choose **Unins
 & "$env:LOCALAPPDATA\Blip\blip.exe" uninstall
 ```
 
-(With winget: `blip uninstall`, then `winget uninstall RyanDBurke.Blip`.)
+(With winget: `blip uninstall`, then `winget uninstall RyanDBurke.Blip`. If you only run `winget uninstall`, Blip removes its hooks itself: within a minute if it's running, otherwise at your next sign-in.)
 
 Either way, a window shows what will be removed and asks first. It removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder once it's done.
 
