@@ -25,8 +25,16 @@ const (
 	menuStartup
 	menuShowBlip
 	menuPerSession
+	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
 )
+
+// blinkLabels names each color in the Blinking dots submenu (TODO_0075).
+var blinkLabels = map[setup.Color]string{
+	setup.Green:  "Green (done)",
+	setup.Yellow: "Yellow (working)",
+	setup.Red:    "Red (needs you)",
+}
 
 // maxMenuTitle is how many characters of a title a menu shows.
 const maxMenuTitle = 60
@@ -90,6 +98,7 @@ func fullMenu() {
 		perSessionFlags |= win.MF_CHECKED
 	}
 	win.AppendMenu(menu, perSessionFlags, menuPerSession, "One icon per session")
+	addBlinkMenu(menu)
 	startupFlags := uint32(win.MF_STRING)
 	if setup.StartsWithWindows(state.exe) {
 		startupFlags |= win.MF_CHECKED
@@ -98,7 +107,7 @@ func fullMenu() {
 	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
 	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
 
-	switch pick(menu, entries) {
+	switch cmd := pick(menu, entries); cmd {
 	case menuClear:
 		state.src.ClearFinished()
 		refresh()
@@ -115,6 +124,48 @@ func fullMenu() {
 		}
 	case menuExit:
 		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
+	default:
+		if i := int(cmd) - menuBlink; i >= 0 && i < len(setup.Colors) {
+			c := setup.Colors[i]
+			setBlinks(c, !state.blink[c])
+		}
+	}
+}
+
+// addBlinkMenu adds the Blinking dots submenu: a ticked item for each dot
+// color that blinks (TODO_0075). Destroying menu destroys it too.
+func addBlinkMenu(menu windows.Handle) {
+	sub, err := win.CreatePopupMenu()
+	if err != nil {
+		return
+	}
+	for i, c := range setup.Colors {
+		flags := uint32(win.MF_STRING)
+		if state.blink[c] {
+			flags |= win.MF_CHECKED
+		}
+		win.AppendMenu(sub, flags, uintptr(menuBlink+i), blinkLabels[c])
+	}
+	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Blinking dots") != nil {
+		win.DestroyMenu(sub)
+	}
+}
+
+// setBlinks turns blinking on or off for one dot color (TODO_0075),
+// remembering the choice and applying it at once.
+func setBlinks(c setup.Color, on bool) {
+	if err := setup.SetBlinks(c, on); err != nil {
+		logfile.Printf("blink %s (%v): %v", blinkLabels[c], on, err)
+		return
+	}
+	state.blink[c] = on
+	pulse() // starts the timer, or stops it if nothing shown blinks now
+	// A dot that just stopped blinking may be on its dim frame: show the
+	// bright one. One that just started joins the others' blink.
+	for i := range state.slots {
+		if state.slots[i].added {
+			updateIcon(i)
+		}
 	}
 }
 

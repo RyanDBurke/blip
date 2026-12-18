@@ -5,7 +5,7 @@ The single list of what's open, shelved, obsolete and done. `CLAUDE.md` says whe
 ## How IDs work
 
 - Every task has a permanent ID: `TODO_` + four digits, e.g. `TODO_0014` (older commits use `TODO014`).
-- **Next free ID: `TODO_0074`.** Use it for the next new task, then bump this line.
+- **Next free ID: `TODO_0077`.** Use it for the next new task, then bump this line. (`TODO_0074` and `TODO_0076` were taken by tasks on other branches: tooltip wording and five session icons.)
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved, Obsolete or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -25,6 +25,9 @@ Format: `- [ ] TODO_#### task` (open) · `- [x] TODO_#### task (YYYY-MM-DD)` (do
 
 ### README (branch `readme-updates`, from `main`)
 - [ ] TODO_0072 The README's top picture shows Blip with a blinking green dot instead of Blip with no dot (user, 2026-12-18; first yellow like the tray's working dot, then changed to green and blinking 10% less often). An animated GIF, which GitHub plays in a README: `docs/images/blip.gif`, made by `tools/appicon` with Go's `image/gif` (no new dependency). The art is only fully opaque or fully transparent pixels in a few colors, so a GIF shows it exactly. Two frames, done's green and a dim green (`#21602D`, about half brightness like the tray's dim yellow and red; the tray's green never blinks, so it has no dim color of its own), 560 ms each (10% fewer blinks than the tray's 500 ms, rounded to GIF's hundredths of a second), looping forever; 384 px shown at 192 px, like the old still. The still `docs/images/blip.png` is no longer made and was deleted. The tray is unchanged. **Built 2026-12-18:** the GIF's bright frame matches `state-done.png` pixel for pixel; only the dot's 36 inner pixels change between frames; gofmt, vet and staticcheck clean. **Left:** the maintainer checks it on GitHub (playing, in light and dark mode) once pushed.
+
+### Alongside Phase 11
+- [ ] TODO_0075 Options to turn each dot color's blinking on or off (user, 2026-12-18): green off by default, yellow and red on by default. **Built 2026-12-18** on branch `blink-options` (from `icon-per-session`, PR #20, which reworks the same tray code): a **Blinking dots** submenu in the right-click menu with ticks for **Green (done)**, **Yellow (working)** and **Red (needs you)**, applied at once to every icon. Green covers done and stopped (they share the color); gray never blinks. Remembered in `HKCU\Software\Blip` as a change from the default (`BlinkGreen`, `SteadyYellow`, `SteadyRed` = 1), so nobody's tray changes on upgrade. Green's dim frame is the README GIF's dim green, now in `art.Frames` (the README pictures come out identical). Code: `setup.Blinks`/`SetBlinks` (`internal/setup/display.go`, unit-tested), `tray.frames` and `setBlinks`. gofmt, vet, staticcheck and tests pass. **Left:** the maintainer's by-hand check in the tray (each tick on and off, with real or fake sessions; the choice survives a restart of Blip); then a PR once PR #20 has merged.
 
 ### Art
 - [ ] TODO_0015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. The 24×24 art is final (TODO_0014, done); until a 16×16 exists, the app trims the 24×24 art's empty margin and scales it down for 16 px tray icons (plan 4.5).

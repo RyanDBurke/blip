@@ -41,6 +41,49 @@ func SetIconPerSession(on bool) error {
 	return setFlag(singleIconValue, !on)
 }
 
+// Color is a dot color whose blinking the user can turn on or off in the
+// tray menu (TODO_0075).
+type Color int
+
+// The colors, in the order the menu lists them.
+const (
+	Green  Color = iota // done or stopped: steady unless turned on
+	Yellow              // working: blinks unless turned off
+	Red                 // needs you: blinks unless turned off
+)
+
+// Colors lists every color whose blinking can be set.
+var Colors = []Color{Green, Yellow, Red}
+
+// blinkSettings gives each color's default and the value under
+// HKCU\Software\Blip that is 1 when the user has changed it: BlinkGreen,
+// SteadyYellow, SteadyRed.
+var blinkSettings = [...]struct {
+	value     string
+	byDefault bool // blinks when the value is missing
+}{
+	Green:  {"BlinkGreen", false},
+	Yellow: {"SteadyYellow", true},
+	Red:    {"SteadyRed", true},
+}
+
+// Blinks reports whether the tray's c dots blink.
+func Blinks(c Color) bool {
+	return blinks(c, flag(blinkSettings[c].value))
+}
+
+// blinks reports whether c dots blink when the user has (changed) or hasn't
+// changed the default.
+func blinks(c Color, changed bool) bool {
+	return changed != blinkSettings[c].byDefault
+}
+
+// SetBlinks remembers whether the tray's c dots blink.
+func SetBlinks(c Color, on bool) error {
+	s := blinkSettings[c]
+	return setFlag(s.value, on != s.byDefault)
+}
+
 // flag reports whether a value under HKCU\Software\Blip is 1.
 func flag(name string) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
