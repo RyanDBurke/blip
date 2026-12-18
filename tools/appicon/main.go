@@ -6,11 +6,12 @@
 // scaled with the same rules as the tray icon (art.Fit), so pixel art stays
 // sharp instead of blurring.
 //
-// The README's pictures (docs/images/*.png). Blip is enlarged by whole pixels
+// The README's pictures (docs/images/). Blip is enlarged by whole pixels
 // because GitHub would blur 24 px art; all of those use
-// assets/icons/24/blip-outline.png (Blip with a 1 px white outline): with no
-// dot at the top, and with each state dot in the dot table. The dot table's
-// Dot column shows each state's big dot (dot-*.png), drawn at full size.
+// assets/icons/24/blip-outline.png (Blip with a 1 px white outline): at the
+// top, an animated GIF with a blinking green dot (blip.gif); in the dot
+// table, a PNG with each state dot. The dot table's Dot column shows each
+// state's big dot (dot-*.png), drawn at full size.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
 // docs/images/ and the .syso files (from the repo root):
@@ -31,9 +32,12 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
+	"image/color"
+	"image/gif"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -91,8 +95,6 @@ var readmeImageList = []struct {
 	state  art.State // which dot
 	scale  int       // 24 px × scale; the README shows it at half that
 }{
-	// The top of the README: Blip with a 1 px outline, no dot. Shown at 192 px.
-	{"blip.png", outlined, false, 0, 16},
 	// The dot table: outlined Blip with each dot. Shown at 48 px.
 	{"state-needs.png", outlined, true, art.Needs, 4},
 	{"state-working.png", outlined, true, art.Working, 4},
@@ -114,6 +116,22 @@ var readmeDots = []struct {
 }
 
 const readmeDotSize = 48
+
+// The top of the README (TODO_0072): outlined Blip with done's green dot,
+// blinking between it and readmeDim, looping forever. Like the PNGs it's saved
+// at twice the size the README shows it (192 px).
+const (
+	readmeGIF      = "blip.gif"
+	readmeGIFScale = 16 // 24 px × 16
+	// readmeFrameMs blinks 10% less often than the tray's 500 ms frames
+	// (user, 2026-12-18): 555.6 ms, rounded to GIF's hundredths of a second.
+	readmeFrameMs = 560
+)
+
+// readmeDim is the blink's low point. In the tray green doesn't blink, so it
+// has no dim color of its own; this is done's green at about half brightness,
+// like the tray's dim yellow and red.
+var readmeDim = color.NRGBA{0x21, 0x60, 0x2D, 0xFF}
 
 // outlined is Blip with a 1 px white outline, drawn for the README.
 var outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
@@ -145,7 +163,82 @@ func readmeImages(img *image.NRGBA) error {
 			return err
 		}
 	}
-	return nil
+	return readmeAnimation()
+}
+
+// readmeAnimation writes the README's top picture: a bright frame, then a dim
+// one.
+func readmeAnimation() error {
+	src, err := os.ReadFile(outlined)
+	if err != nil {
+		return err
+	}
+	var frames []*image.NRGBA
+	for _, fill := range []color.NRGBA{art.Frames(art.Done)[0], readmeDim} {
+		icon, err := art.Decode(src) // a fresh copy: PaintDot draws in place
+		if err != nil {
+			return fmt.Errorf("%s: %w", outlined, err)
+		}
+		art.PaintDot(icon, fill, art.DefaultRing)
+		frames = append(frames, enlarge(icon, readmeGIFScale))
+	}
+	g, err := animate(frames, readmeFrameMs)
+	if err != nil {
+		return fmt.Errorf("%s: %w", readmeGIF, err)
+	}
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, g); err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(readmeDir, readmeGIF), b.Bytes())
+}
+
+// animate turns frames into a GIF that loops forever, showing each frame for
+// ms milliseconds. A GIF has one fully transparent color and at most 256
+// colors in all, which pixel art like Blip's fits exactly; rather than change
+// the art to fit, animate fails on a partly transparent pixel or a 256th
+// opaque color.
+func animate(frames []*image.NRGBA, ms int) (*gif.GIF, error) {
+	palette := color.Palette{color.NRGBA{}} // index 0 is the transparent color
+	index := map[color.NRGBA]uint8{{}: 0}
+	g := &gif.GIF{LoopCount: 0} // 0 loops forever
+	for _, f := range frames {
+		b := f.Bounds()
+		p := image.NewPaletted(b, nil)
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := f.NRGBAAt(x, y)
+				switch c.A {
+				case 0:
+					c = color.NRGBA{}
+				case 0xFF:
+				default:
+					return nil, fmt.Errorf("pixel (%d,%d) is partly transparent", x, y)
+				}
+				i, ok := index[c]
+				if !ok {
+					if len(palette) == 256 {
+						return nil, errors.New("more than 255 colors")
+					}
+					i = uint8(len(palette))
+					index[c] = i
+					palette = append(palette, c)
+				}
+				p.SetColorIndex(x, y, i)
+			}
+		}
+		g.Image = append(g.Image, p)
+		g.Delay = append(g.Delay, ms/10) // GIF delays are in hundredths of a second
+		// Each frame covers the whole picture, with the same pixels transparent.
+		g.Disposal = append(g.Disposal, gif.DisposalNone)
+	}
+	for _, p := range g.Image {
+		p.Palette = palette
+	}
+	// One palette for every frame, so the file holds it once.
+	size := frames[0].Bounds().Size()
+	g.Config = image.Config{ColorModel: palette, Width: size.X, Height: size.Y}
+	return g, nil
 }
 
 func writePNG(path string, img image.Image) error {
