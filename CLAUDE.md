@@ -26,10 +26,10 @@ A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/bli
 - a decision changes an existing task: rewrite that task, keeping its ID
 
 **To-do IDs:**
-- Every task has a permanent ID like `TODO014`. The next free ID is written at the top of `docs/to-do.md`; use it and bump it.
+- Every task has a permanent ID like `TODO_0014`. The next free ID is written at the top of `docs/to-do.md`; use it and bump it. IDs are `TODO_` plus 4 digits, zero-padded (`TODO_0060`, `TODO_0100`, `TODO_0999`). Commits from before this change use the earlier style (`TODO060`): search git history for both.
 - Never reuse or renumber an ID. Tasks keep their ID in Shelved and Done.
-- In code, put `// TODO###: <short note>` above code that a task affects (a placeholder, a known limit, unfinished work). Use the same ID in commit messages and in `docs/plan.md`.
-- To find a task's code: `grep -rn TODO### .`
+- In code, put `// TODO_####: <short note>` above code that a task affects (a placeholder, a known limit, unfinished work). Use the same ID in commit messages and in `docs/plan.md`.
+- To find a task's code: `grep -rn TODO_#### .`
 - When a task is done, remove or update its code comments in the same change.
 - Don't write bare `TODO` comments without an ID.
 

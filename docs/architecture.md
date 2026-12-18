@@ -2,7 +2,7 @@
 
 How Blip's code is organized and the rules it follows. Read this before writing code. When a coding decision is made or changed, update this file in the same change.
 
-Task IDs like `TODO042` refer to `docs/to-do.md`.
+Task IDs like `TODO_0042` refer to `docs/to-do.md`.
 
 ## Overview
 
@@ -86,7 +86,7 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - Adding any other module needs a reason written here, in this section.
 - **No cgo** (`CGO_ENABLED=0`). This keeps builds free of a C compiler and lets any machine build both x64 and ARM64.
 - Developer tools are recorded with `go.mod`'s `tool` directive, so everyone (and CI) runs the same version with `go tool <name>`. They are never compiled into Blip's programs.
-  - **`honnef.co/go/tools/cmd/staticcheck`** (v0.8.2): catches bugs and dead code that `go vet` misses (TODO042). Its own dependencies appear in `go.mod` as `// indirect`.
+  - **`honnef.co/go/tools/cmd/staticcheck`** (v0.8.2): catches bugs and dead code that `go vet` misses (TODO_0042). Its own dependencies appear in `go.mod` as `// indirect`.
 
 ## Windows API calls
 
@@ -136,10 +136,10 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Blip's home is `%LOCALAPPDATA%\Blip`**: programs, status files, custom icons and the log. Uninstall deletes it.
 - `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
 - **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
-- **The winget tray runs from a copy** (`internal/setup/winget.go`, TODO061). winget can't replace or delete files a running program has open, so a tray started from winget's folder copies itself to `%LOCALAPPDATA%\Blip\blip-tray.exe`, records winget's original (`WingetTray` in `HKCU\Software\Blip`) and hands over to the copy. The copy checks the original every 5 s: replaced (an upgrade) → it starts the original, which copies the new version home; missing for a minute (an uninstall; upgrades may delete before writing, so it waits) → it undoes `blip install` with `setup.AfterWingetUninstall` (TODO062: hooks, only if they run winget's missing `blip.exe`; Start with Windows; `HKCU\Software\Blip`), exits and deletes the status files. A tray started after the uninstall does the same. At start it also restarts through the original if that's newer (upgraded while Blip wasn't running). Installing from a zip clears the record.
+- **The winget tray runs from a copy** (`internal/setup/winget.go`, TODO_0061). winget can't replace or delete files a running program has open, so a tray started from winget's folder copies itself to `%LOCALAPPDATA%\Blip\blip-tray.exe`, records winget's original (`WingetTray` in `HKCU\Software\Blip`) and hands over to the copy. The copy checks the original every 5 s: replaced (an upgrade) → it starts the original, which copies the new version home; missing for a minute (an uninstall; upgrades may delete before writing, so it waits) → it undoes `blip install` with `setup.AfterWingetUninstall` (TODO_0062: hooks, only if they run winget's missing `blip.exe`; Start with Windows; `HKCU\Software\Blip`), exits and deletes the status files. A tray started after the uninstall does the same. At start it also restarts through the original if that's newer (upgraded while Blip wasn't running). Installing from a zip clears the record.
 - **Handing over:** a tray that hands over releases the single-instance lock and starts the other copy with `--replace`, which waits up to 10 s for the lock. If the other copy can't start, the first takes the lock back and keeps running. The tray's path is the same for winget and zip installs, so pinning and Start with Windows stay put across upgrades.
 - **Double-click:** `blip.exe` with no arguments checks whether it has a console window of its own (`win.OwnConsole`: it's the only process attached, so Explorer started it). If so it runs `install` and waits for Enter before the window closes; from a terminal it prints usage.
-- **Installed apps entry** (`internal/setup/apps.go`, TODO060): `blip install` writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Blip` (per user, no admin): name, version, publisher, icon, size, repo links, no Modify/Repair, and `UninstallString` `"…\blip.exe" uninstall` (`QuietUninstallString` adds `--yes`). It keeps the first `InstallDate`, and an install with nothing else to do still adds a missing entry. winget installs get none (winget lists them itself) and remove a zip install's entry, so Blip isn't listed twice. Failing to write it is reported but not fatal.
+- **Installed apps entry** (`internal/setup/apps.go`, TODO_0060): `blip install` writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Blip` (per user, no admin): name, version, publisher, icon, size, repo links, no Modify/Repair, and `UninstallString` `"…\blip.exe" uninstall` (`QuietUninstallString` adds `--yes`). It keeps the first `InstallDate`, and an install with nothing else to do still adds a missing entry. winget installs get none (winget lists them itself) and remove a zip install's entry, so Blip isn't listed twice. Failing to write it is reported but not fatal.
 - **Uninstall deletes Blip's folder.** `blip uninstall` (System) also removes the entry and deletes `%LOCALAPPDATA%\Blip` whole once `blip.exe` has exited (a running exe can't be deleted): it starts a hidden PowerShell with `-EncodedCommand` that waits for its process ID, then calls `[IO.Directory]::Delete(dir, true)`, which removes links inside without following them. Only a folder named `Blip` given as an absolute path is ever deleted (`canDeleteDataDir`). Run from Installed apps, `blip.exe` has a console of its own, so uninstall waits for Enter (not with `--yes`, which may be unattended).
 
 ## Errors
@@ -159,13 +159,13 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 ## Style
 
-- **`gofmt`** on every file; CI rejects unformatted code (TODO042).
+- **`gofmt`** on every file; CI rejects unformatted code (TODO_0042).
 - **`go vet`** and **`staticcheck`** clean (`go tool staticcheck ./...`). CI and `build.ps1` both check.
 - Names follow [Effective Go](https://go.dev/doc/effective_go#names) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments): short lowercase package names, no underscores, `MixedCaps`, no stutter (`session.File`, not `session.SessionFile`).
 - Every exported identifier has a doc comment starting with its name.
 - Keep code plain. Add a short comment where a Go idiom or a Windows quirk isn't obvious from the code.
-- **Task comments carry an ID:** `// TODO015: <short note>`, never a bare `TODO`. See `CLAUDE.md`.
-- Line endings are LF in the repo (`.gitattributes`, TODO041).
+- **Task comments carry an ID:** `// TODO_0015: <short note>`, never a bare `TODO`. See `CLAUDE.md`.
+- Line endings are LF in the repo (`.gitattributes`, TODO_0041).
 
 ## Testing
 

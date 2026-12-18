@@ -75,7 +75,7 @@ func main() {
 	}()
 
 	// Installed with winget? Run from a copy in Blip's home folder, so
-	// winget can upgrade and uninstall (TODO061; see internal/setup/winget.go).
+	// winget can upgrade and uninstall (TODO_0061; see internal/setup/winget.go).
 	home := filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip")
 	exe, _ := os.Executable()
 	wingetTray := setup.WingetTray()
@@ -104,7 +104,7 @@ func main() {
 	if wingetTray != "" {
 		// When winget upgrades Blip, restart on the new version. When it
 		// uninstalls Blip (also while this wasn't running), undo what
-		// `blip install` set up (TODO062), then close.
+		// `blip install` set up (TODO_0062), then close.
 		go setup.WatchTray(wingetTray, 5*time.Second, func(gone bool) {
 			if gone {
 				cleaned, err := setup.AfterWingetUninstall(wingetTray, time.Now())

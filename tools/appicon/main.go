@@ -1,5 +1,5 @@
 // Command appicon makes the program icon Explorer and Task Manager show for
-// blip.exe and blip-tray.exe (TODO044), and the README's pictures of Blip.
+// blip.exe and blip-tray.exe (TODO_0044), and the README's pictures of Blip.
 // It's a developer tool, not shipped.
 //
 // The icon is Blip's art with no state dot, at every size Windows asks for,

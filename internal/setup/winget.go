@@ -15,7 +15,7 @@ import (
 
 // winget installs Blip into its own package folder and replaces or deletes
 // the files there on upgrade and uninstall. Windows won't allow that while
-// blip-tray.exe is running from there, so winget would fail (TODO061).
+// blip-tray.exe is running from there, so winget would fail (TODO_0061).
 //
 // Instead, a tray started from winget's folder copies itself to Blip's home
 // folder (%LOCALAPPDATA%\Blip, where zip installs run it too), remembers
@@ -109,7 +109,7 @@ func WingetTray() string {
 // AfterWingetUninstall undoes what `blip install` set up, once winget has
 // uninstalled Blip: winget deletes its own files but can't run Blip's
 // uninstall, so the hooks would be left running a blip.exe that's gone
-// (TODO062). It removes the hooks (backing settings.json up first), Start
+// (TODO_0062). It removes the hooks (backing settings.json up first), Start
 // with Windows and Blip's saved settings. The caller deletes the session
 // status files once the tray has closed (it would recreate them before).
 //
