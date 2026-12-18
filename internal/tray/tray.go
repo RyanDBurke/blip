@@ -23,8 +23,8 @@ const ClassName = "BlipTrayWindow"
 const (
 	// maxIcons is how many tray icons Blip shows with One icon per session
 	// ticked (TODO_0050): one per session up to this, and the last one
-	// shows the rest when there are more.
-	maxIcons   = 3
+	// shows the rest when there are more. Raised from 3 to 5 (TODO_0076).
+	maxIcons   = 5
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
 	wmRefresh  = win.WM_APP + 2 // posted by the watcher: sessions may have changed
 	pulseTimer = 1              // timer ID for the blinking dots

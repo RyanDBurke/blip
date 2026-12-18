@@ -20,6 +20,8 @@ func TestLayout(t *testing.T) {
 	c := s("c", 3, session.Needs)
 	d := s("d", 4, session.Done)
 	e := s("e", 5, session.Working)
+	f := s("f", 6, session.Needs)
+	g := s("g", 7, session.Done)
 	unknown := Entry{ID: "u", Title: "u", State: session.Ready} // no claude.exe found
 	twin := Entry{ID: "b2", Title: "b2", State: session.Done, Started: b.Started}
 
@@ -37,6 +39,11 @@ func TestLayout(t *testing.T) {
 		{"too many: the last icon shows the newest, most urgent first", []Entry{c, e, b, a, d}, 3,
 			[]string{"a", "b", "c,e,d"}},
 		{"one more than icons", []Entry{c, b, a, d}, 3, []string{"a", "b", "c,d"}},
+		// The tray's limit (TODO_0076).
+		{"five icons, five sessions: one each", []Entry{c, e, b, a, d}, 5, []string{"a", "b", "c", "d", "e"}},
+		{"five icons, three sessions", []Entry{c, b, a}, 5, []string{"a", "b", "c", "-", "-"}},
+		{"five icons, seven sessions: the last shows the newest three", []Entry{c, f, e, b, a, d, g}, 5,
+			[]string{"a", "b", "c", "d", "f,e,g"}},
 		{"one icon shows everything", []Entry{c, b, a}, 1, []string{"c,b,a"}},
 		{"one icon, one session", []Entry{b}, 1, []string{"b"}},
 		{"unknown start time counts as oldest", []Entry{b, unknown}, 3, []string{"u", "b", "-"}},

@@ -25,7 +25,7 @@ const (
 	blipKey = `Software\Blip`
 	// pinnedValue records that Blip pinned his first tray icon once, so if
 	// the user later moves it back into the ^ overflow, it stays there. The
-	// other icons (TODO_0050) have their own: PinnedOnce2, PinnedOnce3.
+	// other icons (TODO_0050) have their own: PinnedOnce2 to PinnedOnce5.
 	pinnedValue = "PinnedOnce"
 )
 
