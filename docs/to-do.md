@@ -5,7 +5,7 @@ The single list of what's open, shelved, obsolete and done. `CLAUDE.md` says whe
 ## How IDs work
 
 - Every task has a permanent ID: `TODO_` + four digits, e.g. `TODO_0014` (older commits use `TODO014`).
-- **Next free ID: `TODO_0087`.** Use it for the next new task, then bump this line. (`TODO_0074` and `TODO_0075` were taken by tasks on their own branches.)
+- **Next free ID: `TODO_0088`.** Use it for the next new task, then bump this line. (`TODO_0074` and `TODO_0075` were taken by tasks on their own branches.)
 - IDs are never reused or renumbered. A task keeps its ID when it moves to Shelved, Obsolete or Done.
 - Reference IDs in code comments above the relevant code, in commit messages, and in `docs/plan.md`:
   ```go
@@ -25,6 +25,7 @@ Format: `- [ ] TODO_#### task` (open) · `- [x] TODO_#### task (YYYY-MM-DD)` (do
 
 ### README (branch `readme-updates`, from `main`)
 - [ ] TODO_0072 The README's top picture shows Blip with a blinking green dot instead of Blip with no dot (user, 2026-12-18; first yellow like the tray's working dot, then changed to green and blinking 10% less often). An animated GIF, which GitHub plays in a README: `docs/readme-images/blip.gif`, made by `tools/appicon` with Go's `image/gif` (no new dependency). The art is only fully opaque or fully transparent pixels in a few colors, so a GIF shows it exactly. Two frames, done's green and a dim green (`#21602D`, about half brightness like the tray's dim yellow and red; the tray's green never blinks, so it has no dim color of its own), 560 ms each (10% fewer blinks than the tray's 500 ms, rounded to GIF's hundredths of a second), looping forever; 384 px shown at 192 px, like the old still. The still `docs/readme-images/blip.png` is no longer made and was deleted. The tray is unchanged. **Built 2026-12-18:** the GIF's bright frame matches `state-done.png` pixel for pixel; only the dot's 36 inner pixels change between frames; gofmt, vet and staticcheck clean. **Left:** the maintainer checks it on GitHub (playing, in light and dark mode) once pushed.
+- [ ] TODO_0087 Short GIF demos in the README showing how Blip works (user, 2026-12-18). Proposed, not yet agreed: three clips in `docs/readme-images/` (a session going yellow, red, green; clicking a dot to open its session; the hover popup and right-click menu), recorded with ScreenToGif, with made-up session names.
 
 ### Art
 - [ ] TODO_0015 **User:** make a hand-tuned 16×16 version, `assets/icons/16/blip.png`. The 24×24 art is final (TODO_0014, done); until a 16×16 exists, the app trims the 24×24 art's empty margin and scales it down for 16 px tray icons (plan 4.5).
