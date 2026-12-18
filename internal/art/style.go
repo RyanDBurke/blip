@@ -5,13 +5,13 @@ import (
 	"image/color"
 )
 
-// Style is how the tray icon looks (TODO_0065): Blip with the state dot in
-// the corner, or just one large dot.
+// Style is how the tray icon looks (TODO_0065): just one large dot, the
+// default (TODO_0071), or Blip with the state dot in the corner.
 type Style int
 
 const (
-	BlipAndDot Style = iota // Blip's art, the dot in the bottom-right corner
-	DotOnly                 // one round dot filling the icon
+	DotOnly    Style = iota // one round dot filling the icon
+	BlipAndDot              // Blip's art, the dot in the bottom-right corner
 )
 
 // RenderStyle draws one finished icon in the given style.

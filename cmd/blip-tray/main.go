@@ -135,8 +135,8 @@ func main() {
 	if err != nil {
 		logfile.Printf("%v", err)
 	}
-	// The icons in either style: Blip with the dot, or just the dot (picked
-	// in the tray's menu, TODO_0065).
+	// The icons in either style: just the dot, or Blip with the dot (picked
+	// in the tray's menu, TODO_0065, TODO_0071).
 	size := win.SmallIconSize()
 	makeIcons := func(style art.Style) (*art.Icons, error) {
 		return art.NewIcons(sources, size, art.DefaultRing, style)

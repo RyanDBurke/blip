@@ -23,7 +23,7 @@ const (
 	menuClear
 	menuIcons
 	menuStartup
-	menuDotOnly
+	menuShowBlip
 	menuSession = 100
 )
 
@@ -74,11 +74,11 @@ func fullMenu() {
 	}
 	win.AppendMenu(menu, clearFlags, menuClear, "Clear finished")
 	win.AppendMenu(menu, win.MF_STRING, menuIcons, "Open icons folder")
-	dotFlags := uint32(win.MF_STRING)
-	if setup.DotOnly() {
-		dotFlags |= win.MF_CHECKED
+	blipFlags := uint32(win.MF_STRING)
+	if setup.ShowBlip() {
+		blipFlags |= win.MF_CHECKED
 	}
-	win.AppendMenu(menu, dotFlags, menuDotOnly, "Show only the dot")
+	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip")
 	startupFlags := uint32(win.MF_STRING)
 	if setup.StartsWithWindows(state.exe) {
 		startupFlags |= win.MF_CHECKED
@@ -93,8 +93,8 @@ func fullMenu() {
 		refresh()
 	case menuIcons:
 		openFolder(state.iconsDir)
-	case menuDotOnly:
-		setDotOnly(!setup.DotOnly())
+	case menuShowBlip:
+		setShowBlip(!setup.ShowBlip())
 	case menuStartup:
 		on := !setup.StartsWithWindows(state.exe)
 		if err := setup.SetStartWithWindows(state.exe, on); err != nil {
@@ -105,17 +105,17 @@ func fullMenu() {
 	}
 }
 
-// setDotOnly switches the tray icon between Blip with the dot and just the
-// dot (TODO_0065): it remembers the choice, builds the new icons and swaps
-// them in at once. If the icons can't be built, the old ones stay.
-func setDotOnly(on bool) {
-	if err := setup.SetDotOnly(on); err != nil {
-		logfile.Printf("show only the dot (%v): %v", on, err)
+// setShowBlip switches the tray icon between just the dot and Blip with the
+// dot (TODO_0065, TODO_0071): it remembers the choice, builds the new icons
+// and swaps them in at once. If the icons can't be built, the old ones stay.
+func setShowBlip(on bool) {
+	if err := setup.SetShowBlip(on); err != nil {
+		logfile.Printf("show blip (%v): %v", on, err)
 		return
 	}
-	style := art.BlipAndDot
+	style := art.DotOnly
 	if on {
-		style = art.DotOnly
+		style = art.BlipAndDot
 	}
 	icons, err := state.makeIcons(style)
 	if err != nil {

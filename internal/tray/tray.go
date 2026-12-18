@@ -62,16 +62,17 @@ var state struct {
 }
 
 // MakeIcons builds the tray's icons in a style. The tray calls it at start,
-// and again when the user switches between Blip with the dot and just the
+// and again when the user switches between just the dot and Blip with the
 // dot (TODO_0065).
 type MakeIcons func(art.Style) (*art.Icons, error)
 
-// iconStyle is the style the user has picked in the menu.
+// iconStyle is the style the user has picked in the menu: just the dot
+// unless they've ticked Show Blip (TODO_0071).
 func iconStyle() art.Style {
-	if setup.DotOnly() {
-		return art.DotOnly
+	if setup.ShowBlip() {
+		return art.BlipAndDot
 	}
-	return art.BlipAndDot
+	return art.DotOnly
 }
 
 // Run shows Blip in the tray, keeps it in step with src, and blocks until the

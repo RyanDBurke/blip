@@ -20,20 +20,20 @@
 
 ## What the dot means
 
-A colored dot in Blip's corner shows the most urgent state across all your sessions:
+Blip shows a colored dot in your taskbar for the most urgent state across all your sessions. Prefer the dog? Turn on **Show Blip** (right-click) to see Blip with the dot in his corner instead.
 
-| Blip | Dot | State | Meaning |
-|:---:|---|---|---|
-| <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> | <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> red, blinking | **needs you** | A permission prompt, a question or a plan is waiting for you |
-| <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> | <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> yellow, blinking | **working** | Claude is busy |
-| <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> | <img src="docs/images/dot-done.png" width="24" alt="Green dot"> green | **done** / **stopped** | The turn finished, or you pressed Esc |
-| <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> | <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> gray | **sleeping** | No Claude Code sessions are open |
+| Dot | State | Meaning | With Show Blip |
+|---|---|---|:---:|
+| <img src="docs/images/dot-needs.png" width="24" alt="Red dot"> red, blinking | **needs you** | A permission prompt, a question or a plan is waiting for you | <img src="docs/images/state-needs.png" width="48" alt="Blip with a red dot"> |
+| <img src="docs/images/dot-working.png" width="24" alt="Yellow dot"> yellow, blinking | **working** | Claude is busy | <img src="docs/images/state-working.png" width="48" alt="Blip with a yellow dot"> |
+| <img src="docs/images/dot-done.png" width="24" alt="Green dot"> green | **done** / **stopped** | The turn finished, or you pressed Esc | <img src="docs/images/state-done.png" width="48" alt="Blip with a green dot"> |
+| <img src="docs/images/dot-sleeping.png" width="24" alt="Gray dot"> gray | **sleeping** | No Claude Code sessions are open | <img src="docs/images/state-sleeping.png" width="48" alt="Blip with a gray dot"> |
 
 ## Using Blip
 
 - **Hover** over Blip to see each session on its own line, most urgent first, e.g. `[blip]: needs you`.
 - **Left-click** to bring a session's window to the front. With several sessions, pick one from the menu.
-- **Right-click** for your sessions and Blip's options: **Show only the dot** swaps Blip for one large dot in the same colours, and **Start with Windows** starts Blip when you sign in.
+- **Right-click** for your sessions and Blip's options: **Show Blip** swaps the dot for Blip with a small dot in his corner, in the same colours, and **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 
