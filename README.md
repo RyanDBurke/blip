@@ -74,7 +74,7 @@ blip install
 
 ## Uninstall
 
-In a terminal:
+Open **Settings → Apps → Installed apps**, find **Blip**, and choose **Uninstall**. Or, in a terminal:
 
 ```powershell
 & "$env:LOCALAPPDATA\Blip\blip.exe" uninstall
@@ -82,7 +82,7 @@ In a terminal:
 
 (With winget: `blip uninstall`, then `winget uninstall RyanDBurke.Blip`.)
 
-It shows what it will remove and asks first. It removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry, and its status files, and closes Blip. Then delete `%LOCALAPPDATA%\Blip` to remove the programs too.
+Either way, a window shows what will be removed and asks first. It removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder once it's done.
 
 `install` and `uninstall` both accept `--yes` to skip the question.
 

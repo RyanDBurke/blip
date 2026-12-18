@@ -4,11 +4,12 @@
 //
 //	blip hook        called by Claude Code's hooks; reads the event on stdin
 //	blip install [--yes]     copy Blip to %LOCALAPPDATA%\Blip, add its hooks
-//	blip uninstall [--yes]   remove everything Blip added
+//	blip uninstall [--yes]   remove everything Blip added, and its folder
 //	blip version     print the version
 //
 // Double-clicked in File Explorer (no arguments, a console window of its
-// own), it runs install and waits for Enter before the window closes.
+// own), it runs install and waits for Enter before the window closes. Run
+// from Settings → Apps → Installed apps, uninstall waits for Enter too.
 package main
 
 import (
@@ -32,7 +33,7 @@ const usage = `Blip shows the state of your Claude Code sessions in the Windows 
 Usage:
   blip hook        called by Claude Code's hooks (reads the event on stdin)
   blip install     install Blip and add its hooks to Claude Code (asks first)
-  blip uninstall   remove everything Blip added (asks first)
+  blip uninstall   remove everything Blip added, and its folder (asks first)
   --yes            with install or uninstall: don't ask
   blip version     print the version
 
@@ -87,8 +88,7 @@ func runHook() {
 func doubleClicked() {
 	fmt.Printf("Blip %s\n\n", version)
 	code := runSetup("install", nil)
-	fmt.Print("\nPress Enter to close this window.")
-	bufio.NewReader(os.Stdin).ReadString('\n')
+	waitForEnter()
 	os.Exit(code)
 }
 
@@ -120,15 +120,29 @@ func runSetup(cmd string, args []string) int {
 		In:       os.Stdin,
 		Out:      os.Stdout,
 		Now:      time.Now(),
+		Version:  version,
 		System:   true,
 	}
 	run := setup.Install
 	if cmd == "uninstall" {
 		run = setup.Uninstall
 	}
+	code := 0
 	if err := run(o); err != nil {
 		fmt.Fprintf(os.Stderr, "blip %s: %v\n", cmd, err)
-		return 1
+		code = 1
 	}
-	return 0
+	// Uninstall from Settings → Apps → Installed apps opens blip.exe in a
+	// console window of its own, which would close before the result could
+	// be read. (Not with --yes: something may be running it unattended.)
+	if cmd == "uninstall" && !yes && win.OwnConsole() {
+		waitForEnter()
+	}
+	return code
+}
+
+// waitForEnter keeps a console window of blip.exe's own open until Enter.
+func waitForEnter() {
+	fmt.Print("\nPress Enter to close this window.")
+	bufio.NewReader(os.Stdin).ReadString('\n')
 }

@@ -30,9 +30,37 @@ type Options struct {
 	In       io.Reader // where the y/N answer is read from
 	Out      io.Writer // where everything is printed
 	Now      time.Time // names the backup file
+	Version  string    // Blip's version, for Installed apps
 
-	// System lets uninstall touch the registry and stop the running tray.
+	// System lets install and uninstall touch the registry, stop and start
+	// the tray, and (uninstall) delete DataDir after blip.exe exits.
 	System bool
+}
+
+// listsApp reports whether install adds Blip to Installed apps: not for
+// winget installs, which winget lists itself.
+func (o Options) listsApp(blipExe string) bool {
+	return o.System && !managedByWinget(filepath.Dir(blipExe))
+}
+
+// updateAppEntry adds or updates Blip's entry in Installed apps after an
+// install, or (winget) removes an older zip install's entry so Blip isn't
+// listed twice. Failing isn't fatal: Blip works without the entry.
+func (o Options) updateAppEntry(blipExe string) {
+	if !o.System {
+		return
+	}
+	if !o.listsApp(blipExe) {
+		unregisterApp()
+		return
+	}
+	added, err := registerApp(filepath.Dir(blipExe), o.Version, o.Now)
+	switch {
+	case err != nil:
+		fmt.Fprintf(o.Out, "Couldn't list Blip in Settings → Apps → Installed apps: %v\n", err)
+	case added:
+		fmt.Fprintln(o.Out, "Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.")
+	}
 }
 
 // Install copies Blip's programs to the install folder (DataDir) if they're
@@ -64,6 +92,7 @@ func Install(o Options) error {
 	changeHooks := !exists || !bytes.Equal(before, after)
 	if !changeHooks && len(copies) == 0 {
 		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)
+		o.updateAppEntry(blipExe) // installs from before Blip was listed get listed now
 		return nil
 	}
 
@@ -86,6 +115,9 @@ func Install(o Options) error {
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(blipExe))
 	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
+	if o.listsApp(blipExe) {
+		fmt.Fprintln(w, "  Listed in:       Settings → Apps → Installed apps (uninstall from there)")
+	}
 	fmt.Fprintln(w)
 
 	question := "Install Blip?"
@@ -129,6 +161,7 @@ func Install(o Options) error {
 	} else {
 		fmt.Fprintln(w, "Done.")
 	}
+	o.updateAppEntry(blipExe)
 	if len(copies) > 0 && !managedByWinget(src) {
 		fmt.Fprintf(w, "You can delete %s now; Blip runs from %s.\n", src, o.DataDir)
 	}
@@ -176,8 +209,9 @@ func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bo
 }
 
 // Uninstall removes everything Blip added: its hooks, its Start with Windows
-// entry and its saved settings, and stops the tray and clears its status
-// files. Its programs and custom icons stay; it says how to remove those.
+// entry, its saved settings and its Installed apps entry; it closes the tray,
+// and deletes Blip's folder (DataDir: the programs, status files and log)
+// once blip.exe has exited. Without System, only the hooks and status files.
 func Uninstall(o Options) error {
 	before, exists, err := readSettings(o.Settings)
 	if err != nil {
@@ -192,7 +226,10 @@ func Uninstall(o Options) error {
 	hasHooks := exists && hasBlipHooks(before)
 	startEntry := o.System && hasStartEntry()
 	savedSettings := o.System && hasBlipKey()
+	listed := o.System && appRegistered()
 	sessions := filepath.Join(o.DataDir, "sessions")
+	_, statErr := os.Stat(o.DataDir)
+	deleteFolder := o.System && statErr == nil && canDeleteDataDir(o.DataDir)
 
 	w := o.Out
 	fmt.Fprintln(w, "Blip will:")
@@ -210,10 +247,18 @@ func Uninstall(o Options) error {
 	if savedSettings {
 		fmt.Fprintf(w, `  - remove its saved settings (HKCU\%s)`+"\n", blipKey)
 	}
+	if listed {
+		fmt.Fprintln(w, "  - remove Blip from Settings → Apps → Installed apps")
+	}
 	if o.System {
 		fmt.Fprintln(w, "  - close Blip in the tray")
 	}
-	fmt.Fprintf(w, "  - delete its session status files (%s)\n", sessions)
+	if deleteFolder {
+		fmt.Fprintf(w, "  - delete its folder, %s, with everything in it\n", o.DataDir)
+		fmt.Fprintln(w, "    (its programs, session status files and log)")
+	} else {
+		fmt.Fprintf(w, "  - delete its session status files (%s)\n", sessions)
+	}
 	fmt.Fprintln(w)
 
 	if !o.confirm("Uninstall Blip?") {
@@ -233,17 +278,31 @@ func Uninstall(o Options) error {
 	if savedSettings {
 		errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, blipKey))
 	}
+	if listed {
+		errs = append(errs, unregisterApp())
+	}
 	if o.System {
 		stopTray()
 	}
 	errs = append(errs, os.RemoveAll(sessions))
+	if deleteFolder {
+		errs = append(errs, deleteAfterExit(o.DataDir))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "Done. Open Claude Code sessions stop reporting to Blip right away.")
-	fmt.Fprintf(w, "To remove the programs and any custom icons too, delete %s\n", o.DataDir)
+	if deleteFolder {
+		fmt.Fprintf(w, "%s is deleted as soon as this program closes.\n", o.DataDir)
+	} else {
+		fmt.Fprintf(w, "To remove the programs too, delete %s\n", o.DataDir)
+	}
 	if dir := filepath.Dir(o.BlipExe); !strings.EqualFold(filepath.Clean(dir), filepath.Clean(o.DataDir)) {
-		fmt.Fprintf(w, "and %s (where blip.exe is).\n", dir)
+		if managedByWinget(dir) {
+			fmt.Fprintln(w, "To remove the program itself: winget uninstall RyanDBurke.Blip")
+		} else {
+			fmt.Fprintf(w, "blip.exe itself is in %s; delete that too if you like.\n", dir)
+		}
 	}
 	return nil
 }
