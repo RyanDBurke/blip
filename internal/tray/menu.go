@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"os"
 	"strings"
 
 	"golang.org/x/sys/windows"
@@ -20,20 +19,20 @@ const menuFlags = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | w
 // they're listed.
 const (
 	menuExit = 1 + iota
-	menuClear
-	menuIcons
 	menuStartup
 	menuShowBlip
 	menuPerSession
-	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
+	menuBlink   = 10 // the Enable blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
 )
 
-// blinkLabels names each color in the Blinking dots submenu (TODO_0075).
+// blinkLabels names each color in the Enable blinking dots submenu and the
+// state it stands for, worded as in the hover text (TODO_0075, TODO_0077).
+// Green is also the color of STOPPED.
 var blinkLabels = map[setup.Color]string{
-	setup.Green:  "Green (done)",
-	setup.Yellow: "Yellow (working)",
-	setup.Red:    "Red (needs you)",
+	setup.Green:  "Green Dot: DONE",
+	setup.Yellow: "Yellow Dot: THINKING",
+	setup.Red:    "Red Dot: NEEDS YOUR INPUT",
 }
 
 // maxMenuTitle is how many characters of a title a menu shows.
@@ -77,22 +76,17 @@ func fullMenu() {
 	defer win.DestroyMenu(menu)
 
 	if len(entries) > 0 {
+		// Windows menus have no real headings: a greyed item stands in.
+		win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions")
 		addSessions(menu, entries)
 		win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
 	}
-	clearFlags := uint32(win.MF_GRAYED)
-	for _, e := range entries {
-		if overview.Finished(e.State) {
-			clearFlags = win.MF_STRING
-		}
-	}
-	win.AppendMenu(menu, clearFlags, menuClear, "Clear finished")
-	win.AppendMenu(menu, win.MF_STRING, menuIcons, "Open icons folder")
+	win.AppendMenu(menu, win.MF_GRAYED, 0, "Settings")
 	blipFlags := uint32(win.MF_STRING)
 	if setup.ShowBlip() {
 		blipFlags |= win.MF_CHECKED
 	}
-	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip")
+	win.AppendMenu(menu, blipFlags, menuShowBlip, "Show Blip and Dot")
 	perSessionFlags := uint32(win.MF_STRING)
 	if state.perSession {
 		perSessionFlags |= win.MF_CHECKED
@@ -108,11 +102,6 @@ func fullMenu() {
 	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
 
 	switch cmd := pick(menu, entries); cmd {
-	case menuClear:
-		state.src.ClearFinished()
-		refresh()
-	case menuIcons:
-		openFolder(state.iconsDir)
 	case menuShowBlip:
 		setShowBlip(!setup.ShowBlip())
 	case menuPerSession:
@@ -132,7 +121,7 @@ func fullMenu() {
 	}
 }
 
-// addBlinkMenu adds the Blinking dots submenu: a ticked item for each dot
+// addBlinkMenu adds the Enable blinking dots submenu: a ticked item for each dot
 // color that blinks (TODO_0075). Destroying menu destroys it too.
 func addBlinkMenu(menu windows.Handle) {
 	sub, err := win.CreatePopupMenu()
@@ -146,7 +135,7 @@ func addBlinkMenu(menu windows.Handle) {
 		}
 		win.AppendMenu(sub, flags, uintptr(menuBlink+i), blinkLabels[c])
 	}
-	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Blinking dots") != nil {
+	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Enable blinking dots") != nil {
 		win.DestroyMenu(sub)
 	}
 }
@@ -255,14 +244,6 @@ func focusSession(pid uint32) {
 // letter as a keyboard shortcut.
 func menuText(s string) string {
 	return strings.ReplaceAll(s, "&", "&&")
-}
-
-// openFolder opens a folder in File Explorer, creating it first if needed.
-func openFolder(dir string) {
-	if dir == "" || os.MkdirAll(dir, 0o755) != nil {
-		return
-	}
-	windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(dir), nil, nil, windows.SW_SHOWNORMAL)
 }
 
 // pinOnce puts each of Blip's icons on the taskbar, next to the ^ overflow,

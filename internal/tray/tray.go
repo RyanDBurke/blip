@@ -32,12 +32,11 @@ const (
 	pulseMs    = 500            // time per pulse frame
 )
 
-// Source is where the tray gets its sessions. Entries and ClearFinished are
-// called on the tray's own thread; Watch runs on its own goroutine and calls
-// changed whenever Entries may give a new answer, and at least once a second.
+// Source is where the tray gets its sessions. Entries is called on the
+// tray's own thread; Watch runs on its own goroutine and calls changed whenever
+// Entries may give a new answer, and at least once a second.
 type Source interface {
 	Entries() []overview.Entry // every session, most urgent first
-	ClearFinished()            // drop the sessions that are done or stopped
 	Watch(changed func())
 }
 
@@ -72,8 +71,7 @@ var state struct {
 	// after a crash or restart. Its tray starts empty, so we add the icons again.
 	taskbarCreated uint32
 
-	exe      string // this program, for Start with Windows and pinning
-	iconsDir string // the custom art folder the menu opens
+	exe string // this program, for Start with Windows and pinning
 }
 
 // MakeIcons builds the tray's icons in a style. The tray calls it at start,
@@ -82,7 +80,7 @@ var state struct {
 type MakeIcons func(art.Style) (*art.Icons, error)
 
 // iconStyle is the style the user has picked in the menu: just the dot
-// unless they've ticked Show Blip (TODO_0071).
+// unless they've ticked Show Blip and Dot (TODO_0071).
 func iconStyle() art.Style {
 	if setup.ShowBlip() {
 		return art.BlipAndDot
@@ -92,8 +90,7 @@ func iconStyle() art.Style {
 
 // Run shows Blip in the tray, keeps him in step with src, and blocks until the
 // user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-// iconsDir is the custom art folder, for the menu's "Open icons folder".
-func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
+func Run(makeIcons MakeIcons, src Source) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
@@ -129,7 +126,7 @@ func Run(makeIcons MakeIcons, src Source, iconsDir string) error {
 	if err != nil {
 		return err
 	}
-	state.hwnd, state.src, state.iconsDir = hwnd, src, iconsDir
+	state.hwnd, state.src = hwnd, src
 	state.exe, _ = os.Executable()
 	state.perSession = setup.IconPerSession()
 	state.blink = map[setup.Color]bool{}

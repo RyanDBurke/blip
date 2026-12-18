@@ -77,7 +77,7 @@ func label(s session.State) string {
 	case session.Done:
 		return "DONE"
 	case session.Stopped:
-		return "stopped"
+		return "STOPPED"
 	}
 	return "ready"
 }
@@ -219,21 +219,4 @@ func (r *Reader) title(s session.Status) string {
 		return filepath.Base(s.Cwd)
 	}
 	return "session " + s.SessionID[:min(8, len(s.SessionID))]
-}
-
-// Finished reports whether a session has nothing left to do until the user
-// sends another prompt.
-func Finished(s session.State) bool {
-	return s == session.Done || s == session.Stopped
-}
-
-// ClearFinished removes the sessions that are done or stopped, so they drop
-// out of Blip. A cleared session comes back with its next hook event, e.g.
-// when the user sends it another prompt.
-func (r *Reader) ClearFinished() {
-	for _, e := range r.Entries() {
-		if Finished(e.State) {
-			session.Remove(r.Dir, e.ID)
-		}
-	}
 }
