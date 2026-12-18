@@ -20,6 +20,21 @@
   <img src="docs/readme-images/demo.gif" width="800" alt="A prompt is sent to Claude Code and Blip's dot in the taskbar blinks yellow. It turns red when Claude asks a question, yellow again once it's answered, and green when Claude is done.">
 </p>
 
+## Table of contents
+
+- [What the dot means](#what-the-dot-means)
+- [Using Blip](#using-blip)
+- [Requirements](#requirements)
+- [Install](#install)
+  - [With winget (recommended)](#with-winget-recommended)
+  - [From GitHub Releases](#from-github-releases)
+  - [What installing changes](#what-installing-changes)
+- [Uninstall](#uninstall)
+- [How it works / Privacy](#how-it-works--privacy)
+- [Troubleshooting](#troubleshooting)
+- [For developers](#for-developers)
+- [License](#license)
+
 ---
 
 ## What the dot means
@@ -61,7 +76,21 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 There's nothing else to install: Blip is two small programs with no runtime.
 
-## Install from GitHub Releases
+## Install
+
+### With winget (recommended)
+
+*Coming soon: Blip is waiting to be approved for the winget catalog. Until then, install it [from GitHub Releases](#from-github-releases).*
+
+In a terminal:
+
+```powershell
+winget install RyanDBurke.Blip
+```
+
+That's the whole install. winget doesn't ask before it adds Blip's hooks to Claude Code's settings; see [what it changes](#what-installing-changes).
+
+### From GitHub Releases
 
 1. Download the zip for your PC from the [latest release](https://github.com/RyanDBurke/blip/releases):
    - `Blip-<version>-x64.zip` for most PCs
@@ -69,40 +98,35 @@ There's nothing else to install: Blip is two small programs with no runtime.
 2. Unzip it anywhere and double-click **`blip.exe`**.
 3. Blip shows what it will change and asks before changing anything. Type `y` and press Enter.
 
-That's it. Blip copies itself to `%LOCALAPPDATA%\Blip`, so you can delete the zip and the unzipped folder afterward. It adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
+You can delete the zip and the unzipped folder afterward.
 
-### "Windows protected your PC"
-
-Blip isn't code-signed yet, so Windows SmartScreen may warn you the first time you run it. Click **More info** → **Run anyway**. You can check your download against `SHA256SUMS.txt` on the release page:
+**If you see "Windows protected your PC":** Blip isn't code-signed, so Windows SmartScreen may warn you the first time you run it. Click **More info** → **Run anyway**. You can check your download against `SHA256SUMS.txt` on the release page:
 
 ```powershell
 Get-FileHash .\Blip-<version>-x64.zip
 ```
 
-## Install with winget
+### What installing changes
 
-*Coming soon.* Once Blip is in the winget catalog, in a terminal:
-
-```powershell
-winget install RyanDBurke.Blip
-blip install
-```
-
-(`winget install blip` also works, but winget may ask you to choose, because an unrelated Store app has a similar name.)
+Blip copies itself to `%LOCALAPPDATA%\Blip` and adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
 
 ## Uninstall
 
-Open **Settings → Apps → Installed apps**, find **Blip**, and choose **Uninstall**. Or, in a terminal:
+If you installed with winget, in a terminal:
+
+```powershell
+winget uninstall RyanDBurke.Blip
+```
+
+However you installed, you can also open **Settings → Apps → Installed apps**, find **Blip**, and choose **Uninstall**. Or, in a terminal:
 
 ```powershell
 & "$env:LOCALAPPDATA\Blip\blip.exe" uninstall
 ```
 
-(With winget: `blip uninstall`, then `winget uninstall RyanDBurke.Blip`. If you only run `winget uninstall`, Blip removes its hooks itself: within a minute if it's running, otherwise at your next sign-in.)
+Uninstalling removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder once it's done. A window shows what will be removed and asks first, except with winget, which doesn't ask.
 
-Either way, a window shows what will be removed and asks first. It removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder once it's done.
-
-`install` and `uninstall` both accept `--yes` to skip the question.
+Run from a terminal, `blip.exe install` and `blip.exe uninstall` both accept `--yes` to skip the question.
 
 ## How it works / Privacy
 
