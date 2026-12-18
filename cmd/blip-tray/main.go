@@ -129,15 +129,16 @@ func main() {
 	if err != nil {
 		logfile.Printf("%v", err)
 	}
-	icons, err := art.NewIcons(sources, win.SmallIconSize(), art.DefaultRing)
-	if err != nil {
-		fatal(err)
+	// The icons in either style: Blip with the dot, or just the dot (picked
+	// in the tray's menu, TODO_0065).
+	size := win.SmallIconSize()
+	makeIcons := func(style art.Style) (*art.Icons, error) {
+		return art.NewIcons(sources, size, art.DefaultRing, style)
 	}
-	defer icons.Destroy()
 
 	// The tray shows every session's status file, kept current as they change.
 	sessions := &overview.Reader{Dir: session.Dir()}
-	if err := tray.Run(icons, sessions, iconsDir); err != nil {
+	if err := tray.Run(makeIcons, sessions, iconsDir); err != nil {
 		fatal(err)
 	}
 	if uninstalled.Load() {

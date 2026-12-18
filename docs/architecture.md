@@ -38,7 +38,7 @@ blip/
 │   ├── transcript/      titles and interrupt detection from Claude Code history files
 │   ├── overview/        all sessions → one icon state + hover text; watches the sessions folder
 │   ├── tray/            hidden window, message loop, tray icon, menus, timers
-│   ├── art/             art → Windows icons: trim, scale, state dot; custom overrides
+│   ├── art/             art → Windows icons: trim, scale, state dot; dot-only style; custom overrides
 │   ├── focus/           find and focus the right terminal window
 │   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
@@ -101,7 +101,7 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
 - Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
 - **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code). It can't switch Windows Terminal tabs.
-- **Registry:** Blip's own settings live under `HKCU\Software\Blip`. Pinning sets `IsPromoted` in `HKCU\Control Panel\NotifyIconSettings` **once** (first run) so a later choice by the user sticks. Start with Windows is the `Blip` value under `HKCU\...\CurrentVersion\Run`.
+- **Registry:** Blip's own settings live under `HKCU\Software\Blip`: `PinnedOnce`, `WingetTray`, and `DotOnly` (1 = the menu's **Show only the dot**, TODO_0065; missing = Blip with the dot). The tray rebuilds its icons when that changes, without a restart. Pinning sets `IsPromoted` in `HKCU\Control Panel\NotifyIconSettings` **once** (first run) so a later choice by the user sticks. Start with Windows is the `Blip` value under `HKCU\...\CurrentVersion\Run`.
 - The tray re-adds its icon on the `TaskbarCreated` broadcast (Explorer restarted) and retries on a timer if adding fails at startup.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
 - Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray`. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
