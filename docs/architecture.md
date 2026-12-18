@@ -15,11 +15,11 @@ Claude Code ──(event JSON on stdin)──▶ blip.exe hook
                       %LOCALAPPDATA%\Blip\sessions\<session-id>.json
                                             │ watches
                                             ▼
-                            blip-tray.exe ──▶ tray icon + hover text
+                            blip-tray.exe ──▶ tray icons + hover text
 ```
 
 - **`blip.exe`**: a console program. `blip hook` is run by Claude Code's hooks on every event; `blip install` and `blip uninstall` manage those hooks.
-- **`blip-tray.exe`**: a GUI program with no visible window. It owns the tray icon and reads the status files.
+- **`blip-tray.exe`**: a GUI program with no visible window. It owns the tray icons and reads the status files.
 - They talk only through the status files, never directly. Either can run without the other.
 
 ## Layout
@@ -36,8 +36,8 @@ blip/
 │   ├── hook/            parse a hook event, write the status file, start the tray
 │   ├── session/         status file format, atomic reads and writes
 │   ├── transcript/      titles and interrupt detection from Claude Code history files
-│   ├── overview/        all sessions → one icon state + hover text; watches the sessions folder
-│   ├── tray/            hidden window, message loop, tray icon, menus, timers
+│   ├── overview/        sessions → which tray icon shows which (Layout), each icon's state + hover text; watches the sessions folder
+│   ├── tray/            hidden window, message loop, tray icons, menus, timers
 │   ├── art/             art → Windows icons: the big dot (default); Blip with the state dot (trim, scale); custom overrides
 │   ├── focus/           find and focus the right terminal window
 │   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
@@ -101,8 +101,9 @@ setup, focus, transcript, session → win (as needed); setup also uses `x/sys/wi
 - The tray owns a **hidden top-level window**, never shown. Not a message-only window (`HWND_MESSAGE`): those can't receive the `TaskbarCreated` broadcast sent when Explorer restarts.
 - Whether a session's `claude.exe` is still running is checked by process ID **and start time** (`session.Running`), because Windows reuses process IDs. When unsure (access denied, PID unknown), assume it's running: only remove a session when sure.
 - **Finding a session's window** (`internal/focus`): attach to the `claude.exe` process's console (`AttachConsole`, only safe in `blip-tray`, which has no console of its own) and take the console window's **owner**: Windows Terminal owns each tab's hidden `PseudoConsoleWindow`. Else the console window itself (classic console), else the nearest parent process with a visible window (VS Code). It can't switch Windows Terminal tabs.
-- **Registry:** Blip's own settings live under `HKCU\Software\Blip`: `PinnedOnce`, `WingetTray`, and `ShowBlip` (1 = the menu's **Show Blip**: Blip with the dot in his corner; missing = just the dot, the default; TODO_0065, TODO_0071). The tray rebuilds its icons when that changes, without a restart. v0.4.0's `DotOnly` value (just the dot was opt-in then) is no longer read; uninstall still removes it with the key. Pinning sets `IsPromoted` in `HKCU\Control Panel\NotifyIconSettings` **once** (first run) so a later choice by the user sticks. Start with Windows is the `Blip` value under `HKCU\...\CurrentVersion\Run`; winget installs also add `BlipWingetCheck` there (the sign-in check, TODO_0064; see Installing).
-- The tray re-adds its icon on the `TaskbarCreated` broadcast (Explorer restarted) and retries on a timer if adding fails at startup.
+- **Registry:** Blip's own settings live under `HKCU\Software\Blip`: `PinnedOnce` (and `PinnedOnce2` to `PinnedOnce5` for the other icons), `WingetTray`, `ShowBlip` (1 = the menu's **Show Blip**: Blip with the dot in his corner; missing = just the dot, the default; TODO_0065, TODO_0071) and `SingleIcon` (1 = the menu's **One icon per session** unticked: one icon for all sessions; missing = an icon per session, the default; TODO_0050). The tray applies both at once, without a restart. v0.4.0's `DotOnly` value (just the dot was opt-in then) is no longer read; uninstall still removes it with the key. Pinning sets `IsPromoted` in `HKCU\Control Panel\NotifyIconSettings` **once** per icon (when Windows first records it) so a later choice by the user sticks: icon 1 is pinned; icons 2 to 5 copy icon 1's `IsPromoted`, so if the user moved Blip into the `^` overflow, they start there too. Start with Windows is the `Blip` value under `HKCU\...\CurrentVersion\Run`; winget installs also add `BlipWingetCheck` there (the sign-in check, TODO_0064; see Installing).
+- **One tray icon per session** (TODO_0050): up to 5 icons (`maxIcons` in `internal/tray`; 3 until TODO_0076), IDs (`uID`) 1–5, never more. Windows keys each icon's taskbar setting (`NotifyIconSettings`, by exe path and `UID`) and its place on the taskbar to its ID, so reusing the same few IDs keeps both: an icon removed and added again returns to its old place (checked 2026-12-18). Each new ID went to the left of the ones before, so they sit 5 | 4 | 3 | 2 | 1 from left to right. **Windows has no API to place a tray icon**; Blip only picks which session each ID shows. `overview.Layout` hands them out by age (`claude.exe`'s start time, then session ID), so the **newest session is on the left** (the user, 2026-12-18): icon 1 the oldest, icon 5 the newest; when a session closes, the newer ones move one icon along (to the right); with more than 5 sessions, icon 5 shows the newest ones together; with none, icon 1 shows Blip asleep, so the menu is always reachable. If the user drags the icons into another order, Windows keeps theirs and the newest-left order no longer holds. With **One icon per session** off, icon 1 shows everything (as before TODO_0050). Blinking icons share one timer and frame, so they blink together. With `NOTIFYICON_VERSION_4`, a click's `lParam` high word is the icon's ID, so a left-click opens that icon's session (a picker if it stands for several); a right-click on any icon shows the full menu.
+- The tray re-adds its icons on the `TaskbarCreated` broadcast (Explorer restarted). If adding one fails (say, the taskbar isn't ready at sign-in), the next refresh, at most a second later, tries again.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
 - Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray`. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
 
@@ -230,3 +231,5 @@ Tests of install, uninstall and winget behaviour on the maintainer's PC touch th
 - Shared anyway, since they're per-user registry keys: `HKCU\Software\Blip` (its `PinnedOnce` value is normally 1), `HKCU\...\Run\Blip`, `HKCU\...\Uninstall\Blip`. Read them before and put them back after. The tray is single-instance, so a test closes the real one.
 - Afterwards: `.\build.ps1`, then `& "$env:LOCALAPPDATA\Blip\blip.exe" install --yes` (build.ps1's install question gets no answer when run by an agent), and check the hooks in `~\.claude\settings.json` run `%LOCALAPPDATA%\Blip\blip.exe` and the tray runs from there.
 - What can't be automated (clicks in Settings, prompts typed by hand, the ARM64 laptop) is the maintainer's: give them numbered steps.
+- **Several sessions without opening them** (TODO_0050): write fake status files to `%LOCALAPPDATA%\Blip\sessions\` with no `claudePid` (the clean-up keeps those), as UTF-8 without a BOM (Windows PowerShell's `Set-Content -Encoding utf8` adds one; use `[IO.File]::WriteAllText` with `UTF8Encoding($false)`), and delete them afterwards. Give each a `cwd` (its title) and a `claudeStarted` (the order icons are handed out).
+- **Reading the tray without a screen:** UI Automation lists the taskbar's tray buttons (`Shell_TrayWnd`'s descendants) with their hover text as the name and their position, so an agent can check which icons show what. Once an icon's hover text has changed, its name there is the text it was added with followed by the current text (Windows' doing: Blip sends only the current text). Windows' records of each icon are in `HKCU\Control Panel\NotifyIconSettings` (`ExecutablePath`, `UID`, `IsPromoted`, `InitialTooltip`).

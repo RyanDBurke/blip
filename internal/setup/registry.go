@@ -4,6 +4,7 @@ package setup
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -22,10 +23,20 @@ const (
 
 	// blipKey is where Blip remembers its own settings.
 	blipKey = `Software\Blip`
-	// pinnedValue records that Blip pinned itself once, so if the user
-	// later moves it back into the ^ overflow, it stays there.
+	// pinnedValue records that Blip pinned his first tray icon once, so if
+	// the user later moves it back into the ^ overflow, it stays there. The
+	// other icons (TODO_0050) have their own: PinnedOnce2 to PinnedOnce5.
 	pinnedValue = "PinnedOnce"
 )
+
+// pinnedName is the value in HKCU\Software\Blip recording that tray icon uid
+// was pinned.
+func pinnedName(uid uint32) string {
+	if uid == 1 {
+		return pinnedValue
+	}
+	return fmt.Sprintf("%s%d", pinnedValue, uid)
+}
 
 // StartsWithWindows reports whether exe is set to start when the user signs in.
 func StartsWithWindows(exe string) bool {
@@ -54,17 +65,20 @@ func SetStartWithWindows(exe string, on bool) error {
 	return nil
 }
 
-// PinOnce moves exe's tray icon out of the ^ overflow onto the taskbar, the
-// first time only. It reports whether that's settled: true if it pinned the
-// icon now or did so before; false if Windows hasn't recorded the icon yet
-// (it does shortly after the icon first appears), so try again later.
-func PinOnce(exe string) bool {
+// PinOnce moves one of exe's tray icons (by its ID) out of the ^ overflow onto
+// the taskbar, the first time only. Icon 1, which Blip always has, is pinned.
+// The others, which show more sessions (TODO_0050), copy icon 1's setting
+// instead: if the user has moved Blip into the overflow, they go there too.
+// It reports whether that's settled: true if it set the icon now or did so
+// before; false if Windows hasn't recorded the icon yet (it does shortly
+// after the icon first appears), so try again later.
+func PinOnce(exe string, uid uint32) bool {
 	blip, _, err := registry.CreateKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return true // can't remember it, so don't keep trying
 	}
 	defer blip.Close()
-	if done, _, err := blip.GetIntegerValue(pinnedValue); err == nil && done == 1 {
+	if done, _, err := blip.GetIntegerValue(pinnedName(uid)); err == nil && done == 1 {
 		return true
 	}
 
@@ -73,28 +87,72 @@ func PinOnce(exe string) bool {
 		return false
 	}
 	defer icons.Close()
-	names, err := icons.ReadSubKeyNames(-1)
-	if err != nil {
+	keys := iconKeys(icons, exe)
+	if len(keys[uid]) == 0 {
 		return false
 	}
+	promoted := uint64(1)
+	if uid != 1 {
+		if v, ok := isPromoted(icons, keys[1]); ok {
+			promoted = v
+		}
+	}
 	pinned := false
+	for _, name := range keys[uid] {
+		k, err := registry.OpenKey(icons, name, registry.SET_VALUE)
+		if err != nil {
+			continue
+		}
+		if k.SetDWordValue("IsPromoted", uint32(promoted)) == nil {
+			pinned = true
+		}
+		k.Close()
+	}
+	if pinned {
+		blip.SetDWordValue(pinnedName(uid), 1)
+	}
+	return pinned
+}
+
+// iconKeys finds the subkeys of icons (NotifyIconSettings) that Windows keeps
+// for exe's tray icons, by icon ID.
+func iconKeys(icons registry.Key, exe string) map[uint32][]string {
+	names, err := icons.ReadSubKeyNames(-1)
+	if err != nil {
+		return nil
+	}
+	keys := map[uint32][]string{}
 	for _, name := range names {
-		k, err := registry.OpenKey(icons, name, registry.QUERY_VALUE|registry.SET_VALUE)
+		k, err := registry.OpenKey(icons, name, registry.QUERY_VALUE)
 		if err != nil {
 			continue
 		}
 		path, _, err := k.GetStringValue("ExecutablePath")
 		if err == nil && samePath(expandKnownFolder(path), exe) {
-			if k.SetDWordValue("IsPromoted", 1) == nil {
-				pinned = true
+			if uid, _, err := k.GetIntegerValue("UID"); err == nil {
+				keys[uint32(uid)] = append(keys[uint32(uid)], name)
 			}
 		}
 		k.Close()
 	}
-	if pinned {
-		blip.SetDWordValue(pinnedValue, 1)
+	return keys
+}
+
+// isPromoted reads the "show on taskbar" switch of the first of names (subkeys
+// of icons) that has one.
+func isPromoted(icons registry.Key, names []string) (uint64, bool) {
+	for _, name := range names {
+		k, err := registry.OpenKey(icons, name, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		v, _, err := k.GetIntegerValue("IsPromoted")
+		k.Close()
+		if err == nil {
+			return v, true
+		}
 	}
-	return pinned
+	return 0, false
 }
 
 // expandKnownFolder turns a path that starts with a known-folder ID, like
