@@ -33,7 +33,7 @@ Blip shows a colored dot in your taskbar for each Claude Code session, up to fiv
 
 - **Hover** over a dot to see its session, e.g. `[blip]: needs you`. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front. If it stands for several sessions, pick one from the menu.
-- **Right-click** for all your sessions and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip** swaps the dots for Blip with a small dot in his corner, in the same colours, and **Start with Windows** starts Blip when you sign in.
+- **Right-click** for all your sessions and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip** swaps the dots for Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: red and yellow do by default, and green can too. **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 

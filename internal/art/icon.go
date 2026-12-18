@@ -77,8 +77,8 @@ func NewIcons(sources []*image.NRGBA, size int, ringColor color.NRGBA, style Sty
 	return ic, nil
 }
 
-// Frames returns a state's icons: two for Working and Needs, which
-// alternate, one for the rest.
+// Frames returns a state's icons: bright, then dim, for the colored dots,
+// which alternate when that color blinks; one for Sleeping.
 func (ic *Icons) Frames(s State) []windows.Handle {
 	return ic.frames[s]
 }

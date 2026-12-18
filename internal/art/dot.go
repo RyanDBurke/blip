@@ -36,11 +36,12 @@ func (s State) String() string {
 	return "unknown"
 }
 
-// Dot fill colors. Working and Needs have two frames that alternate, so
-// their dots pulse.
+// Dot fill colors. Green, yellow and red each have a bright and a dim frame,
+// so their dots can blink; the tray decides which ones do (TODO_0075).
 var (
 	sleepingFill = color.NRGBA{0x9E, 0x9E, 0x9E, 0xFF} // gray
 	doneFill     = color.NRGBA{0x43, 0xC0, 0x5A, 0xFF} // green
+	doneDim      = color.NRGBA{0x21, 0x60, 0x2D, 0xFF} // dim green, about half as bright
 	workingFill  = color.NRGBA{0xFF, 0xC4, 0x1A, 0xFF} // yellow
 	workingDim   = color.NRGBA{0x8F, 0x6A, 0x00, 0xFF} // dim yellow, the pulse's low point
 	needsFill    = color.NRGBA{0xF2, 0x3F, 0x3F, 0xFF} // red
@@ -58,8 +59,9 @@ var (
 	DefaultRing = LightRing
 )
 
-// Frames returns the dot fill colors for a state: two for Working and Needs
-// (bright, then dim), one for the rest.
+// Frames returns the dot fill colors for a state: bright, then dim, for the
+// colored dots (whether each blinks is the user's choice, TODO_0075), and
+// one for Sleeping's gray, which never blinks.
 func Frames(s State) []color.NRGBA {
 	switch s {
 	case Working:
@@ -69,7 +71,7 @@ func Frames(s State) []color.NRGBA {
 	case Done, Stopped:
 		// Stopped (interrupted with Esc) shares done's green: in both, Claude is
 		// free and nothing waits on the user. The hover text tells them apart.
-		return []color.NRGBA{doneFill}
+		return []color.NRGBA{doneFill, doneDim}
 	}
 	return []color.NRGBA{sleepingFill}
 }
