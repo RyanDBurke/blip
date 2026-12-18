@@ -37,7 +37,7 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 | Setting | What it does | &nbsp;&nbsp;&nbsp;&nbsp;Default&nbsp;&nbsp;&nbsp;&nbsp; |
 |---|---|---|
-| **Select tray icon** | **Single dot**, or **Blip with dot**: Blip with a small dot in his corner | Single dot |
+| **Select tray icon** | **Single dot**, or **Blip with dot**: Blip with a small dot in his corner | <img src="docs/readme-images/dot-sleeping.png" width="14" align="absmiddle" alt="Single dot" title="Single dot"> |
 | **One icon per session** | Gives each session its own dot. Untick it for one dot showing the most urgent status | On |
 | **Blinking dots** | Picks which dots blink: <img src="docs/readme-images/dot-needs.png" width="14" align="absmiddle" alt="Red dot"> **Needs your input**, <img src="docs/readme-images/dot-working.png" width="14" align="absmiddle" alt="Yellow dot"> **Thinking**, <img src="docs/readme-images/dot-done.png" width="14" align="absmiddle" alt="Green dot"> **Done or stopped** | <img src="docs/readme-images/dot-needs.png" width="14" align="absmiddle" alt="Red dot"> Enabled<br><img src="docs/readme-images/dot-working.png" width="14" align="absmiddle" alt="Yellow dot"> Enabled<br><img src="docs/readme-images/dot-done.png" width="14" align="absmiddle" alt="Green dot"> Disabled |
 | **Start with Windows** | Starts Blip when you sign in | Off |
