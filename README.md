@@ -13,7 +13,7 @@
 
 <p align="center">
   Blip, a small Frenchie who sits in your Windows taskbar and monitors your CLI
-  <a href="https://claude.com/claude-code"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/claude-logo-dark.png"><img src="docs/readme-images/claude-logo-light.png" height="20" align="center" alt="Claude Code" title="Claude Code"></picture></a> sessions so you can see their status at a glance.
+  <a href="https://claude.com/claude-code"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/claude-logo-dark.png"><img src="docs/readme-images/claude-logo-light.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></picture></a> sessions so you can see their status at a glance.
 </p>
 
 ---
