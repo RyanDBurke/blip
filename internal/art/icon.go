@@ -59,13 +59,13 @@ type Icons struct {
 	frames map[State][]windows.Handle
 }
 
-// NewIcons renders every state's frames at size and makes Windows icons of
-// them. Call Destroy when done.
-func NewIcons(sources []*image.NRGBA, size int, ringColor color.NRGBA) (*Icons, error) {
+// NewIcons renders every state's frames at size in the given style and makes
+// Windows icons of them. Call Destroy when done.
+func NewIcons(sources []*image.NRGBA, size int, ringColor color.NRGBA, style Style) (*Icons, error) {
 	ic := &Icons{Size: size, frames: map[State][]windows.Handle{}}
 	for _, s := range States {
 		for _, fill := range Frames(s) {
-			img := Render(sources, size, fill, ringColor)
+			img := RenderStyle(style, sources, size, fill, ringColor)
 			h, err := win.CreateIconFromBGRA(size, size, BGRA(img))
 			if err != nil {
 				ic.Destroy()
