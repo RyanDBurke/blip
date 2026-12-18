@@ -16,6 +16,10 @@
   <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions so you can see their statuses at a glance.
 </p>
 
+<p align="center">
+  <img src="docs/readme-images/demo.gif" width="800" alt="A prompt is sent to Claude Code and Blip's dot in the taskbar blinks yellow. It turns red when Claude asks a question, yellow again once it's answered, and green when Claude is done.">
+</p>
+
 ---
 
 ## What the dot means
@@ -33,6 +37,11 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 - **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
+
+<p align="center">
+  <img src="docs/readme-images/sessions.gif" width="800" alt="Each new Claude Code session gets a dot in the taskbar, up to five; later sessions share the last one. Hovering over a dot shows its sessions and their status, and clicking a red one opens that session's tab in Windows Terminal.">
+</p>
+
 - **Right-click** any dot for all your sessions and Blip's settings:
 
 | Setting | What it does | &nbsp;&nbsp;&nbsp;&nbsp;Default&nbsp;&nbsp;&nbsp;&nbsp; |
