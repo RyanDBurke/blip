@@ -60,6 +60,7 @@ func Decide(e Event) (Action, session.State, string) {
 		// Sent just before a permission prompt appears, so "needs you" shows at
 		// once. (The permission_prompt Notification only comes ~6 s later.)
 		// `blip hook` prints nothing, so Claude Code asks the user as usual.
+		// AUDIT_0039: nothing is sent on approval, so this stays until the tool finishes (see docs/audit.md)
 		return Write, session.Needs, "permission: " + e.ToolName
 	case "Notification":
 		if needsUser(e) {

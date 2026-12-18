@@ -1,3 +1,5 @@
+// AUDIT_0040: this package does several unrelated jobs; split it up (see docs/audit.md)
+
 package setup
 
 import (
