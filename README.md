@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/blip.png" width="192" alt="Blip, a pixel-art French bulldog">
+  <img src="docs/images/blip.gif" width="192" alt="Blip, a pixel-art French bulldog, with a blinking green dot">
 </p>
 
 <h1 align="center">Blip</h1>
