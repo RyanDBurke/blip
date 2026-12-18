@@ -1,36 +1,68 @@
 package setup
 
-import "golang.org/x/sys/windows/registry"
+import (
+	"errors"
 
-// showBlipValue, in HKCU\Software\Blip, is 1 when the tray shows Blip with
-// the state dot in his corner instead of just the dot (TODO_0071). Missing
-// means just the dot, the default. It replaces v0.4.0's DotOnly value
-// (TODO_0065), which is no longer read.
-const showBlipValue = "ShowBlip"
+	"golang.org/x/sys/windows/registry"
+)
+
+// Values in HKCU\Software\Blip for how the tray looks. Each is 1 when the
+// user has changed it from the default, and missing otherwise, so the
+// defaults need nothing stored.
+const (
+	// showBlipValue is 1 when the tray shows Blip with the state dot in his
+	// corner instead of just the dot (TODO_0071). It replaces v0.4.0's
+	// DotOnly value (TODO_0065), which is no longer read.
+	showBlipValue = "ShowBlip"
+
+	// singleIconValue is 1 when the tray shows one icon for every session
+	// instead of one per session (TODO_0050).
+	singleIconValue = "SingleIcon"
+)
 
 // ShowBlip reports whether the tray is set to show Blip with the dot.
 func ShowBlip() bool {
+	return flag(showBlipValue)
+}
+
+// SetShowBlip remembers whether the tray shows Blip with the dot.
+func SetShowBlip(on bool) error {
+	return setFlag(showBlipValue, on)
+}
+
+// IconPerSession reports whether the tray shows an icon for each session
+// (the default) rather than one for all of them.
+func IconPerSession() bool {
+	return !flag(singleIconValue)
+}
+
+// SetIconPerSession remembers whether the tray shows an icon for each session.
+func SetIconPerSession(on bool) error {
+	return setFlag(singleIconValue, !on)
+}
+
+// flag reports whether a value under HKCU\Software\Blip is 1.
+func flag(name string) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
 	if err != nil {
 		return false
 	}
 	defer k.Close()
-	v, _, err := k.GetIntegerValue(showBlipValue)
+	v, _, err := k.GetIntegerValue(name)
 	return err == nil && v == 1
 }
 
-// SetShowBlip remembers whether the tray shows Blip with the dot. Turning it
-// off removes the value, so the default needs nothing stored.
-func SetShowBlip(on bool) error {
+// setFlag sets a value under HKCU\Software\Blip to 1, or removes it.
+func setFlag(name string, on bool) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, blipKey, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}
 	defer k.Close()
 	if on {
-		return k.SetDWordValue(showBlipValue, 1)
+		return k.SetDWordValue(name, 1)
 	}
-	if err := k.DeleteValue(showBlipValue); err != nil && err != registry.ErrNotExist {
+	if err := k.DeleteValue(name); err != nil && !errors.Is(err, registry.ErrNotExist) {
 		return err
 	}
 	return nil

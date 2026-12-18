@@ -20,7 +20,7 @@
 
 ## What the dot means
 
-Blip shows a colored dot in your taskbar for the most urgent state across all your sessions. Prefer the dog? Turn on **Show Blip** (right-click) to see Blip with the dot in his corner instead.
+Blip shows a colored dot in your taskbar for each Claude Code session, up to five, the newest on the left; with more, the leftmost dot stands for the newest ones together and shows the most urgent of them. Prefer one dot for everything? Untick **One icon per session** (right-click). Prefer the dog? Turn on **Show Blip** to see Blip with the dot in his corner instead.
 
 | Dot | State | Meaning | With Show Blip |
 |---|---|---|:---:|
@@ -31,9 +31,9 @@ Blip shows a colored dot in your taskbar for the most urgent state across all yo
 
 ## Using Blip
 
-- **Hover** over Blip to see each session on its own line, most urgent first, e.g. `[blip]: needs you`.
-- **Left-click** to bring a session's window to the front, switching to its tab in Windows Terminal. With several sessions, pick one from the menu.
-- **Right-click** for your sessions and Blip's options: **Show Blip** swaps the dot for Blip with a small dot in his corner, in the same colours, and **Start with Windows** starts Blip when you sign in.
+- **Hover** over a dot to see its session, e.g. `[blip]: needs you`. A dot that stands for several sessions lists them, most urgent first.
+- **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
+- **Right-click** for all your sessions and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Show Blip** swaps the dots for Blip with a small dot in his corner, in the same colours, and **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 
@@ -96,7 +96,7 @@ Blip makes **no network connections**. Everything stays on your PC:
 
 ## Troubleshooting
 
-- **Blip doesn't appear.** Check that the install finished, then start a new Claude Code session and send a prompt. If Blip is hidden behind the `^` arrow, drag him onto the taskbar.
+- **Blip doesn't appear.** Check that the install finished, then start a new Claude Code session and send a prompt. If Blip is hidden behind the `^` arrow, drag him onto the taskbar. Each session's dot is a separate icon to Windows: the second and third first appear wherever the first one is, and after that each stays where you put it.
 - **Something looks wrong.** Look in `%LOCALAPPDATA%\Blip\blip.log` and include it when you [open an issue](https://github.com/RyanDBurke/blip/issues).
 
 ## For developers
