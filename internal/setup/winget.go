@@ -27,6 +27,13 @@ import (
 // wingetTrayValue, in HKCU\Software\Blip, is winget's blip-tray.exe.
 const wingetTrayValue = "WingetTray"
 
+// checkValue, in the Run key next to Start with Windows' own value, runs the
+// sign-in check (TODO_0064): `blip-tray --winget-check` from Blip's home.
+const checkValue = "BlipWingetCheck"
+
+// CheckFlag is the blip-tray option that runs the sign-in check.
+const CheckFlag = "--winget-check"
+
 // TrayStart is what a starting blip-tray should do.
 type TrayStart int
 
@@ -123,10 +130,10 @@ func AfterWingetUninstall(wingetTray string, now time.Time) (bool, error) {
 // afterWingetUninstall is AfterWingetUninstall with settings.json's path
 // given, and the registry left alone unless system (for tests).
 func afterWingetUninstall(wingetTray, settings string, now time.Time, system bool) (bool, error) {
-	blipExe := filepath.Join(filepath.Dir(wingetTray), "blip.exe")
-	if _, err := os.Stat(blipExe); !errors.Is(err, fs.ErrNotExist) {
+	if !wingetBlipGone(wingetTray) {
 		return false, nil
 	}
+	blipExe := wingetBlip(wingetTray)
 	before, exists, err := readSettings(settings)
 	if err != nil {
 		return false, err
@@ -134,7 +141,7 @@ func afterWingetUninstall(wingetTray, settings string, now time.Time, system boo
 	hooks := exists && hasBlipHooks(before)
 	if hooks && !runsCommand(before, HookCommand(blipExe)) {
 		if system {
-			forgetWingetTray()
+			forgetWinget()
 		}
 		return false, nil
 	}
@@ -145,6 +152,7 @@ func afterWingetUninstall(wingetTray, settings string, now time.Time, system boo
 	if !system {
 		return true, errors.Join(errs...)
 	}
+	RemoveCheck()
 	if hasStartEntry() {
 		errs = append(errs, deleteStartEntry())
 	}
@@ -175,15 +183,104 @@ func setWingetTray(exe string) error {
 	return k.SetStringValue(wingetTrayValue, exe)
 }
 
-// forgetWingetTray removes the record, when Blip is installed from a zip:
-// the home tray is then the zip's, not a copy of winget's.
-func forgetWingetTray() {
+// forgetWinget removes the record of winget's tray and the sign-in check,
+// when Blip is installed from a zip (the home tray is then the zip's, not a
+// copy of winget's) or another Blip has taken over the hooks.
+func forgetWinget() {
+	RemoveCheck()
 	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.SET_VALUE)
 	if err != nil {
 		return
 	}
 	defer k.Close()
 	k.DeleteValue(wingetTrayValue)
+}
+
+// wingetBlip is winget's blip.exe, next to its blip-tray.exe.
+func wingetBlip(wingetTray string) string {
+	return filepath.Join(filepath.Dir(wingetTray), "blip.exe")
+}
+
+// wingetBlipGone reports whether winget's blip.exe, which the hooks run, is
+// gone: winget has uninstalled Blip (or is mid-upgrade).
+func wingetBlipGone(wingetTray string) bool {
+	_, err := os.Stat(wingetBlip(wingetTray))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// The sign-in check (TODO_0064). The tray cleans up after `winget uninstall`
+// (AfterWingetUninstall), but only while it runs, and once Blip is exited it
+// may never start again: the hooks that would start it run a blip.exe that's
+// gone, and Start with Windows is off by default. So while Blip is installed
+// with winget, Windows runs `blip-tray --winget-check` from Blip's home at
+// each sign-in, which cleans up if winget's Blip is gone and otherwise exits
+// at once. It can't run winget's own files: those are what's gone.
+
+// Check is what the sign-in check should do.
+type Check int
+
+const (
+	// CheckNothing: winget's Blip is still installed.
+	CheckNothing Check = iota
+	// CheckForget: no winget install is recorded (anymore); the check is
+	// stale, so remove it (RemoveCheck).
+	CheckForget
+	// CheckCleanUp: winget's blip.exe is gone; clean up with
+	// AfterWingetUninstall, unless a running tray does it.
+	CheckCleanUp
+)
+
+// PlanCheck decides what the sign-in check does, given winget's tray as
+// recorded ("" if none is).
+func PlanCheck(wingetTray string) Check {
+	switch {
+	case wingetTray == "":
+		return CheckForget
+	case wingetBlipGone(wingetTray):
+		return CheckCleanUp
+	}
+	return CheckNothing
+}
+
+// checkCommand is the Run value that starts the sign-in check with the tray
+// in Blip's home folder.
+func checkCommand(home string) string {
+	return `"` + HomeTray(home) + `" ` + CheckFlag
+}
+
+// setUpWinget prepares a winget install, from winget's folder dir, for the
+// sign-in check: it copies winget's tray home and records it (as a tray
+// started from there would), and adds the check to the Run key.
+func setUpWinget(dir, home string) error {
+	if err := MoveTrayHome(filepath.Join(dir, "blip-tray.exe"), home); err != nil {
+		return err
+	}
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringValue(checkValue, checkCommand(home))
+}
+
+// RemoveCheck removes the sign-in check, if it's there.
+func RemoveCheck() {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	k.DeleteValue(checkValue)
+}
+
+func hasCheck() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	_, _, err = k.GetStringValue(checkValue)
+	return err == nil
 }
 
 // WatchTray checks path every interval and calls changed once it's deleted

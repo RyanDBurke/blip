@@ -43,15 +43,20 @@ func (o Options) listsApp(blipExe string) bool {
 	return o.System && !managedByWinget(filepath.Dir(blipExe))
 }
 
-// updateAppEntry adds or updates Blip's entry in Installed apps after an
-// install, or (winget) removes an older zip install's entry so Blip isn't
-// listed twice. Failing isn't fatal: Blip works without the entry.
-func (o Options) updateAppEntry(blipExe string) {
+// finishInstall adds or updates Blip's entry in Installed apps after an
+// install. For a winget install it instead removes an older zip install's
+// entry, so Blip isn't listed twice, and sets up the sign-in check that
+// cleans up after `winget uninstall` (TODO_0064). Failing isn't fatal: Blip
+// works without either.
+func (o Options) finishInstall(blipExe string) {
 	if !o.System {
 		return
 	}
 	if !o.listsApp(blipExe) {
 		unregisterApp()
+		if err := setUpWinget(filepath.Dir(blipExe), o.DataDir); err != nil {
+			fmt.Fprintf(o.Out, "Couldn't set up the clean-up for `winget uninstall`: %v\n", err)
+		}
 		return
 	}
 	added, err := registerApp(filepath.Dir(blipExe), o.Version, o.Now)
@@ -92,7 +97,7 @@ func Install(o Options) error {
 	changeHooks := !exists || !bytes.Equal(before, after)
 	if !changeHooks && len(copies) == 0 {
 		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)
-		o.updateAppEntry(blipExe) // installs from before Blip was listed get listed now
+		o.finishInstall(blipExe) // older installs get listed, or the sign-in check, now
 		return nil
 	}
 
@@ -117,6 +122,8 @@ func Install(o Options) error {
 	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
 	if o.listsApp(blipExe) {
 		fmt.Fprintln(w, "  Listed in:       Settings → Apps → Installed apps (uninstall from there)")
+	} else if o.System {
+		fmt.Fprintln(w, "  Sign-in check:   after `winget uninstall`, removes the hooks at your next sign-in")
 	}
 	fmt.Fprintln(w)
 
@@ -141,7 +148,7 @@ func Install(o Options) error {
 		}
 		fmt.Fprintf(w, "Copied Blip's programs to %s.\n", o.DataDir)
 		if o.System {
-			forgetWingetTray() // the home tray is now this install's, not winget's copy
+			forgetWinget() // the home tray is now this install's, not winget's copy
 		}
 		if restart {
 			startTray(o.DataDir)
@@ -161,7 +168,7 @@ func Install(o Options) error {
 	} else {
 		fmt.Fprintln(w, "Done.")
 	}
-	o.updateAppEntry(blipExe)
+	o.finishInstall(blipExe)
 	if len(copies) > 0 && !managedByWinget(src) {
 		fmt.Fprintf(w, "You can delete %s now; Blip runs from %s.\n", src, o.DataDir)
 	}
@@ -225,6 +232,7 @@ func Uninstall(o Options) error {
 	}
 	hasHooks := exists && hasBlipHooks(before)
 	startEntry := o.System && hasStartEntry()
+	check := o.System && hasCheck()
 	savedSettings := o.System && hasBlipKey()
 	listed := o.System && appRegistered()
 	sessions := filepath.Join(o.DataDir, "sessions")
@@ -243,6 +251,9 @@ func Uninstall(o Options) error {
 	}
 	if startEntry {
 		fmt.Fprintln(w, "  - stop Blip starting with Windows")
+	}
+	if check {
+		fmt.Fprintln(w, "  - remove its sign-in check (for `winget uninstall`)")
 	}
 	if savedSettings {
 		fmt.Fprintf(w, `  - remove its saved settings (HKCU\%s)`+"\n", blipKey)
@@ -274,6 +285,9 @@ func Uninstall(o Options) error {
 	var errs []error
 	if startEntry {
 		errs = append(errs, deleteStartEntry())
+	}
+	if check {
+		RemoveCheck()
 	}
 	if savedSettings {
 		errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, blipKey))

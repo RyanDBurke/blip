@@ -206,6 +206,44 @@ func TestAfterWingetUninstall(t *testing.T) {
 	}
 }
 
+func TestPlanCheck(t *testing.T) {
+	tests := []struct {
+		name      string
+		recorded  bool // a winget install is recorded
+		blipThere bool // winget's blip.exe still exists
+		want      Check
+	}{
+		{"winget's Blip installed", true, true, CheckNothing},
+		{"winget uninstalled Blip", true, false, CheckCleanUp},
+		{"nothing recorded", false, false, CheckForget},
+		{"nothing recorded, files left", false, true, CheckForget},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			wingetTray, _ := wingetLayout(t, "v1", "v1")
+			if tt.blipThere {
+				os.WriteFile(wingetBlip(wingetTray), []byte("blip"), 0o755)
+			}
+			recorded := ""
+			if tt.recorded {
+				recorded = wingetTray
+			}
+			if got := PlanCheck(recorded); got != tt.want {
+				t.Errorf("PlanCheck = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckCommand(t *testing.T) {
+	// Runs the home copy, never winget's tray: that's the file that's gone.
+	got := checkCommand(`C:\Users\R D\AppData\Local\Blip`)
+	want := `"C:\Users\R D\AppData\Local\Blip\blip-tray.exe" --winget-check`
+	if got != want {
+		t.Errorf("checkCommand = %s, want %s", got, want)
+	}
+}
+
 func TestRunsCommand(t *testing.T) {
 	for _, exe := range []string{`C:\Users\a\blip.exe`, `C:\Users\R&D Team\blip.exe`} {
 		settings, _ := AddHooks(nil, HookCommand(exe))
