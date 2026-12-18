@@ -12,7 +12,7 @@ import (
 
 func TestHoverRows(t *testing.T) {
 	rows := hoverRows(nil)
-	if len(rows) != 2 || rows[0].title != "Session" || rows[0].status != "Status" || !rows[0].grey {
+	if len(rows) != 2 || rows[0].title != "Session" || rows[0].status != "Status" || !rows[0].gray {
 		t.Fatalf("no sessions: rows = %+v", rows)
 	}
 	if rows[1].title != "No sessions open" || rows[1].status != "SLEEPING" || rows[1].state != art.Sleeping {

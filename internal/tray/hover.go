@@ -14,7 +14,7 @@ import (
 )
 
 // The popup shown while the mouse is over an icon (TODO_0083), laid out like
-// the menu: greyed Session and Status headings, then a row per session with
+// the menu: grayed Session and Status headings, then a row per session with
 // its dot. Windows' own hover text is plain text only, so Blip draws this
 // itself. The plain text is still set, for screen readers and as the fallback
 // if the popup can't be made.
@@ -35,7 +35,7 @@ const (
 // hoverRow is one line of the popup. Headings and "+N more" have no dot.
 type hoverRow struct {
 	title, status string
-	grey, dot     bool
+	gray, dot     bool
 	state         art.State
 }
 
@@ -77,13 +77,13 @@ func tipFlags() uint32 {
 
 // hoverRows is what the popup says for an icon's sessions.
 func hoverRows(entries []overview.Entry) []hoverRow {
-	rows := []hoverRow{{title: "Session", status: "Status", grey: true}}
+	rows := []hoverRow{{title: "Session", status: "Status", gray: true}}
 	if len(entries) == 0 {
 		return append(rows, hoverRow{title: overview.NoSessions, status: overview.Sleeping, dot: true, state: art.Sleeping})
 	}
 	for i, e := range entries {
 		if i == maxHoverRows {
-			return append(rows, hoverRow{title: overview.More(len(entries) - i), grey: true})
+			return append(rows, hoverRow{title: overview.More(len(entries) - i), gray: true})
 		}
 		rows = append(rows, hoverRow{title: shortTitle(e), status: e.Status(), dot: true,
 			state: overview.Overall([]overview.Entry{e})})
@@ -212,9 +212,9 @@ func hoverDot(s art.State) windows.Handle {
 
 // paintHover draws the popup, in colors close to the menus'.
 func paintHover(c win.Canvas) {
-	back, text, grey := color.NRGBA{0x2C, 0x2C, 0x2C, 0xFF}, color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}, color.NRGBA{0x9A, 0x9A, 0x9A, 0xFF}
+	back, text, gray := color.NRGBA{0x2C, 0x2C, 0x2C, 0xFF}, color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}, color.NRGBA{0x9A, 0x9A, 0x9A, 0xFF}
 	if hover.light {
-		back, text, grey = color.NRGBA{0xF9, 0xF9, 0xF9, 0xFF}, color.NRGBA{0x1A, 0x1A, 0x1A, 0xFF}, color.NRGBA{0x6E, 0x6E, 0x6E, 0xFF}
+		back, text, gray = color.NRGBA{0xF9, 0xF9, 0xF9, 0xFF}, color.NRGBA{0x1A, 0x1A, 0x1A, 0xFF}, color.NRGBA{0x6E, 0x6E, 0x6E, 0xFF}
 	}
 	c.Fill(hover.width, hover.height, back)
 	dot := win.SmallIconSize()
@@ -225,8 +225,8 @@ func paintHover(c win.Canvas) {
 			c.Icon(left, top+(hover.rowHeight-dot)/2, dot, hoverDot(r.state))
 		}
 		col := text
-		if r.grey {
-			col = grey
+		if r.gray {
+			col = gray
 		}
 		y := top + (hover.rowHeight-hover.textHeight)/2
 		c.Text(left+dot+scaled(hoverGap), y, r.title, col)

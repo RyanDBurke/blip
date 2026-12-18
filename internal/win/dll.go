@@ -20,7 +20,7 @@ var (
 
 // callErr turns the error from a failed proc.Call into a Go error that names
 // the function. proc.Call always returns a non-nil error value, so callers
-// only use this after the return value has signalled failure.
+// only use this after the return value has signaled failure.
 func callErr(name string, err error) error {
 	if errno, ok := err.(windows.Errno); ok && errno == 0 {
 		return fmt.Errorf("%s failed", name)

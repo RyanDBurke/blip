@@ -33,7 +33,7 @@ Blip shows a colored dot in your taskbar for each Claude Code session, up to fiv
 
 - **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
 - **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
-- **Right-click** for all your sessions, each with its dot, and Blip's options: **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Select tray icon** lets you choose between **Single dot** (the default) and **Blip with dot**: Blip with a small dot in his corner, in the same colours. **Blinking dots** picks which colours blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
+- **Right-click** for all your sessions, each with its dot, and Blip's options: **Select tray icon** lets you choose between **Single dot** (the default) and **Blip with dot**: Blip with a small dot in his corner, in the same colors. **One icon per session** (on by default) gives each session its own dot; untick it for one dot showing the most urgent state. **Blinking dots** picks which colors blink: **Needs your input** (red) and **Thinking** (yellow) do by default, and **Done or stopped** (green) can too. **Start with Windows** starts Blip when you sign in.
 
 ## Requirements
 
@@ -51,7 +51,7 @@ There's nothing else to install: Blip is two small programs with no runtime.
 2. Unzip it anywhere and double-click **`blip.exe`**.
 3. Blip shows what it will change and asks before changing anything. Type `y` and press Enter.
 
-That's it. Blip copies itself to `%LOCALAPPDATA%\Blip`, so you can delete the zip and the unzipped folder afterwards. It adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
+That's it. Blip copies itself to `%LOCALAPPDATA%\Blip`, so you can delete the zip and the unzipped folder afterward. It adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
 
 ### "Windows protected your PC"
 

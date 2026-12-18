@@ -242,9 +242,9 @@ func setIconPerSession(on bool) {
 
 // addSessions lists the sessions under Sessions and Status headings, each with
 // its dot. A session whose claude.exe isn't known can't be opened, so it's
-// shown greyed out.
+// shown grayed out.
 func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) {
-	// Windows menus have no real headings: a greyed item stands in. Text after a
+	// Windows menus have no real headings: a grayed item stands in. Text after a
 	// tab goes in a second column.
 	win.AppendMenu(menu, win.MF_GRAYED, 0, "Sessions\tStatus")
 	if len(entries) == 0 {
@@ -268,7 +268,7 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 		return 0
 	}
 	// Windows quirk: the menu only closes when you click elsewhere if our
-	// window is in the foreground first, and it needs a message afterwards.
+	// window is in the foreground first, and it needs a message afterward.
 	win.SetForegroundWindow(state.hwnd)
 	cmd := win.TrackPopupMenu(menu, menuFlags, pt.X, pt.Y, state.hwnd)
 	win.PostMessage(state.hwnd, win.WM_NULL, 0, 0)
