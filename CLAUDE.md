@@ -1,6 +1,6 @@
 # Blip
 
-A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/blip.png`) that shows the state of every Claude Code session: working, needs you, done, or sleeping. Written in Go, for x64 and ARM64 Windows.
+A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/blip.png`) that shows the status of every Claude Code session: needs your input, thinking, done, stopped or ready (or sleeping, when no sessions are open). Written in Go, for x64 and ARM64 Windows.
 
 ## Docs
 
