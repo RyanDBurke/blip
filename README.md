@@ -12,8 +12,8 @@
 </p>
 
 <p align="center">
-  Blip, a small Frenchie who sits in your Windows taskbar and monitors your command-line
-  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions so you can see their statuses at a glance.
+  Blip, a french bulldog who sits on your Windows taskbar, monitors your open command-line
+  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions, and gives you updates at a glance.
 </p>
 
 <p align="center">
