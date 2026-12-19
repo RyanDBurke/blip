@@ -24,7 +24,7 @@ func testOptions(t *testing.T, answer string) (Options, *strings.Builder) {
 
 func TestInstallAskFirst(t *testing.T) {
 	o, out := testOptions(t, "n\n")
-	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
+	// Issue #58: setup errors are ignored in this file
 	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
 	os.WriteFile(o.Settings, []byte(userSettings), 0o644)
 

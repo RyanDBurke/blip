@@ -16,12 +16,12 @@ var (
 	procGetConsoleWindow = kernel32.NewProc("GetConsoleWindow")
 )
 
-// AUDIT_0037: needs a doc comment that starts with its name (see docs/audit.md)
+// Issue #60: needs a doc comment that starts with its name
 
 // GetWindow's relationships.
 const GW_OWNER = 4
 
-// AUDIT_0037: needs a doc comment that starts with its name (see docs/audit.md)
+// Issue #60: needs a doc comment that starts with its name
 
 // ShowWindow commands.
 const SW_RESTORE = 9
@@ -57,7 +57,7 @@ var consoleMu sync.Mutex
 func attachConsole(pid uint32, fn func()) bool {
 	consoleMu.Lock()
 	defer consoleMu.Unlock()
-	// AUDIT_0029: while attached, this program also gets that console's Ctrl+C and close (see docs/audit.md)
+	// Issue #46: while attached, this program also gets that console's Ctrl+C and close
 	r, _, _ := procAttachConsole.Call(uintptr(pid))
 	if r == 0 {
 		return false

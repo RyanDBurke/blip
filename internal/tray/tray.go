@@ -17,7 +17,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+// Issue #56: a copy of code or a name in another package; nothing checks they match
 
 // ClassName is the hidden window's class. `blip-tray --quit` finds the running
 // copy by it.
@@ -25,8 +25,8 @@ const ClassName = "BlipTrayWindow"
 
 const (
 	// maxIcons is how many tray icons Blip shows with One icon per session
-	// ticked (TODO_0050): one per session up to this, and the last one
-	// shows the rest when there are more. Raised from 3 to 5 (TODO_0076).
+	// ticked: one per session up to this, and the last one
+	// shows the rest when there are more. Raised from 3 to 5.
 	maxIcons   = 5
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
 	wmRefresh  = win.WM_APP + 2 // posted by the watcher: sessions may have changed
@@ -56,7 +56,7 @@ type slot struct {
 	pinTries int
 }
 
-// AUDIT_0016: shared package state, wired straight to the registry and Windows (see docs/audit.md)
+// Issue #55: shared package state, wired straight to the registry and Windows
 
 // state is the running tray. Windows calls wndProc as a plain function with no
 // way to pass a Go value, so the one tray lives in a package variable. Only the
@@ -66,9 +66,9 @@ var state struct {
 	icons      *art.Icons
 	sources    []*image.NRGBA // Blip's art
 	src        Source
-	lightBar   bool                 // icons are drawn for a light taskbar (TODO_0080)
-	perSession bool                 // an icon per session, not one for all (TODO_0050)
-	blink      map[setup.Color]bool // which dot colors blink (TODO_0075)
+	lightBar   bool                 // icons are drawn for a light taskbar
+	perSession bool                 // an icon per session, not one for all
+	blink      map[setup.Color]bool // which dot colors blink
 	slots      [maxIcons]slot
 	frame      int  // which frame blinking dots show; shared, so they blink together
 	pulsing    bool // the pulse timer is running
@@ -80,14 +80,14 @@ var state struct {
 	exe string // this program, for Start with Windows and pinning
 }
 
-// makeIcons builds the icons for the style the user has picked (TODO_0065) and
-// the taskbar's color (TODO_0080).
+// makeIcons builds the icons for the style the user has picked and
+// the taskbar's color.
 func makeIcons() (*art.Icons, error) {
 	return art.NewIcons(state.sources, win.SmallIconSize(), art.RingFor(state.lightBar), iconStyle())
 }
 
 // iconStyle is the style the user has picked in the menu: just the dot
-// unless they've picked Blip with dot (TODO_0071, TODO_0084).
+// unless they've picked Blip with dot.
 func iconStyle() art.Style {
 	if setup.ShowBlip() {
 		return art.BlipAndDot
@@ -155,8 +155,8 @@ func Run(sources []*image.NRGBA, src Source) error {
 
 	// The watcher runs on another thread, so it can't touch the tray itself:
 	// it posts a message, and this thread does the work in wndProc.
-	// AUDIT_0013: panics here are not logged with a stack trace, or not at all (see docs/audit.md)
-	// AUDIT_0015: reads files on the thread that runs the menus, for every change (see docs/audit.md)
+	// Issue #42: panics here are not logged with a stack trace, or not at all
+	// Issue #54: reads files on the thread that runs the menus, for every change
 	go src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
@@ -183,7 +183,7 @@ func refresh() {
 	if state.perSession {
 		n = maxIcons
 	}
-	// AUDIT_0015: reads files on the thread that runs the menus, for every change (see docs/audit.md)
+	// Issue #54: reads files on the thread that runs the menus, for every change
 	views := overview.Layout(state.src.Entries(), n)
 	for i := range state.slots {
 		var v overview.Icon // an icon past n isn't shown
@@ -254,7 +254,7 @@ func dotColor(s art.State) (setup.Color, bool) {
 }
 
 // frames is the pictures icon i takes turns showing: its state's bright and
-// dim frames if that color blinks (TODO_0075), else just the bright one.
+// dim frames if that color blinks, else just the bright one.
 func frames(i int) []windows.Handle {
 	s := state.slots[i].shown
 	f := state.icons.Frames(s)
@@ -323,7 +323,7 @@ func removeIcons() {
 func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	// Explorer restarted, and its new tray doesn't have our icons.
 	// (Registered message numbers aren't constants, so this can't be a case.)
-	// AUDIT_0026: redraws for light or dark, but not for a new icon size (see docs/audit.md)
+	// Issue #45: redraws for light or dark, but not for a new icon size
 	if state.taskbarCreated != 0 && msg == state.taskbarCreated {
 		for i := range state.slots {
 			state.slots[i].added = false
@@ -362,7 +362,7 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 		}
 		return 0
-	// AUDIT_0026: redraws for light or dark, but not for a new icon size (see docs/audit.md)
+	// Issue #45: redraws for light or dark, but not for a new icon size
 	case win.WM_SETTINGCHANGE:
 		// Windows broadcasts this for many settings, among them light or dark.
 		taskbarChanged()

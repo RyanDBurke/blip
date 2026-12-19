@@ -9,7 +9,7 @@ import (
 )
 
 // Windows draws classic menus light unless the program opts in to dark mode,
-// and has no documented way to opt in (TODO_0079). These uxtheme.dll functions
+// and has no documented way to opt in. These uxtheme.dll functions
 // are what other programs use. They have no names, only numbers (ordinals),
 // and could change, so a missing one just leaves the menus light.
 const (

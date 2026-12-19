@@ -35,7 +35,7 @@ func Session(pid uint32) error {
 	if title != "" && win.ClassName(hwnd) == terminalClass {
 		// Off the tray's thread: UI Automation waits on Windows Terminal,
 		// and the tray must not freeze if Windows Terminal is slow.
-		// AUDIT_0013: panics here are not logged with a stack trace, or not at all (see docs/audit.md)
+		// Issue #42: panics here are not logged with a stack trace, or not at all
 		go func() {
 			if err := switchTab(hwnd, pid, title); err != nil {
 				logfile.Printf("switch to claude.exe %d's tab: %v", pid, err)
@@ -45,7 +45,7 @@ func Session(pid uint32) error {
 	return nil
 }
 
-// AUDIT_0019: important and untested (see docs/audit.md)
+// Issue #57: important and untested
 
 // find returns the top-level window that shows the session running in pid,
 // or 0. It tries, in order:
@@ -81,7 +81,7 @@ func find(pid uint32) (hwnd windows.HWND, title string) {
 	return 0, ""
 }
 
-// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+// Issue #56: a copy of code or a name in another package; nothing checks they match
 
 // process returns a process's exe name and its parent's ID.
 func process(pid uint32) (name string, parent uint32) {
@@ -103,8 +103,8 @@ func process(pid uint32) (name string, parent uint32) {
 	return filepath.Base(windows.UTF16ToString(buf[:n])), parent
 }
 
-// AUDIT_0016: shared package state, wired straight to the registry and Windows (see docs/audit.md)
-// AUDIT_0036: this comment is out of date (see docs/audit.md)
+// Issue #55: shared package state, wired straight to the registry and Windows
+// Issue #60: this comment is out of date
 
 // search is what enumWindows looks for. Only the tray's thread calls Find,
 // so one shared value is safe.

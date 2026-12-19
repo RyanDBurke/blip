@@ -1,4 +1,4 @@
-// AUDIT_0040: this package does several unrelated jobs; split it up (see docs/audit.md)
+// Issue #53: this package does several unrelated jobs; split it up
 
 package setup
 
@@ -13,12 +13,12 @@ import (
 // defaults need nothing stored.
 const (
 	// showBlipValue is 1 when the tray shows Blip with the state dot in his
-	// corner instead of just the dot (TODO_0071). It replaces v0.4.0's
-	// DotOnly value (TODO_0065), which is no longer read.
+	// corner instead of just the dot. It replaces v0.4.0's
+	// DotOnly value, which is no longer read.
 	showBlipValue = "ShowBlip"
 
 	// singleIconValue is 1 when the tray shows one icon for every session
-	// instead of one per session (TODO_0050).
+	// instead of one per session.
 	singleIconValue = "SingleIcon"
 )
 
@@ -44,7 +44,7 @@ func SetIconPerSession(on bool) error {
 }
 
 // Color is a dot color whose blinking the user can turn on or off in the
-// tray menu (TODO_0075).
+// tray menu.
 type Color int
 
 // The colors, in the order the menu lists them: most urgent first.
@@ -88,13 +88,13 @@ func SetBlinks(c Color, on bool) error {
 
 // LightTaskbar reports whether the user's taskbar is light: Windows' own light
 // or dark setting, which is separate from the one for apps. If it can't be
-// read, the taskbar is taken to be dark, as Blip always assumed (TODO_0080).
+// read, the taskbar is taken to be dark, as Blip always assumed.
 func LightTaskbar() bool {
 	return themeSetting("SystemUsesLightTheme", false)
 }
 
 // LightApps reports whether the user's apps are light, which menus follow. If
-// it can't be read they're light, as Windows assumes (TODO_0082).
+// it can't be read they're light, as Windows assumes.
 func LightApps() bool {
 	return themeSetting("AppsUseLightTheme", true)
 }

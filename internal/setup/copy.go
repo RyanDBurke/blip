@@ -30,7 +30,7 @@ func installFrom(src, dst string) (copyThem bool) {
 	return !samePath(src, dst) && !managedByWinget(src)
 }
 
-// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
+// Issue #52: only for portable winget installs, which Blip no longer offers
 
 // managedByWinget reports whether dir is in a winget package folder:
 // %LOCALAPPDATA%\Microsoft\WinGet\Packages\... or, for machine-wide

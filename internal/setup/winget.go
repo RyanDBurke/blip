@@ -15,7 +15,7 @@ import (
 
 // winget installs Blip into its own package folder and replaces or deletes
 // the files there on upgrade and uninstall. Windows won't allow that while
-// blip-tray.exe is running from there, so winget would fail (TODO_0061).
+// blip-tray.exe is running from there, so winget would fail.
 //
 // Instead, a tray started from winget's folder copies itself to Blip's home
 // folder (%LOCALAPPDATA%\Blip, where zip installs run it too), remembers
@@ -24,13 +24,13 @@ import (
 // tray restarts through it (which copies the new version home); when an
 // uninstall deletes it, the tray exits.
 
-// AUDIT_0021: only for portable winget installs, which Blip no longer offers (TODO_0096) (see docs/audit.md)
+// Issue #52: only for portable winget installs, which Blip no longer offers
 
 // wingetTrayValue, in HKCU\Software\Blip, is winget's blip-tray.exe.
 const wingetTrayValue = "WingetTray"
 
 // checkValue, in the Run key next to Start with Windows' own value, runs the
-// sign-in check (TODO_0064): `blip-tray --winget-check` from Blip's home.
+// sign-in check: `blip-tray --winget-check` from Blip's home.
 const checkValue = "BlipWingetCheck"
 
 // CheckFlag is the blip-tray option that runs the sign-in check.
@@ -117,8 +117,8 @@ func WingetTray() string {
 
 // AfterWingetUninstall undoes what `blip install` set up, once winget has
 // uninstalled Blip: winget deletes its own files but can't run Blip's
-// uninstall, so the hooks would be left running a blip.exe that's gone
-// (TODO_0062). It removes the hooks (backing settings.json up first), Start
+// uninstall, so the hooks would be left running a blip.exe that's
+// gone. It removes the hooks (backing settings.json up first), Start
 // with Windows and Blip's saved settings. The caller deletes the session
 // status files once the tray has closed (it would recreate them before).
 //
@@ -210,7 +210,7 @@ func wingetBlipGone(wingetTray string) bool {
 	return errors.Is(err, fs.ErrNotExist)
 }
 
-// The sign-in check (TODO_0064). The tray cleans up after `winget uninstall`
+// The sign-in check. The tray cleans up after `winget uninstall`
 // (AfterWingetUninstall), but only while it runs, and once Blip is exited it
 // may never start again: the hooks that would start it run a blip.exe that's
 // gone, and Start with Windows is off by default. So while Blip is installed

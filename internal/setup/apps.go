@@ -17,7 +17,7 @@ import (
 )
 
 // Blip's entry in Settings → Apps → Installed apps (the old "Add or Remove
-// Programs"), for installs from the zip (TODO_0060). winget lists its own
+// Programs"), for installs from the zip. winget lists its own
 // installs itself. Under HKCU, so no admin rights are needed.
 const appsKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Blip`
 
@@ -126,7 +126,7 @@ func deleteAfterExit(dir string) error {
 			"Start-Sleep -Milliseconds 500; "+
 			"[IO.Directory]::Delete('%s', $true)",
 		os.Getpid(), strings.ReplaceAll(dir, "'", "''"))
-	// AUDIT_0028: use the full System32 path; a failed delete is also silent (see docs/audit.md)
+	// Issue #44: use the full System32 path; a failed delete is also silent
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(script))
 	cmd.Dir = os.TempDir() // not inside dir, which would stop it being deleted
 	cmd.SysProcAttr = &syscall.SysProcAttr{

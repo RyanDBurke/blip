@@ -5,8 +5,8 @@ import (
 	"image/color"
 )
 
-// Style is how the tray icon looks (TODO_0065): just one large dot, the
-// default (TODO_0071), or Blip with the state dot in the corner.
+// Style is how the tray icon looks: just one large dot, the
+// default, or Blip with the state dot in the corner.
 type Style int
 
 const (

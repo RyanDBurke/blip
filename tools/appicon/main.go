@@ -1,5 +1,5 @@
 // Command appicon makes the program icon Explorer and Task Manager show for
-// blip.exe and blip-tray.exe (TODO_0044), and the README's pictures of Blip.
+// blip.exe and blip-tray.exe, and the README's pictures of Blip.
 // It's a developer tool, not shipped.
 //
 // The icon is Blip's art with no state dot, at every size Windows asks for,
@@ -13,7 +13,7 @@
 // table, a PNG with each state dot (state-*.png). The dot table's Dot column
 // shows each state's big dot (dot-*.png), drawn at full size. Each picture is
 // made twice: *-dark with light outlines, for GitHub's dark mode, and *-light
-// with black ones, for its light mode (TODO_0088).
+// with black ones, for its light mode.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
 // docs/readme-images/ and the .syso files (from the repo root):
@@ -104,10 +104,10 @@ var readmeImageList = []struct {
 	{"state-sleeping", outlined, true, art.Sleeping, 4},
 }
 
-// AUDIT_0036: this comment is out of date (see docs/audit.md)
+// Issue #60: this comment is out of date
 
 // The dot table's Dot column: each state's big dot (the tray's "Show only the
-// dot" style, TODO_0065), drawn at 48 px and shown at 24 px. It's drawn at
+// dot" style), drawn at 48 px and shown at 24 px. It's drawn at
 // full size, smooth edges and all, rather than enlarged.
 var readmeDots = []struct {
 	name  string
@@ -121,7 +121,7 @@ var readmeDots = []struct {
 
 const readmeDotSize = 48
 
-// The top of the README (TODO_0072): outlined Blip with done's green dot,
+// The top of the README: outlined Blip with done's green dot,
 // blinking between its bright and dim frames, looping forever. Like the PNGs
 // it's saved at twice the size the README shows it (192 px).
 const (
@@ -136,7 +136,7 @@ const (
 var outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
 
 // A theme is one of GitHub's two color modes. The README's <picture> tags show
-// the pictures whose outlines stand out against it (TODO_0088).
+// the pictures whose outlines stand out against it.
 type theme struct {
 	suffix string
 	light  bool
@@ -224,7 +224,7 @@ func readmeAnimation(t theme) error {
 		return err
 	}
 	var frames []*image.NRGBA
-	for _, fill := range art.Frames(art.Done) { // bright, then dim (TODO_0075)
+	for _, fill := range art.Frames(art.Done) { // bright, then dim
 		icon, err := art.Decode(src) // a fresh copy: PaintDot draws in place
 		if err != nil {
 			return fmt.Errorf("%s: %w", outlined, err)

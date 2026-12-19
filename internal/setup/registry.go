@@ -1,5 +1,5 @@
-// AUDIT_0036: this comment is out of date (see docs/audit.md)
-// AUDIT_0040: this package does several unrelated jobs; split it up (see docs/audit.md)
+// Issue #60: this comment is out of date
+// Issue #53: this package does several unrelated jobs; split it up
 
 // Package setup changes Windows and Claude Code settings for Blip: pinning
 // the tray icon, starting with Windows, and (later) Claude Code's hooks.
@@ -28,7 +28,7 @@ const (
 	blipKey = `Software\Blip`
 	// pinnedValue records that Blip pinned his first tray icon once, so if
 	// the user later moves it back into the ^ overflow, it stays there. The
-	// other icons (TODO_0050) have their own: PinnedOnce2 to PinnedOnce5.
+	// other icons have their own: PinnedOnce2 to PinnedOnce5.
 	pinnedValue = "PinnedOnce"
 )
 
@@ -70,7 +70,7 @@ func SetStartWithWindows(exe string, on bool) error {
 
 // PinOnce moves one of exe's tray icons (by its ID) out of the ^ overflow onto
 // the taskbar, the first time only. Icon 1, which Blip always has, is pinned.
-// The others, which show more sessions (TODO_0050), copy icon 1's setting
+// The others, which show more sessions, copy icon 1's setting
 // instead: if the user has moved Blip into the overflow, they go there too.
 // It reports whether that's settled: true if it set the icon now or did so
 // before; false if Windows hasn't recorded the icon yet (it does shortly

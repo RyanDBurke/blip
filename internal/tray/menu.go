@@ -28,14 +28,14 @@ const (
 )
 
 // blinkLabels names each color in the Blinking dots submenu by the states it
-// stands for (TODO_0075, TODO_0081).
+// stands for.
 var blinkLabels = map[setup.Color]string{
 	setup.Red:    "Needs your input",
 	setup.Yellow: "Thinking",
 	setup.Green:  "Done or stopped",
 }
 
-// blinkDots is the dot beside each of them (TODO_0082).
+// blinkDots is the dot beside each of them.
 var blinkDots = map[setup.Color]art.State{
 	setup.Red:    art.Needs,
 	setup.Yellow: art.Working,
@@ -45,7 +45,7 @@ var blinkDots = map[setup.Color]art.State{
 // maxMenuTitle is how many characters of a title a menu or the popup shows.
 const maxMenuTitle = 60
 
-// AUDIT_0019: important and untested (see docs/audit.md)
+// Issue #57: important and untested
 
 // leftClick opens what icon i shows: if it's one session, its window comes to
 // the front; if several, a menu asks which. If none (Blip is asleep), the full
@@ -79,7 +79,7 @@ func leftClick(i int) {
 
 // fullMenu is the right-click menu: every session, then Blip's commands.
 func fullMenu() {
-	// AUDIT_0015: reads files on the thread that runs the menus, for every change (see docs/audit.md)
+	// Issue #54: reads files on the thread that runs the menus, for every change
 	entries := state.src.Entries()
 	dots := newMenuDots()
 	defer dots.destroy() // runs after DestroyMenu
@@ -130,7 +130,7 @@ func fullMenu() {
 }
 
 // addIconMenu adds the Select tray icon submenu: just the dot, or Blip with the
-// dot, each with an example and a bullet on the one in use (TODO_0084).
+// dot, each with an example and a bullet on the one in use.
 // Destroying menu destroys it too.
 func addIconMenu(menu windows.Handle, dots *menuDots) {
 	sub, err := win.CreatePopupMenu()
@@ -152,7 +152,7 @@ func addIconMenu(menu windows.Handle, dots *menuDots) {
 }
 
 // addBlinkMenu adds the Blinking dots submenu: a ticked item for each dot
-// color that blinks (TODO_0075). Destroying menu destroys it too.
+// color that blinks. Destroying menu destroys it too.
 func addBlinkMenu(menu windows.Handle, dots *menuDots) {
 	sub, err := win.CreatePopupMenu()
 	if err != nil {
@@ -171,7 +171,7 @@ func addBlinkMenu(menu windows.Handle, dots *menuDots) {
 	}
 }
 
-// setBlinks turns blinking on or off for one dot color (TODO_0075),
+// setBlinks turns blinking on or off for one dot color,
 // remembering the choice and applying it at once.
 func setBlinks(c setup.Color, on bool) {
 	if err := setup.SetBlinks(c, on); err != nil {
@@ -190,7 +190,7 @@ func setBlinks(c setup.Color, on bool) {
 }
 
 // setShowBlip switches the tray icon between just the dot and Blip with the
-// dot (TODO_0065, TODO_0071), remembering the choice and applying it at once.
+// dot, remembering the choice and applying it at once.
 func setShowBlip(on bool) {
 	if on == setup.ShowBlip() {
 		return // picked the one already in use
@@ -203,7 +203,7 @@ func setShowBlip(on bool) {
 }
 
 // taskbarChanged redraws the icons if the taskbar went from dark to light or
-// back, so the dot's ring keeps standing out (TODO_0080).
+// back, so the dot's ring keeps standing out.
 func taskbarChanged() {
 	light := setup.LightTaskbar()
 	if light == state.lightBar {
@@ -233,7 +233,7 @@ func rebuildIcons() {
 }
 
 // setIconPerSession switches between an icon for each session and one icon
-// for all of them (TODO_0050), remembering the choice and applying it at once.
+// for all of them, remembering the choice and applying it at once.
 func setIconPerSession(on bool) {
 	if err := setup.SetIconPerSession(on); err != nil {
 		logfile.Printf("icon per session (%v): %v", on, err)
@@ -258,7 +258,7 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 		if e.ClaudePID == 0 {
 			flags |= win.MF_GRAYED
 		}
-		// AUDIT_0006: panics if s has a zero character, and titles come from outside (see docs/audit.md)
+		// Issue #38: panics if s has a zero character, and titles come from outside
 		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
 		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}

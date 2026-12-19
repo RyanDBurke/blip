@@ -32,13 +32,13 @@ func DefaultDeps() Deps {
 	}
 }
 
-// AUDIT_0036: this comment is out of date (see docs/audit.md)
+// Issue #60: this comment is out of date
 
 // Handle reads one hook event from r and updates the session's status file.
 // Errors are returned for tests and debugging; `blip hook` ignores them.
 func Handle(r io.Reader, d Deps) error {
 	var e Event
-	// AUDIT_0023: cuts the JSON off at 16 MiB, which then fails to parse (see docs/audit.md)
+	// Issue #40: cuts the JSON off at 16 MiB, which then fails to parse
 	if err := json.NewDecoder(io.LimitReader(r, maxInput)).Decode(&e); err != nil {
 		return fmt.Errorf("read hook event: %w", err)
 	}
@@ -58,7 +58,7 @@ func Handle(r io.Reader, d Deps) error {
 	// what the last status file recorded.
 	var pid uint32
 	var started time.Time
-	// AUDIT_0010: a resumed session has a new claude.exe; look it up on SessionStart (see docs/audit.md)
+	// Issue #41: a resumed session has a new claude.exe; look it up on SessionStart
 	if prev, err := session.Read(d.Dir, e.SessionID); err == nil && prev.ClaudePID != 0 {
 		pid, started = prev.ClaudePID, prev.ClaudeStarted
 	} else {
