@@ -119,7 +119,9 @@ However you installed, you can also open **Settings → Apps → Installed apps*
 & "$env:LOCALAPPDATA\Blip\blip.exe" uninstall
 ```
 
-Uninstalling removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder once it's done. A window shows what will be removed and asks first, except with winget, which doesn't ask.
+Uninstalling removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder. A window shows what will be removed and asks first, except with winget, which doesn't ask.
+
+If something can't be removed, such as a file another program is using, Blip says what's left and what to do. The message is also saved in `%TEMP%\blip-uninstall.log`.
 
 Run from a terminal, `blip.exe install` and `blip.exe uninstall` both accept `--yes` to skip the question.
 
