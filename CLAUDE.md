@@ -26,7 +26,3 @@ Before ending a turn that changed anything, check that the docs reflect it.
 - **Working on one:** name it in commit messages (`#34: …`) and put `Fixes #34` in the pull request, so merging closes it. If it only does part of the issue, write `Part of #34`.
 - **In code,** put `// Issue #34: <short note>` above code that an open issue affects (a placeholder, a known limit, unfinished work). Don't write bare `TODO` comments. Find them with `git grep -n "Issue #34:"`, and remove them in the change that fixes the issue.
 - Don't keep to-dos anywhere else (not in files, not in chat only).
-
-## Rules
-
-- Blip's art must stay original: never recreate Clawd (Anthropic's mascot) or other existing characters.
