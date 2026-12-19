@@ -1,7 +1,7 @@
 ---
 name: audit
 description: Audit Blip's Go code against its quality bar and keep docs/audit.md and the AUDIT_#### code comments in step. Use for /audit, "run the audit", "flag new issues", or "close fixed audit entries". Records issues only; never fixes them.
-argument-hint: "[flag | close]"
+argument-hint: "[flag | close [AUDIT_####]]"
 ---
 
 # Audit
@@ -12,6 +12,7 @@ Finds issues in this codebase and tracks them in `docs/audit.md`. **The output i
 |---|---|
 | `/audit` | **Close**, then **Flag** |
 | `/audit close` | Only checks whether Open entries have been fixed |
+| `/audit close AUDIT_0001` | The same, for that entry alone (`0001` or `1` works too; several IDs are fine) |
 | `/audit flag` | Only looks for new issues |
 
 ## The bar
@@ -27,13 +28,13 @@ Finds issues in this codebase and tracks them in `docs/audit.md`. **The output i
 
 ## Before either mode
 
-1. Read `docs/architecture.md`, `docs/to-do.md` and `docs/audit.md`.
+1. Read `docs/architecture.md`, `docs/to-do.md` and `docs/audit.md`. To close given IDs, only those entries in `docs/audit.md` and the tasks that name them in `docs/to-do.md`.
 2. Check the branch: never work on `main`. If you're on it, make `audit/<name>` from the latest `main`.
 3. Run `git status`. Leave changes that aren't yours alone, and keep them out of your commits.
 
 ## Close mode
 
-For every entry whose Status is **Open**:
+For every entry whose Status is **Open**, or only the IDs given (`/audit close AUDIT_0001`). With IDs, don't read the code for any other entry or change its Status. If an ID doesn't exist or isn't Open, say so and stop there for that ID; never fall back to checking them all.
 
 1. Read the code at its comment (`git grep -n "AUDIT_0001:"`). Line numbers in the entry may have drifted; the comment is what counts.
 2. Decide from evidence, not from the commit message: the code no longer has the problem, and where the entry says how it was reproduced, that no longer reproduces it.
@@ -148,7 +149,7 @@ Run this before committing, and fix or report whatever it prints:
 bash .claude/skills/audit/check.sh
 ```
 
-It greps for the comments and fails if an Open entry has no comment, a comment has no Open entry, a location has no comment above it, an ID is duplicated or skipped, or the table and the sections disagree. Then run `go vet ./...` and `go test ./...` again: comments must not have broken anything.
+It greps for the comments and fails if an Open entry has no comment, a comment has no Open entry, a location has no comment above it, an ID is duplicated or skipped, or the table and the sections disagree. Then run `go vet ./...` and `go test ./...` again: comments must not have broken anything. It always checks every entry, also after closing just one: it takes a moment, and removing comments moves the line numbers of other entries in the same file. Correct those.
 
 ## Commit
 

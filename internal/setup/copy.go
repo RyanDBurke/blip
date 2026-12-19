@@ -116,13 +116,19 @@ func startTray(dir string) error {
 
 // startDetached starts exe with args, detached, so it outlives us.
 func startDetached(exe string, args ...string) error {
-	// AUDIT_0001: the tray inherits this folder and keeps it locked; set cmd.Dir (see docs/audit.md)
-	cmd := exec.Command(exe, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
-	}
+	cmd := detachedCommand(exe, args...)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+// detachedCommand is the command startDetached starts.
+func detachedCommand(exe string, args ...string) *exec.Cmd {
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = filepath.Dir(exe) // not our folder, which the user may want to delete: Windows would keep it locked
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
+	}
+	return cmd
 }

@@ -131,6 +131,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Print nothing** to stdout or stderr. On some events Claude Code passes hook output to the model.
 - **Be fast**: Blip's own work stays under ~10 ms on top of the cost of starting a program (about 19 ms on a typical PC, which Blip can't change). No transcript parsing, no icon work, nothing slow. Look up `claude.exe` once per session and reuse it from the status file. Benchmarks: `go test -bench . ./internal/hook`.
 - Start `blip-tray.exe` fully detached if it isn't running, so Claude Code never waits on it.
+- Start programs that outlive us (the tray) **in their own exe's folder** (`cmd.Dir`), never the inherited one: Windows won't delete, rename or move a folder that is a running program's working directory, and a hook's is the user's project (TODO_0101). `internal/setup` does the same (`detachedCommand`).
 
 ## Files and data
 

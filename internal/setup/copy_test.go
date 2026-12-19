@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"bufio"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,4 +141,59 @@ func TestReplaceFile(t *testing.T) {
 // jsonString is s as it appears inside a JSON string (backslashes doubled).
 func jsonString(s string) string {
 	return strings.ReplaceAll(s, `\`, `\\`)
+}
+
+// TestDetachedLeavesFolderFree starts a real program while in a folder, as
+// the tray is started from an unzipped download, and checks that the folder
+// can be deleted while the program runs. Windows won't delete a folder that
+// is a running program's working directory.
+func TestDetachedLeavesFolderFree(t *testing.T) {
+	if os.Getenv("BLIP_TEST_CHILD") != "" {
+		// This is the started program: say it's running, then wait for the
+		// test to close our input.
+		os.Stdout.WriteString("running\n")
+		io.Copy(io.Discard, os.Stdin)
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "Blip-0.2.0-x64")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := detachedCommand(exe, "-test.run=^TestDetachedLeavesFolderFree$")
+	cmd.Env = append(os.Environ(), "BLIP_TEST_CHILD=1")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// In a subtest so that t.Chdir leaves dir again once the program has
+	// started: otherwise this test would lock dir itself.
+	started := t.Run("start", func(t *testing.T) {
+		t.Chdir(dir)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !started {
+		return
+	}
+	t.Cleanup(func() {
+		stdin.Close()
+		cmd.Wait()
+	})
+	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "running\n" {
+		t.Fatalf("program didn't start: %q, %v", line, err)
+	}
+
+	if err := os.Remove(dir); err != nil {
+		t.Errorf("folder is locked while the program runs: %v", err)
+	}
 }
