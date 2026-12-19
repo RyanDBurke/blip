@@ -26,8 +26,8 @@
 - [Using Blip](#using-blip)
 - [Requirements](#requirements)
 - [Install](#install)
-  - [With winget (recommended)](#with-winget-recommended)
-  - [From GitHub Releases](#from-github-releases)
+  - [With winget (coming soon)](#with-winget-coming-soon)
+  - [From GitHub Releases (recommended)](#from-github-releases-recommended)
   - [What installing changes](#what-installing-changes)
 - [Uninstall](#uninstall)
 - [How it works / Privacy](#how-it-works--privacy)
@@ -73,9 +73,9 @@ There's nothing else to install: Blip is two small programs with no runtime.
 
 ## Install
 
-### With winget (recommended)
+### With winget (coming soon)
 
-*Coming soon: Blip is waiting to be approved for the winget catalog. Until then, install it [from GitHub Releases](#from-github-releases).*
+*Coming soon. For now, install it [from GitHub Releases](#from-github-releases-recommended).*
 
 In a terminal:
 
@@ -85,7 +85,7 @@ winget install RyanDBurke.Blip
 
 That's the whole install. winget doesn't ask before it adds Blip's hooks to Claude Code's settings; see [what it changes](#what-installing-changes).
 
-### From GitHub Releases
+### From GitHub Releases (recommended)
 
 1. Download the zip for your PC from the [latest release](https://github.com/RyanDBurke/blip/releases):
    - `Blip-<version>-x64.zip` for most PCs

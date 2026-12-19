@@ -229,7 +229,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 ## winget
 
-Blip's winget ID is `RyanDBurke.Blip`: the first submission, still waiting for review, is microsoft/winget-pkgs#509929 (#50).
+Blip's winget ID is `RyanDBurke.Blip`. It isn't in the catalog yet: the first submission, microsoft/winget-pkgs#509929 (`v0.6.0`), was closed on 2026-12-19, and Blip will be submitted again with a later version (#50).
 - **Manifests:** three YAML files (version, installer, `locale.en-US`), schema 1.28.0 (what winget-pkgs asks for): `InstallerType: zip`, `NestedInstallerType: exe` running `blip.exe install --yes` (so `winget install` is the whole install), `Scope: user`, `ProductCode: Blip` (Blip's Installed apps key, which is how winget finds it to upgrade, and to uninstall with its `QuietUninstallString`), no moniker, one installer each for x64 and arm64 pointing at the release zips, with their SHA256 from `SHA256SUMS.txt` (uppercase). Working copies live in `dist\winget\manifests\r\RyanDBurke\Blip\<version>\` (gitignored, so only on the PC that made them); the published ones are in microsoft/winget-pkgs under `manifests/r/RyanDBurke/Blip/<version>/`.
 - **New version:** copy the previous version's folder from winget-pkgs (or `dist\winget\...`), change `PackageVersion`, both `InstallerUrl`s and `InstallerSha256`s, `ReleaseDate` and `ReleaseNotesUrl`, then:
   1. `winget validate --manifest <folder>`.
