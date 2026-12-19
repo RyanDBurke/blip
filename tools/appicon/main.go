@@ -127,8 +127,8 @@ const readmeDotSize = 48
 const (
 	readmeGIF      = "blip" // blip-light.gif and blip-dark.gif
 	readmeGIFScale = 16     // 24 px × 16
-	// readmeFrameMs blinks 10% less often than the tray's 500 ms frames
-	// (user, 2026-12-18): 555.6 ms, rounded to GIF's hundredths of a second.
+	// readmeFrameMs blinks 10% less often than the tray's 500 ms frames:
+	// 555.6 ms, rounded to GIF's hundredths of a second.
 	readmeFrameMs = 560
 )
 
