@@ -35,7 +35,7 @@ type Options struct {
 	Version  string    // Blip's version, for Installed apps
 
 	// System lets install and uninstall touch the registry, stop and start
-	// the tray, and (uninstall) delete DataDir after blip.exe exits.
+	// the tray, and (uninstall) delete DataDir.
 	System bool
 }
 
@@ -227,9 +227,17 @@ func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bo
 
 // Uninstall removes everything Blip added: its hooks, its Start with Windows
 // entry, its saved settings and its Installed apps entry; it closes the tray,
-// and deletes Blip's folder (DataDir: the programs, status files and log)
-// once blip.exe has exited. Without System, only the hooks and status files.
+// and deletes Blip's folder (DataDir: the programs, status files and log).
+// Without System, only the hooks and status files. It returns an error unless
+// everything is gone; with System, uninstallLog then holds the message too.
 func Uninstall(o Options) error {
+	if !o.System {
+		return uninstall(o)
+	}
+	return withErrorFile(uninstallLog(), o.Version, o.Now, func() error { return uninstall(o) })
+}
+
+func uninstall(o Options) error {
 	before, exists, err := readSettings(o.Settings)
 	if err != nil {
 		return err
@@ -294,33 +302,24 @@ func Uninstall(o Options) error {
 		}
 		fmt.Fprintln(w, "Removed Blip's hooks.")
 	}
-	var errs []error
-	if startEntry {
-		errs = append(errs, deleteStartEntry())
-	}
-	if check {
-		RemoveCheck()
-	}
-	if savedSettings {
-		// Issue #44: the tray still running can write this key again; close it first
-		errs = append(errs, registry.DeleteKey(registry.CURRENT_USER, blipKey))
-	}
-	if listed {
-		errs = append(errs, unregisterApp())
+	steps := uninstallSteps{
+		closeTray:     func() (func(), error) { return func() {}, nil },
+		deleteFiles:   func() error { return os.RemoveAll(sessions) },
+		clearRegistry: func() error { return nil },
 	}
 	if o.System {
-		stopTray()
+		steps.closeTray = func() (func(), error) { return lockTray(TrayMutex, stopTray, trayWait) }
+		steps.clearRegistry = clearRegistry
 	}
-	errs = append(errs, os.RemoveAll(sessions))
 	if deleteFolder {
-		errs = append(errs, deleteAfterExit(o.DataDir))
+		steps.deleteFiles = func() error { return removeDataDir(o.DataDir, o.BlipExe) }
 	}
-	if err := errors.Join(errs...); err != nil {
+	if err := steps.run(); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "Done. Open Claude Code sessions stop reporting to Blip right away.")
 	if deleteFolder {
-		fmt.Fprintf(w, "%s is deleted as soon as this program closes.\n", o.DataDir)
+		fmt.Fprintf(w, "Deleted %s.\n", o.DataDir)
 	} else {
 		fmt.Fprintf(w, "To remove the programs too, delete %s\n", o.DataDir)
 	}

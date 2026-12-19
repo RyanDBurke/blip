@@ -1,18 +1,12 @@
 package setup
 
 import (
-	"encoding/base64"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
-	"unicode/utf16"
 
-	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -103,49 +97,4 @@ func unregisterApp() error {
 		return nil
 	}
 	return err
-}
-
-// canDeleteDataDir reports whether dir looks safe to delete whole: an
-// absolute path to a folder named Blip (it's %LOCALAPPDATA%\Blip; a relative
-// "Blip" would mean LOCALAPPDATA wasn't set).
-func canDeleteDataDir(dir string) bool {
-	return filepath.IsAbs(dir) && strings.EqualFold(filepath.Base(dir), "Blip")
-}
-
-// deleteAfterExit deletes dir and everything in it once this process has
-// exited: blip.exe may be running from it, and Windows won't delete a running
-// program. A hidden PowerShell waits for this process, then deletes the
-// folder (.NET's recursive delete removes links inside it without following
-// them).
-func deleteAfterExit(dir string) error {
-	if !canDeleteDataDir(dir) {
-		return fmt.Errorf("won't delete %q: not Blip's folder", dir)
-	}
-	script := fmt.Sprintf(
-		"Wait-Process -Id %d -ErrorAction SilentlyContinue; "+
-			"Start-Sleep -Milliseconds 500; "+
-			"[IO.Directory]::Delete('%s', $true)",
-		os.Getpid(), strings.ReplaceAll(dir, "'", "''"))
-	// Issue #44: use the full System32 path; a failed delete is also silent
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(script))
-	cmd.Dir = os.TempDir() // not inside dir, which would stop it being deleted
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NO_WINDOW,
-	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
-}
-
-// encodePS encodes a PowerShell script for -EncodedCommand (UTF-16LE,
-// base64), so no quoting rules apply.
-func encodePS(script string) string {
-	u := utf16.Encode([]rune(script))
-	b := make([]byte, 2*len(u))
-	for i, c := range u {
-		b[2*i] = byte(c)
-		b[2*i+1] = byte(c >> 8)
-	}
-	return base64.StdEncoding.EncodeToString(b)
 }

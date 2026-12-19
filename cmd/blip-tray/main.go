@@ -38,12 +38,6 @@ import (
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
 var version = "dev"
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
-
-// mutexName is a named lock in this Windows session; whichever copy creates
-// it first is the one that runs.
-const mutexName = `Local\Blip.Tray`
-
 // Issue #53: about 100 lines doing several jobs; split it up
 
 func main() {
@@ -200,7 +194,7 @@ func wingetCheck() {
 // this one), it waits up to 10 seconds for the other copy to exit.
 func takeTurn(wait bool) windows.Handle {
 	for range 50 {
-		h, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(mutexName))
+		h, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(setup.TrayMutex))
 		if err == nil {
 			return h
 		}
