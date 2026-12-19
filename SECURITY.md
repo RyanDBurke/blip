@@ -17,8 +17,4 @@ Only the [latest release](https://github.com/RyanDBurke/blip/releases/latest) ge
 
 ## Known issues
 
-Bugs and weak spots that don't put anyone at risk are tracked in the open:
-- [docs/audit.md](docs/audit.md): issues found by auditing the code
-- [docs/to-do.md](docs/to-do.md): bug fixes and features we plan to work on
-
-For anything else that isn't a security problem, open a normal issue.
+Bugs and weak spots that don't put anyone at risk are tracked in the open, in [GitHub issues](https://github.com/RyanDBurke/blip/issues). For anything that isn't a security problem, open an issue there.
