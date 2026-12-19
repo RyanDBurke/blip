@@ -1,6 +1,6 @@
 # Architecture and coding conventions
 
-How Blip's code is organized and the rules it follows. Read this before writing code. When a coding decision is made or changed, update this file in the same change.
+How Blip is designed, how its code is organized, and the rules it follows. Read this before writing code. When a design or coding decision is made or changed, update this file in the same change.
 
 Numbers like #52 are [GitHub issues](https://github.com/RyanDBurke/blip/issues), where all open work is tracked.
 
@@ -21,6 +21,18 @@ Claude Code ──(event JSON on stdin)──▶ blip.exe hook
 - **`blip.exe`**: a console program. `blip hook` is run by Claude Code's hooks on every event; `blip install` and `blip uninstall` manage those hooks.
 - **`blip-tray.exe`**: a GUI program with no visible window. It owns the tray icons and reads the status files.
 - They talk only through the status files, never directly. Either can run without the other.
+
+## Decisions
+
+Choices that shaped Blip, so they aren't reopened by accident. Decisions about one part of the code are in that part's section below.
+
+- **Go**, over C# (Native AOT), Rust and C++. All four can make a single exe with nothing else to install. Go has the simplest toolchain (no Visual C++, and ARM64 is one setting from any PC), starts fast enough for a hook, and is easy to learn and read.
+- **Status files, not a direct connection** between the two programs. Nothing breaks if the tray is closed or restarting: it reads the files when it starts and catches up. Each session writes its own file, so sessions never overwrite each other, and the files are easy to look at when debugging.
+- **State is a colored dot**, alone or in Blip's bottom-right corner. Blip himself never changes; changing his body color, collar, outline or expression was considered and dropped.
+- **Blip stays on the taskbar, asleep, when no sessions are open**, instead of hiding, so his menu is always reachable.
+- **Distributed by GitHub Releases and winget only.** There is no one-line `irm | iex` installer.
+- **Install and uninstall say exactly what they will change and ask first** (`--yes` skips the question).
+- **Custom icons work but aren't promoted:** `blip-24.png` or `blip-16.png` in `%LOCALAPPDATA%\Blip\icons\` replaces Blip's art, and the README and the menu don't mention it.
 
 ## Layout
 
@@ -188,7 +200,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `go test ./...` runs everything. The project is Windows-only, so tests and CI run on Windows.
 - Prefer table-driven tests for anything with several cases (hook event → state, title selection, interrupt detection, icon fitting).
 - Sample inputs (hook payloads, transcript snippets, PNGs) go in the package's `testdata/`.
-- Code that needs real windows, the tray or the registry is kept thin and checked by hand in the phase's exit check; the logic around it is pulled out into plain functions that can be unit tested.
+- Code that needs real windows, the tray or the registry is kept thin and checked by hand (Manual tests); the logic around it is pulled out into plain functions that can be unit tested.
 
 ## Building
 

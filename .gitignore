@@ -1,7 +1,3 @@
-# Local-only planning notes (never commit)
-docs/plan.md
-docs/phase.md
-
 # Build output
 /dist/
 *.exe
