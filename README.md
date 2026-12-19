@@ -149,7 +149,7 @@ Want to help improve Blip? You need [Go](https://go.dev/dl/) (the version in `go
 .\build.ps1 -Arch arm64 # build for the other processor
 ```
 
-How the code is organized, and its conventions, are in [`docs/architecture.md`](docs/architecture.md).
+[`CONTRIBUTING.md`](CONTRIBUTING.md) explains how to report bugs and send changes. How the code is organized, and its conventions, are in [`docs/architecture.md`](docs/architecture.md).
 
 ## License
 
