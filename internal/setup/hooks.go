@@ -22,7 +22,7 @@ type Hook struct {
 // Issue #35: PostToolUseFailure and StopFailure are not handled, so the state sticks
 // Issue #60: this comment is out of date
 
-// Hooks are the events Blip listens to (docs/plan.md §4.3). Notification has
+// Hooks are the events Blip listens to. Notification has
 // no matcher: `blip hook` itself ignores idle reminders. PermissionRequest
 // makes "needs you" show as soon as a permission prompt appears.
 var Hooks = []Hook{

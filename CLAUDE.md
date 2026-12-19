@@ -4,23 +4,15 @@ A Windows taskbar tray icon (Blip, a French bulldog; art in `assets/icons/24/bli
 
 ## Docs
 
-| File | What it is | In git? |
-|---|---|---|
-| `docs/plan.md` | The full design and its decisions | **No.** Gitignored; never commit it |
-| `docs/phase.md` | Phases 1–11: what was built in what order, with each phase's exit check | **No.** Gitignored; never commit it |
-| `docs/architecture.md` | **Repo conventions:** code layout, package rules, dependencies, Windows API usage, style, testing, building | Yes |
+`docs/architecture.md` has the **design decisions** and the **repo conventions**: code layout, package rules, dependencies, Windows API usage, style, testing, building.
 
 Open work (bugs, features and tasks) is in [GitHub issues](https://github.com/RyanDBurke/blip/issues), not in files.
 
-**For repo conventions, look in `docs/architecture.md`.** Read it before writing or reviewing code, and follow it. When a coding decision is made or changed (a new package, a dependency, a convention), update it in the same change.
+**Read `docs/architecture.md` before writing or reviewing code**, and follow it. When a design or coding decision is made or changed (how Blip behaves, a new package, a dependency, a convention), update it in the same change.
 
 ## Required: keep the docs current
 
-**At the start of every session:** read `docs/architecture.md`, and `docs/phase.md` and `docs/plan.md` if they exist, before doing any work. If the work is for an issue, read it and the issues it links to (`gh issue view <number>`). Never work on `main` directly: each piece of work has its own branch from `main`. Check you're on the right branch before changing anything.
-
-**Update `docs/phase.md`** when a phase's exit check passes (mark it done with the date).
-
-**Update `docs/plan.md`** when a design decision is made or changed. Keep its `Updated:` line current.
+**At the start of every session:** read `docs/architecture.md` before doing any work. If the work is for an issue, read it and the issues it links to (`gh issue view <number>`). Never work on `main` directly: each piece of work has its own branch from `main`. Check you're on the right branch before changing anything.
 
 Before ending a turn that changed anything, check that the docs reflect it.
 
@@ -37,6 +29,4 @@ Before ending a turn that changed anything, check that the docs reflect it.
 
 ## Rules
 
-- `docs/plan.md`'s **Status** line says whether coding has started. Don't write code until it says so.
-- Never commit `docs/plan.md` or `docs/phase.md`.
 - Blip's art must stay original: never recreate Clawd (Anthropic's mascot) or other existing characters.
