@@ -1,5 +1,5 @@
 # Checks every change: formatting, vet, staticcheck, tests, then builds
-# both processors and keeps the exes as temporary artifacts (TODO_0028, TODO_0042).
+# both processors and keeps the exes as temporary artifacts.
 name: CI
 
 on:
@@ -58,7 +58,7 @@ jobs:
       - name: staticcheck
         run: go tool staticcheck ./...
 
-      # AUDIT_0018: runs without -race, and nothing else checks for data races (see docs/audit.md)
+      # Issue #59: runs without -race, and nothing else checks for data races
       - name: go test
         run: go test ./...
 

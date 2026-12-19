@@ -8,8 +8,7 @@ import (
 )
 
 // Mark is what's drawn before a menu item's picture. Windows draws the picture
-// in place of the item's own tick or bullet, so the picture has to include it
-// (TODO_0082, TODO_0084).
+// in place of the item's own tick or bullet, so the picture has to include it.
 type Mark int
 
 const (

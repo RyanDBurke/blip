@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// Icon is what one of Blip's tray icons shows (TODO_0050): one session, or
+// Icon is what one of Blip's tray icons shows: one session, or
 // several together (every session when the tray has one icon, or the newest
 // sessions when there are more of them than icons).
 type Icon struct {
@@ -21,7 +21,7 @@ type Icon struct {
 // there. When a session closes, the newer ones move along one icon. entries
 // must be sorted (Sort); an icon showing several keeps that order.
 //
-// TODO_0073: a session's dot moves when an older one closes; revisit if that
+// Issue #47: a session's dot moves when an older one closes; revisit if that
 // bothers in use.
 func Layout(entries []Entry, n int) []Icon {
 	n = max(n, 1)

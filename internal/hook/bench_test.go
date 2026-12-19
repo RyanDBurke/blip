@@ -42,7 +42,7 @@ func BenchmarkHandleExistingSession(b *testing.B) {
 		FindClaude: func() (uint32, time.Time) { return 4242, time.Now() },
 		EnsureTray: func() {},
 	}
-	// AUDIT_0035: setup errors are ignored in this file (see docs/audit.md)
+	// Issue #58: setup errors are ignored in this file
 	session.Write(d.Dir, session.Status{SessionID: testID, ClaudePID: 4242, Updated: time.Now()})
 	in := []byte(`{"session_id":"` + testID + `","hook_event_name":"PostToolUse","tool_name":"Bash"}`)
 	for b.Loop() {

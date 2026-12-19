@@ -5,7 +5,7 @@ import (
 	"image/color"
 )
 
-// AUDIT_0036: this comment is out of date (see docs/audit.md)
+// Issue #60: this comment is out of date
 
 // State is what Blip's dot shows. The tray picks one for all sessions.
 type State int
@@ -22,7 +22,7 @@ const (
 // States lists every state, in the order above.
 var States = []State{Sleeping, Done, Stopped, Working, Needs}
 
-// AUDIT_0037: needs a doc comment that starts with its name (see docs/audit.md)
+// Issue #60: needs a doc comment that starts with its name
 
 func (s State) String() string {
 	switch s {
@@ -41,7 +41,7 @@ func (s State) String() string {
 }
 
 // Dot fill colors. Green, yellow and red each have a bright and a dim frame,
-// so their dots can blink; the tray decides which ones do (TODO_0075).
+// so their dots can blink; the tray decides which ones do.
 var (
 	sleepingFill = color.NRGBA{0x9E, 0x9E, 0x9E, 0xFF} // gray
 	doneFill     = color.NRGBA{0x43, 0xC0, 0x5A, 0xFF} // green
@@ -58,7 +58,7 @@ var (
 	LightRing = color.NRGBA{0xF5, 0xF5, 0xF5, 0xFF}
 	DarkRing  = color.NRGBA{0x10, 0x10, 0x10, 0xFF}
 
-	// AUDIT_0033: has unused parts (see docs/audit.md)
+	// Issue #60: has unused parts
 
 	// DefaultRing is used for the README's dark-mode pictures, and by the tray on a
 	// dark taskbar (RingFor). Light stands out against
@@ -67,7 +67,7 @@ var (
 )
 
 // RingFor is the ring that stands out against the taskbar or a menu: dark on
-// a light one, else light (TODO_0080, TODO_0082).
+// a light one, else light.
 func RingFor(light bool) color.NRGBA {
 	if light {
 		return DarkRing
@@ -76,7 +76,7 @@ func RingFor(light bool) color.NRGBA {
 }
 
 // Frames returns the dot fill colors for a state: bright, then dim, for the
-// colored dots (whether each blinks is the user's choice, TODO_0075), and
+// colored dots (whether each blinks is the user's choice), and
 // one for Sleeping's gray, which never blinks.
 func Frames(s State) []color.NRGBA {
 	switch s {

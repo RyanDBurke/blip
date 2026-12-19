@@ -64,7 +64,7 @@ func main() {
 	}
 }
 
-// AUDIT_0019: important and untested (see docs/audit.md)
+// Issue #57: important and untested
 
 // runHook handles one Claude Code hook event. Whatever happens, it prints
 // nothing and exits 0: some hook output reaches Claude, and a failing hook
@@ -74,7 +74,7 @@ func runHook() {
 	defer func() {
 		// A bug in Blip must not break Claude Code.
 		if r := recover(); r != nil {
-			// AUDIT_0013: panics here are not logged with a stack trace, or not at all (see docs/audit.md)
+			// Issue #42: panics here are not logged with a stack trace, or not at all
 			logfile.Printf("panic: %v", r)
 		}
 		os.Exit(0)
@@ -115,7 +115,7 @@ func runSetup(cmd string, args []string) int {
 		fmt.Fprintln(os.Stderr, "blip: can't tell where blip.exe is:", err)
 		return 1
 	}
-	// AUDIT_0009: a missing environment variable makes this a relative path (see docs/audit.md)
+	// Issue #43: a missing environment variable makes this a relative path
 	o := setup.Options{
 		Settings: setup.SettingsPath(),
 		BlipExe:  exe,

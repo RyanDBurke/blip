@@ -39,7 +39,7 @@ func TestLayout(t *testing.T) {
 		{"too many: the last icon shows the newest, most urgent first", []Entry{c, e, b, a, d}, 3,
 			[]string{"a", "b", "c,e,d"}},
 		{"one more than icons", []Entry{c, b, a, d}, 3, []string{"a", "b", "c,d"}},
-		// The tray's limit (TODO_0076).
+		// The tray's limit.
 		{"five icons, five sessions: one each", []Entry{c, e, b, a, d}, 5, []string{"a", "b", "c", "d", "e"}},
 		{"five icons, three sessions", []Entry{c, b, a}, 5, []string{"a", "b", "c", "-", "-"}},
 		{"five icons, seven sessions: the last shows the newest three", []Entry{c, f, e, b, a, d, g}, 5,

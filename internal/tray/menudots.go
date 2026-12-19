@@ -12,7 +12,7 @@ import (
 )
 
 // menuDots puts the state dots beside menu items, the same dots the taskbar
-// shows (TODO_0082). Pictures rather than emoji, which menus draw in one color.
+// shows. Pictures rather than emoji, which menus draw in one color.
 // Make one for each menu and destroy it after the menu.
 type menuDots struct {
 	light   bool // the menu is light, so the dots need a dark ring
@@ -20,7 +20,7 @@ type menuDots struct {
 }
 
 // newMenuDots also makes the menu about to open dark or light, like the user's
-// apps (TODO_0079). If that fails the menu is light.
+// apps. If that fails the menu is light.
 func newMenuDots() *menuDots {
 	return &menuDots{light: win.FollowMenuTheme() != nil || setup.LightApps()}
 }
@@ -41,7 +41,7 @@ func (d *menuDots) addTicked(menu windows.Handle, id uint32, s art.State, on boo
 }
 
 // addStyle puts an example of a tray icon style beside a menu item, showing
-// the done state, with a bullet if it's the style in use (TODO_0084).
+// the done state, with a bullet if it's the style in use.
 func (d *menuDots) addStyle(menu windows.Handle, id uint32, style art.Style, inUse bool) {
 	mark := art.NoMark
 	if inUse {

@@ -13,7 +13,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// The popup shown while the mouse is over an icon (TODO_0083), laid out like
+// The popup shown while the mouse is over an icon, laid out like
 // the menu: grayed Session and Status headings, then a row per session with
 // its dot. Windows' own hover text is plain text only, so Blip draws this
 // itself. The plain text is still set, for screen readers and as the fallback
@@ -39,7 +39,7 @@ type hoverRow struct {
 	state         art.State
 }
 
-// AUDIT_0016: shared package state, wired straight to the registry and Windows (see docs/audit.md)
+// Issue #55: shared package state, wired straight to the registry and Windows
 
 // hover is the popup. Like state, only the tray's own thread touches it.
 var hover struct {

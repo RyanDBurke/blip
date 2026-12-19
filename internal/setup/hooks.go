@@ -1,4 +1,4 @@
-// AUDIT_0040: this package does several unrelated jobs; split it up (see docs/audit.md)
+// Issue #53: this package does several unrelated jobs; split it up
 
 package setup
 
@@ -19,8 +19,8 @@ type Hook struct {
 	Matcher string // which tools it applies to; "" for all
 }
 
-// AUDIT_0003: PostToolUseFailure and StopFailure are not handled, so the state sticks (see docs/audit.md)
-// AUDIT_0036: this comment is out of date (see docs/audit.md)
+// Issue #35: PostToolUseFailure and StopFailure are not handled, so the state sticks
+// Issue #60: this comment is out of date
 
 // Hooks are the events Blip listens to (docs/plan.md §4.3). Notification has
 // no matcher: `blip hook` itself ignores idle reminders. PermissionRequest
@@ -42,12 +42,12 @@ func SettingsPath() string {
 	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
 		return filepath.Join(dir, "settings.json")
 	}
-	// AUDIT_0009: a missing environment variable makes this a relative path (see docs/audit.md)
+	// Issue #43: a missing environment variable makes this a relative path
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".claude", "settings.json")
 }
 
-// AUDIT_0004: breaks on & ( ) ' $ in the path, and a quoted path fails in PowerShell (see docs/audit.md)
+// Issue #36: breaks on & ( ) ' $ in the path, and a quoted path fails in PowerShell
 
 // HookCommand is the command each hook runs: blip.exe's full path with
 // forward slashes (which work in every shell Claude Code may use), quoted
@@ -227,7 +227,7 @@ func BackupPath(path string, now time.Time) string {
 	return path + ".blip-" + now.Format("20060102-150405") + ".bak"
 }
 
-// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+// Issue #56: a copy of code or a name in another package; nothing checks they match
 
 // WriteSettings replaces the settings file atomically: a temp file in the
 // same folder, renamed over the old one.
@@ -245,7 +245,7 @@ func WriteSettings(path string, data []byte) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	// AUDIT_0031: replaces a symbolic link instead of the file it points to (see docs/audit.md)
+	// Issue #37: replaces a symbolic link instead of the file it points to
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		os.Remove(tmp.Name())
 		return err
@@ -316,7 +316,7 @@ func parseObject(data []byte) (*object, error) {
 	if _, err := dec.Token(); err != nil { // the closing }
 		return nil, err
 	}
-	// AUDIT_0007: any error here counts as the end of the file; check for io.EOF (see docs/audit.md)
+	// Issue #37: any error here counts as the end of the file; check for io.EOF
 	if _, err := dec.Token(); err == nil {
 		return nil, errors.New("extra data after the JSON object")
 	}

@@ -49,7 +49,7 @@ func (t *Titles) Title(path string) string {
 		return c.title
 	}
 	title := readTitle(path, info.Size())
-	// AUDIT_0025: never removed (see docs/audit.md)
+	// Issue #41: never removed
 	t.files[path] = cached{size: info.Size(), title: title}
 	return title
 }
@@ -64,7 +64,7 @@ func readTitle(path string, size int64) string {
 	defer f.Close()
 	if size > tailSize {
 		if _, err := f.Seek(size-tailSize, io.SeekStart); err == nil {
-			// AUDIT_0012: a generated title near the end hides an earlier /rename (see docs/audit.md)
+			// Issue #39: a generated title near the end hides an earlier /rename
 			if title := scan(f, true); title != "" {
 				return title
 			}

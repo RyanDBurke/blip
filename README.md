@@ -127,7 +127,7 @@ Run from a terminal, `blip.exe install` and `blip.exe uninstall` both accept `--
 
 Blip makes **no network connections**. Everything stays on your PC:
 
-<!-- AUDIT_0038: incomplete about what is read and stored (see docs/audit.md) -->
+<!-- Issue #60: incomplete about what is read and stored -->
 - Claude Code's hooks tell Blip about each session event (which session, which event). Blip keeps one small status file per session in `%LOCALAPPDATA%\Blip\sessions\`, and deletes it when the session ends.
 - To show session titles and notice when you press Esc, Blip reads the end of each session's history file, which Claude Code keeps in `%USERPROFILE%\.claude\projects\`. It never changes those files.
 - If something goes wrong, Blip writes the error to `%LOCALAPPDATA%\Blip\blip.log`. Nothing else is logged.

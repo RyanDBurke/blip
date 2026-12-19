@@ -3,8 +3,8 @@ package setup
 import "testing"
 
 func TestBlinks(t *testing.T) {
-	// Green is steady and yellow and red blink until the user changes them
-	// (TODO_0075); changing one flips it.
+	// Green is steady and yellow and red blink until the user changes
+	// them; changing one flips it.
 	byDefault := map[Color]bool{Green: false, Yellow: true, Red: true}
 	for _, c := range Colors {
 		if blinkSettings[c].value == "" {

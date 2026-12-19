@@ -1,5 +1,5 @@
 # Pushing a version tag (e.g. v0.1.0) on main publishes a GitHub Release with
-# one zip per processor, each holding blip.exe and blip-tray.exe (TODO_0029).
+# one zip per processor, each holding blip.exe and blip-tray.exe.
 name: Release
 
 on:

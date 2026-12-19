@@ -10,7 +10,7 @@ import (
 
 // UI Automation is Windows' accessibility interface: it lets one program
 // read and use another's controls. Blip uses it to find and select tabs in
-// Windows Terminal (TODO_0052). It's a COM API: each object is a pointer to
+// Windows Terminal. It's a COM API: each object is a pointer to
 // a table of its methods, called by their position in that table. The
 // positions below are from the type library in UIAutomationCore.dll.
 

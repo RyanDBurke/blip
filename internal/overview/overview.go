@@ -219,7 +219,7 @@ func (r *Reader) state(s session.Status) session.State {
 	return s.State
 }
 
-// AUDIT_0033: has unused parts (see docs/audit.md)
+// Issue #60: has unused parts
 
 // Current is the tray's icon and hover text right now.
 func (r *Reader) Current() (art.State, string) {

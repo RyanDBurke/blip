@@ -8,7 +8,7 @@ import _ "embed" // the blank import enables the //go:embed directive below
 
 // Blip24 is Blip's 24×24 art as PNG bytes, with no status dot.
 //
-// TODO_0015: add the hand-tuned 16×16 art here once it exists.
+// Issue #63: add the hand-tuned 16×16 art here once it exists.
 //
 //go:embed icons/24/blip.png
 var Blip24 []byte

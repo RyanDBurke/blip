@@ -12,7 +12,7 @@ import (
 )
 
 // Windows Terminal can't say which tab runs which process, but each tab is
-// named after its console's title, which Blip can read (TODO_0052). Claude
+// named after its console's title, which Blip can read. Claude
 // Code keeps that title set to the conversation's, e.g. "✳ Fix the login
 // bug". So switchTab finds the tab with the session's title through UI
 // Automation and selects it, as a click on the tab would.

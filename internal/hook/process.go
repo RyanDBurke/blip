@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+// Issue #56: a copy of code or a name in another package; nothing checks they match
 
 // trayMutex must match the name blip-tray locks (cmd/blip-tray).
 const trayMutex = `Local\Blip.Tray`
@@ -45,7 +45,7 @@ type procInfo struct {
 	started time.Time // when the process started
 }
 
-// AUDIT_0017: a copy of code or a name in another package; nothing checks they match (see docs/audit.md)
+// Issue #56: a copy of code or a name in another package; nothing checks they match
 
 // lookup asks Windows for one process's exe name, parent and start time.
 func lookup(pid uint32) (procInfo, bool) {
@@ -88,7 +88,7 @@ func EnsureTray() {
 		return
 	}
 	cmd := trayCommand(exe)
-	// AUDIT_0014: a tray that cannot start is silently ignored (see docs/audit.md)
+	// Issue #42: a tray that cannot start is silently ignored
 	if cmd.Start() == nil {
 		cmd.Process.Release()
 	}
