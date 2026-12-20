@@ -3,6 +3,8 @@ package win
 import (
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // The struct sizes must match the Windows headers exactly, or Windows reads
@@ -49,5 +51,10 @@ func TestSetTip(t *testing.T) {
 	n.SetTip(string(long))
 	if n.SzTip[126] != 'x' || n.SzTip[127] != 0 {
 		t.Errorf("long tip should keep 127 characters and end in zero")
+	}
+
+	n.SetTip("a\x00b") // a zero would end the text early
+	if got := windows.UTF16ToString(n.SzTip[:]); got != "a b" {
+		t.Errorf("tip with a zero character = %q, want %q", got, "a b")
 	}
 }

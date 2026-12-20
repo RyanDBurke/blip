@@ -258,7 +258,6 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 		if e.ClaudePID == 0 {
 			flags |= win.MF_GRAYED
 		}
-		// Issue #38: panics if s has a zero character, and titles come from outside
 		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
 		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}
