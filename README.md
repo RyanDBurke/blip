@@ -16,9 +16,13 @@
   <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions, and gives you updates at a glance.
 </p>
 
-<p align="center">
-  <b>Lightweight and private:</b> no network calls, no Claude tokens used, and about 30 MB of memory.
-</p>
+<table align="center"><tr><td>
+  ✅ Lightweight<br>
+  ✅ Private<br>
+  ✅ No network calls<br>
+  ✅ No Claude tokens used<br>
+  ✅ 30 MB of memory
+</td></tr></table>
 
 <p align="center">
   <img src="docs/readme-images/showcase.gif" width="800" alt="Three Claude Code sessions open in Windows Terminal, and each gets its own dot in the taskbar, yellow while Claude is thinking. Meanwhile, the person works in their browser. One dot turns green when its session is done; another turns red because Claude needs their input. Hovering over the red dot shows its session's name and status, and clicking it opens that session's tab. Once they answer, the dot turns yellow, and then all three turn green. It ends with the apps Blip works in: PowerShell, Command Prompt and VS Code.">
