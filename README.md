@@ -21,7 +21,8 @@
   ✅ Private<br>
   ✅ No network calls<br>
   ✅ No Claude tokens used<br>
-  ✅ 30 MB of memory
+  ✅ 7 MB app size<br>
+  ✅ About 30 MB of RAM
 </td></tr></table>
 
 <p align="center">
