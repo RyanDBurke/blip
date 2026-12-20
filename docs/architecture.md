@@ -61,6 +61,7 @@ blip/
 ├── tools/appicon/        developer tool: the program icon → .syso files in cmd/*/, and the README's pictures in docs/readme-images/ (see Building)
 ├── docs/
 ├── build.ps1            local build and install
+├── .claude/skills/       Claude Code skills for working on Blip (see Reviews)
 └── .github/workflows/
     ├── ci.yml           checks and builds every push and pull request to main
     └── release.yml      a version tag on main → GitHub Release with both zips
@@ -234,6 +235,16 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Security:** the token is read-only (`permissions: contents: read`), checkout doesn't keep credentials, and every action is pinned to a full commit SHA with its tag in a comment. To update an action, look up the new release's commit and change both.
 - A newer push to the same branch cancels the older run, so stale runs don't pile up.
 - **The check is named `build`.** The `main` ruleset requires it, so a pull request can't merge until it passes. (When `release.yml` runs this workflow, the same job shows as `ci / build`; don't make that one required, it never runs on pull requests.) Renaming the job means updating the ruleset too.
+
+## Reviews
+
+`/review-pr <number>` in Claude Code (`.claude/skills/review-pr/SKILL.md`) reviews a pull request for bugs and for breaks of the rules in this file. It is optional, is not part of CI, and never approves or blocks anything.
+
+- It prints its findings, and posts them on the pull request only with `--comment`.
+- It reads the pull request's code but never runs it.
+- Each finding is a comment on a line of code. A clean review posts only "LGTM! ✅".
+- It never posts details of exploitable security problems (`SECURITY.md`), only a flag that it found one. Run it locally to see them.
+- It takes the rules from this file, so a new rule goes here. Change the skill only to change where it looks hardest or how it reports.
 
 ## Repo rules
 
