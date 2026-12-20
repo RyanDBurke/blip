@@ -16,6 +16,12 @@
   <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions, and gives you updates at a glance.
 </p>
 
+<table align="center">
+  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> Private</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> Lightweight</td></tr>
+  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> No network calls</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> 7 MB app size</td></tr>
+  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> No Claude tokens used</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> About 30 MB of RAM</td></tr>
+</table>
+
 <p align="center">
   <img src="docs/readme-images/showcase.gif" width="800" alt="Three Claude Code sessions open in Windows Terminal, and each gets its own dot in the taskbar, yellow while Claude is thinking. Meanwhile, the person works in their browser. One dot turns green when its session is done; another turns red because Claude needs their input. Hovering over the red dot shows its session's name and status, and clicking it opens that session's tab. Once they answer, the dot turns yellow, and then all three turn green. It ends with the apps Blip works in: PowerShell, Command Prompt and VS Code.">
 </p>
@@ -133,6 +139,8 @@ Blip makes **no network connections**. Everything stays on your PC:
 - Claude Code's hooks tell Blip about each session event (which session, which event). Blip keeps one small status file per session in `%LOCALAPPDATA%\Blip\sessions\`, and deletes it when the session ends.
 - To show session titles and notice when you press Esc, Blip reads the end of each session's history file, which Claude Code keeps in `%USERPROFILE%\.claude\projects\`. It never changes those files.
 - If something goes wrong, Blip writes the error to `%LOCALAPPDATA%\Blip\blip.log`. Nothing else is logged.
+
+Blip doesn't use your Claude tokens: he never calls Claude, and his hooks add nothing to your conversations. Each hook takes about 20–25 ms (measured on one PC), mostly Windows starting the program, and runs when you send a prompt, after each tool call, and when Claude stops or needs you. It doesn't affect how fast Claude writes its replies.
 
 ## Troubleshooting
 
