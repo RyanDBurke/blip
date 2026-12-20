@@ -17,9 +17,9 @@
 </p>
 
 <table align="center">
-  <tr><td>🟢 Private</td><td>🟢 Lightweight</td></tr>
-  <tr><td>🟢 No network calls</td><td>🟢 7 MB app size</td></tr>
-  <tr><td>🟢 No Claude tokens used</td><td>🟢 About 30 MB of RAM</td></tr>
+  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> Private</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> Lightweight</td></tr>
+  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> No network calls</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> 7 MB app size</td></tr>
+  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> No Claude tokens used</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> About 30 MB of RAM</td></tr>
 </table>
 
 <p align="center">
