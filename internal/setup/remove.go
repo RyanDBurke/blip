@@ -78,8 +78,8 @@ func lockTray(name string, stop func(), wait time.Duration) (release func(), err
 }
 
 // canDeleteDataDir reports whether dir looks safe to delete whole: an
-// absolute path to a folder named Blip (it's %LOCALAPPDATA%\Blip; a relative
-// "Blip" would mean LOCALAPPDATA wasn't set).
+// absolute path to a folder named Blip. home.Dir always gives one; this makes
+// sure, since everything in dir is deleted.
 func canDeleteDataDir(dir string) bool {
 	return filepath.IsAbs(dir) && strings.EqualFold(filepath.Base(dir), "Blip")
 }

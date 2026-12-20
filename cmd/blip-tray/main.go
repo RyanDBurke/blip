@@ -27,6 +27,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/home"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/session"
@@ -79,20 +80,27 @@ func main() {
 		}
 	}()
 
+	homeDir, err := home.Dir()
+	if err != nil {
+		fatal(err)
+	}
+	sessionsDir, err := session.Dir()
+	if err != nil {
+		fatal(err)
+	}
+
 	// Installed with winget? Run from a copy in Blip's home folder, so
 	// winget can upgrade and uninstall (see internal/setup/winget.go).
-	// Issue #43: a missing environment variable makes this a relative path
-	home := filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip")
 	exe, _ := os.Executable()
 	wingetTray := setup.WingetTray()
 	var other string // where to hand over to, if anywhere
 	// Issue #52: only for portable winget installs, which Blip no longer offers
-	switch setup.PlanTrayStart(exe, home, wingetTray) {
+	switch setup.PlanTrayStart(exe, homeDir, wingetTray) {
 	case setup.MoveHome:
-		if err := setup.MoveTrayHome(exe, home); err != nil {
+		if err := setup.MoveTrayHome(exe, homeDir); err != nil {
 			logfile.Printf("copy tray home: %v (running from %s)", err, exe)
 		} else {
-			other = setup.HomeTray(home)
+			other = setup.HomeTray(homeDir)
 		}
 	case setup.Refresh:
 		other = wingetTray
@@ -129,7 +137,7 @@ func main() {
 
 	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
 	// Unreadable custom files are skipped and logged.
-	sources, err := art.LoadSources(filepath.Join(home, "icons"))
+	sources, err := art.LoadSources(filepath.Join(homeDir, "icons"))
 	if sources == nil {
 		fatal(err)
 	}
@@ -138,7 +146,7 @@ func main() {
 	}
 
 	// The tray shows every session's status file, kept current as they change.
-	sessions := &overview.Reader{Dir: session.Dir()}
+	sessions := &overview.Reader{Dir: sessionsDir}
 	if err := tray.Run(sources, sessions); err != nil {
 		fatal(err)
 	}
@@ -183,7 +191,11 @@ func wingetCheck() {
 		logfile.Printf("sign-in check, clean up after winget uninstall: %v", err)
 	}
 	if cleaned {
-		if err := os.RemoveAll(session.Dir()); err != nil {
+		dir, err := session.Dir()
+		if err == nil {
+			err = os.RemoveAll(dir)
+		}
+		if err != nil {
 			logfile.Printf("sign-in check, delete status files: %v", err)
 		}
 	}
@@ -227,8 +239,10 @@ func handOver(mutex windows.Handle, exe string) (windows.Handle, error) {
 // console to print to) and exits.
 func fatal(err error) {
 	logfile.Printf("couldn't start: %v", err)
-	text := windows.StringToUTF16Ptr(fmt.Sprintf("Blip %s couldn't start:\n\n%v\n\nLog: %s",
-		version, err, logfile.Path()))
-	windows.MessageBox(0, text, windows.StringToUTF16Ptr("Blip"), windows.MB_OK|windows.MB_ICONERROR)
+	text := fmt.Sprintf("Blip %s couldn't start:\n\n%v", version, err)
+	if path := logfile.Path(); path != "" {
+		text += "\n\nLog: " + path
+	}
+	windows.MessageBox(0, windows.StringToUTF16Ptr(text), windows.StringToUTF16Ptr("Blip"), windows.MB_OK|windows.MB_ICONERROR)
 	os.Exit(1)
 }

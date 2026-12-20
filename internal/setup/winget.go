@@ -126,7 +126,11 @@ func WingetTray() string {
 // different blip.exe (Blip was installed again another way), and nothing at
 // all if winget's blip.exe still exists. It reports whether it cleaned up.
 func AfterWingetUninstall(wingetTray string, now time.Time) (bool, error) {
-	return afterWingetUninstall(wingetTray, SettingsPath(), now, true)
+	settings, err := SettingsPath()
+	if err != nil {
+		return false, err
+	}
+	return afterWingetUninstall(wingetTray, settings, now, true)
 }
 
 // afterWingetUninstall is AfterWingetUninstall with settings.json's path

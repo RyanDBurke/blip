@@ -83,3 +83,14 @@ func TestWriteRotates(t *testing.T) {
 		t.Errorf("second rotation kept the oldest log: %q", old)
 	}
 }
+
+// Without LOCALAPPDATA the log must not land in the current folder. (This only
+// looks at the path, which is then the real log's.)
+func TestPathIsNeverRelative(t *testing.T) {
+	for _, env := range []string{"", "relative"} {
+		t.Setenv("LOCALAPPDATA", env)
+		if got := Path(); !filepath.IsAbs(got) {
+			t.Errorf("LOCALAPPDATA=%q: Path() = %q, want a full path", env, got)
+		}
+	}
+}

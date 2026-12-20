@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/RyanDBurke/blip/internal/home"
 )
 
 // State is a session's status as the hook last saw it.
@@ -44,9 +46,12 @@ type Status struct {
 }
 
 // Dir is where status files live: %LOCALAPPDATA%\Blip\sessions.
-func Dir() string {
-	// Issue #43: a missing environment variable makes this a relative path
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "sessions")
+func Dir() (string, error) {
+	dir, err := home.Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "sessions"), nil
 }
 
 // ValidID reports whether id is safe to use as a file name. Claude Code's

@@ -2,6 +2,8 @@ package setup
 
 import (
 	"encoding/json"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -198,5 +200,50 @@ func TestIsBlipCommand(t *testing.T) {
 		if isBlipCommand(c) {
 			t.Errorf("%q isn't Blip's", c)
 		}
+	}
+}
+
+func TestSettingsPath(t *testing.T) {
+	failed := errors.New("no profile")
+	tests := []struct {
+		name    string
+		config  string // CLAUDE_CONFIG_DIR
+		profile string // USERPROFILE
+		windows string // what Windows answers
+		err     error  // or how it fails
+		want    string
+		errHas  string
+	}{
+		{name: "CLAUDE_CONFIG_DIR wins", config: `D:\claude`, profile: `C:\Users\me`, want: `D:\claude\settings.json`},
+		{name: "CLAUDE_CONFIG_DIR is enough", config: `D:\claude`, err: failed, want: `D:\claude\settings.json`},
+		{name: "USERPROFILE", profile: `C:\Users\me`, err: failed, want: `C:\Users\me\.claude\settings.json`},
+		{name: "missing", windows: `C:\Users\me`, want: `C:\Users\me\.claude\settings.json`},
+		{name: "relative", profile: `rel`, windows: `C:\Users\me`, want: `C:\Users\me\.claude\settings.json`},
+		{name: "missing, Windows fails", err: failed, errHas: "USERPROFILE environment variable isn't set"},
+		{name: "relative, Windows fails", profile: `rel`, err: failed, errHas: `is "rel", which isn't a full path`},
+		{name: "Windows answers a relative path", windows: `rel`, errHas: `it answered "rel"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := settingsPath(tt.config, tt.profile, func() (string, error) { return tt.windows, tt.err })
+			if got != tt.want {
+				t.Errorf("settingsPath = %q, want %q", got, tt.want)
+			}
+			if tt.errHas == "" && err != nil {
+				t.Errorf("unexpected error: %v", err)
+			}
+			if tt.errHas != "" && (err == nil || !strings.Contains(err.Error(), tt.errHas)) {
+				t.Errorf("error = %v, want it to contain %q", err, tt.errHas)
+			}
+		})
+	}
+}
+
+// Windows really does know the profile folder without the variable.
+func TestSettingsPathAsksWindows(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("USERPROFILE", "")
+	if got, err := SettingsPath(); err != nil || !filepath.IsAbs(got) {
+		t.Errorf("SettingsPath() = %q, %v, want a full path", got, err)
 	}
 }

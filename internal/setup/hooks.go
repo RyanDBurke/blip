@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // Hook is one of Blip's entries in Claude Code's settings.json.
@@ -37,14 +39,36 @@ var Hooks = []Hook{
 }
 
 // SettingsPath is Claude Code's user settings file: settings.json in
-// CLAUDE_CONFIG_DIR if that's set, else in %USERPROFILE%\.claude.
-func SettingsPath() string {
-	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
-		return filepath.Join(dir, "settings.json")
+// CLAUDE_CONFIG_DIR if that's set, else in %USERPROFILE%\.claude. If
+// USERPROFILE is missing or isn't a full path, it asks Windows where the
+// folder is: a relative path could be a project's own .claude\settings.json.
+func SettingsPath() (string, error) {
+	return settingsPath(os.Getenv("CLAUDE_CONFIG_DIR"), os.Getenv("USERPROFILE"),
+		windows.GetCurrentProcessToken().GetUserProfileDirectory)
+}
+
+// settingsPath is SettingsPath, given the two variables' values and how to ask
+// Windows for the user's profile folder.
+func settingsPath(configDir, profile string, ask func() (string, error)) (string, error) {
+	if configDir != "" {
+		return filepath.Join(configDir, "settings.json"), nil
 	}
-	// Issue #43: a missing environment variable makes this a relative path
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".claude", "settings.json")
+	if filepath.IsAbs(profile) {
+		return filepath.Join(profile, ".claude", "settings.json"), nil
+	}
+	dir, err := ask()
+	if err == nil && !filepath.IsAbs(dir) {
+		err = fmt.Errorf("it answered %q, which isn't a full path", dir)
+	}
+	if err != nil {
+		problem := "isn't set"
+		if profile != "" {
+			problem = fmt.Sprintf("is %q, which isn't a full path", profile)
+		}
+		return "", fmt.Errorf("can't find your user folder, where Claude Code keeps its settings.\n"+
+			"The USERPROFILE environment variable %s, and Windows couldn't say where the folder is:\n  %w", problem, err)
+	}
+	return filepath.Join(dir, ".claude", "settings.json"), nil
 }
 
 // Issue #36: breaks on & ( ) ' $ in the path, and a quoted path fails in PowerShell
