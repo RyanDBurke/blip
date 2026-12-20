@@ -3,12 +3,15 @@ package setup
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -161,14 +164,8 @@ func Install(o Options) error {
 		}
 	}
 	if changeHooks {
-		if backup != "" {
-			if err := os.WriteFile(backup, before, 0o600); err != nil {
-				return fmt.Errorf("back up settings: %w (settings not changed)", err)
-			}
-		}
-		// Issue #37: writes settings read before the y/N question; later changes are lost
-		if err := WriteSettings(o.Settings, after); err != nil {
-			return fmt.Errorf("write %s: %w", o.Settings, err)
+		if err := o.addHooks(before, after, backup, command); err != nil {
+			return err
 		}
 		fmt.Fprintln(w, "Done. The hooks work right away, in sessions that are already open too.")
 		fmt.Fprintln(w, "Blip appears in the tray at your next prompt.")
@@ -181,6 +178,62 @@ func Install(o Options) error {
 	}
 	fmt.Fprintf(w, "To undo: %s uninstall\n", blipExe)
 	return nil
+}
+
+// addHooks writes Blip's hooks to settings.json after the question. shown and
+// planned are the file before and after, as the question described them, and
+// backup the backup's planned path ("" if there was no file). If the file
+// changed while the question was open, the hooks are added to what's there now.
+func (o Options) addHooks(shown, planned []byte, backup, command string) error {
+	latest, err := applyLatest(o.Settings, shown, planned, func(b []byte) ([]byte, error) { return AddHooks(b, command) })
+	if err != nil {
+		return fmt.Errorf("%w (settings not changed)", err)
+	}
+	if latest.changed {
+		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were added to the new version.\n", o.Settings)
+		if latest.exists && bytes.Equal(latest.before, latest.after) {
+			return nil // it has them already
+		}
+	}
+	if latest.exists {
+		saved, err := writeBackup(o.Settings, o.Now, latest.before)
+		if err != nil {
+			return fmt.Errorf("back up settings: %w (settings not changed)", err)
+		}
+		if saved != backup {
+			fmt.Fprintf(o.Out, "Backed up the settings to %s.\n", saved)
+		}
+	}
+	if err := WriteSettings(o.Settings, latest.after); err != nil {
+		return fmt.Errorf("write %s: %w", o.Settings, err)
+	}
+	return nil
+}
+
+// latestSettings is settings.json as applyLatest found it just before writing.
+type latestSettings struct {
+	before, after []byte // what's there now, and with Blip's change
+	exists        bool   // the file exists
+	changed       bool   // it isn't what the question described
+}
+
+// applyLatest reads the settings file again just before Blip writes it: the
+// user may have saved a change while the y/N question was open. If it still
+// holds shown (what the question described), the change is planned;
+// otherwise change runs again on what's there now.
+func applyLatest(path string, shown, planned []byte, change func([]byte) ([]byte, error)) (latestSettings, error) {
+	now, exists, err := readSettings(path)
+	if err != nil {
+		return latestSettings{}, err
+	}
+	if bytes.Equal(now, shown) {
+		return latestSettings{before: shown, after: planned, exists: exists}, nil
+	}
+	after, err := change(now)
+	if err != nil {
+		return latestSettings{}, fmt.Errorf("%s changed while you were answering, and now can't be read: %w", path, err)
+	}
+	return latestSettings{before: now, after: after, exists: exists, changed: true}, nil
 }
 
 // printHookChanges describes the change to settings.json and returns the
@@ -238,18 +291,16 @@ func Uninstall(o Options) error {
 }
 
 func uninstall(o Options) error {
-	before, exists, err := readSettings(o.Settings)
-	if err != nil {
-		return err
-	}
+	// An unreadable or broken settings.json doesn't stop the rest: at the
+	// end, uninstall says which lines to delete by hand (hooksLeft).
+	before, exists, readErr := readSettings(o.Settings)
 	var after []byte
+	var broken error
 	if exists {
-		// Issue #37: an unreadable settings.json stops the whole uninstall
-		if after, err = RemoveHooks(before); err != nil {
-			return fmt.Errorf("can't read %s: %w (nothing was changed)", o.Settings, err)
-		}
+		after, broken = RemoveHooks(before)
 	}
-	hasHooks := exists && hasBlipHooks(before)
+	problem := errors.Join(readErr, broken) // why Blip can't change the file
+	hasHooks := problem == nil && exists && hasBlipHooks(before)
 	startEntry := o.System && hasStartEntry()
 	check := o.System && hasCheck()
 	savedSettings := o.System && hasBlipKey()
@@ -261,11 +312,19 @@ func uninstall(o Options) error {
 	w := o.Out
 	fmt.Fprintln(w, "Blip will:")
 	backup := ""
-	if hasHooks {
+	switch {
+	case readErr != nil:
+		fmt.Fprintf(w, "  - leave %s alone: it can't be read (%v)\n", o.Settings, readErr)
+	case broken != nil:
+		fmt.Fprintf(w, "  - leave %s alone: it isn't valid JSON (%v)\n", o.Settings, broken)
+		if len(blipLines(before)) > 0 {
+			fmt.Fprintln(w, "    (you'll be told which of Blip's lines to delete by hand)")
+		}
+	case hasHooks:
 		backup = BackupPath(o.Settings, o.Now)
 		fmt.Fprintf(w, "  - remove its hooks from %s\n", o.Settings)
 		fmt.Fprintf(w, "    (backup first: %s; nothing else in the file changes)\n", backup)
-	} else {
+	default:
 		fmt.Fprintf(w, "  - leave %s alone: it has no Blip hooks\n", o.Settings)
 	}
 	if startEntry {
@@ -296,11 +355,9 @@ func uninstall(o Options) error {
 		return nil
 	}
 	if hasHooks {
-		// Issue #37: writes settings read before the y/N question; later changes are lost
-		if err := writeWithBackup(o.Settings, backup, before, after); err != nil {
-			return err
+		if problem = o.removeHooks(before, after, backup); errors.Is(problem, errBackup) {
+			return problem // nothing was changed yet
 		}
-		fmt.Fprintln(w, "Removed Blip's hooks.")
 	}
 	steps := uninstallSteps{
 		closeTray:     func() (func(), error) { return func() {}, nil },
@@ -314,8 +371,13 @@ func uninstall(o Options) error {
 	if deleteFolder {
 		steps.deleteFiles = func() error { return removeDataDir(o.DataDir, o.BlipExe) }
 	}
+	left := hooksLeft(o.Settings, problem)
 	if err := steps.run(); err != nil {
-		return err
+		return errors.Join(err, left)
+	}
+	if left != nil {
+		fmt.Fprintln(w, "Everything else was removed.")
+		return left
 	}
 	fmt.Fprintln(w, "Done. Open Claude Code sessions stop reporting to Blip right away.")
 	if deleteFolder {
@@ -333,16 +395,99 @@ func uninstall(o Options) error {
 	return nil
 }
 
-// writeWithBackup saves before (settings's current contents) to backup, then
-// writes after to settings.
-func writeWithBackup(settings, backup string, before, after []byte) error {
-	if err := os.WriteFile(backup, before, 0o600); err != nil {
-		return fmt.Errorf("back up settings: %w (nothing was changed)", err)
+// removeHooks takes Blip's hooks out of settings.json after the question.
+// shown and planned are the file before and after, as the question described
+// them, and backup the backup's planned path. If the file changed while the
+// question was open, the hooks are removed from what's there now. It returns
+// why the hooks couldn't be removed, if they couldn't; errBackup means
+// nothing was changed.
+func (o Options) removeHooks(shown, planned []byte, backup string) error {
+	latest, err := applyLatest(o.Settings, shown, planned, RemoveHooks)
+	if err != nil {
+		return err
+	}
+	if latest.changed {
+		if !hasBlipHooks(latest.before) {
+			fmt.Fprintf(o.Out, "%s changed while you were answering, and no longer has Blip's hooks.\n", o.Settings)
+			return nil
+		}
+		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were removed from the new version.\n", o.Settings)
+	}
+	saved, err := writeWithBackup(o.Settings, o.Now, latest.before, latest.after)
+	if err != nil {
+		return err
+	}
+	if saved != backup {
+		fmt.Fprintf(o.Out, "Backed up the settings to %s.\n", saved)
+	}
+	fmt.Fprintln(o.Out, "Removed Blip's hooks.")
+	return nil
+}
+
+// errBackup is writeWithBackup's error when the backup fails, before
+// anything was changed.
+var errBackup = errors.New("back up settings")
+
+// writeWithBackup saves before (settings's current contents) as a new backup,
+// then writes after to settings. It returns the backup's path.
+func writeWithBackup(settings string, now time.Time, before, after []byte) (string, error) {
+	backup, err := writeBackup(settings, now, before)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w (nothing was changed)", errBackup, err)
 	}
 	if err := WriteSettings(settings, after); err != nil {
-		return fmt.Errorf("write %s: %w", settings, err)
+		return backup, fmt.Errorf("write %s: %w", settings, err)
 	}
-	return nil
+	return backup, nil
+}
+
+// hooksLeft is the error uninstall ends with when it couldn't change
+// settings.json (problem says why, nil if it could): it names the lines that
+// run Blip, to delete by hand. It's nil if the file has none of Blip's
+// hooks, as far as can be seen in a file that isn't valid JSON.
+func hooksLeft(settings string, problem error) error {
+	if problem == nil {
+		return nil
+	}
+	data, _, err := readSettings(settings)
+	if err != nil {
+		return fmt.Errorf("%s can't be read (%v), so Blip's hooks may still be in it.\n"+
+			"Delete any hook that runs blip.exe hook from it by hand", settings, err)
+	}
+	lines := blipLines(data)
+	if len(lines) == 0 {
+		return nil
+	}
+	nums := make([]string, len(lines))
+	for i, n := range lines {
+		nums[i] = strconv.Itoa(n)
+	}
+	which := "line " + nums[0] + " by hand, with the { } entry around it"
+	if len(nums) > 1 {
+		which = "lines " + strings.Join(nums, ", ") + " by hand, with the { } entries around them"
+	}
+	return fmt.Errorf("%s still has Blip's hooks: Blip couldn't change it (%v).\n"+
+		"Delete %s, or fix the file and uninstall again", settings, problem, which)
+}
+
+// commandValue finds a hook's "command": "..." on one line.
+var commandValue = regexp.MustCompile(`"command"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+
+// blipLines returns the numbers (from 1) of the lines in a settings file
+// that have a command running blip.exe hook. It works on files that aren't
+// valid JSON, line by line, so it misses a command split across lines.
+func blipLines(data []byte) []int {
+	var lines []int
+	for i, line := range strings.Split(string(data), "\n") {
+		for _, m := range commandValue.FindAllStringSubmatch(line, -1) {
+			var cmd string
+			if json.Unmarshal([]byte(`"`+m[1]+`"`), &cmd) == nil && isBlipCommand(cmd) {
+				lines = append(lines, i+1)
+				break
+			}
+		}
+	}
+	return lines
 }
 
 // removeHooksWithBackup removes Blip's hooks from settings, whose contents
@@ -352,7 +497,8 @@ func removeHooksWithBackup(settings string, before []byte, now time.Time) error 
 	if err != nil {
 		return fmt.Errorf("can't read %s: %w (nothing was changed)", settings, err)
 	}
-	return writeWithBackup(settings, BackupPath(settings, now), before, after)
+	_, err = writeWithBackup(settings, now, before, after)
+	return err
 }
 
 // readSettings reads settings.json. A missing file isn't an error.

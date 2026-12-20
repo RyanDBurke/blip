@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,7 +119,7 @@ func AddHooks(settings []byte, command string) ([]byte, error) {
 		hooks.set(h.Event, mustMarshal(groups))
 	}
 	top.set("hooks", hooks.marshal())
-	return format(top.marshal())
+	return formatLike(settings, top)
 }
 
 // RemoveHooks returns settings with every Blip hook entry removed, and any
@@ -136,7 +138,7 @@ func RemoveHooks(settings []byte) ([]byte, error) {
 	} else {
 		top.set("hooks", hooks.marshal())
 	}
-	return format(top.marshal())
+	return formatLike(settings, top)
 }
 
 // Normalize formats settings the way AddHooks and RemoveHooks write them, so
@@ -146,7 +148,21 @@ func Normalize(settings []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return format(top.marshal())
+	return formatLike(settings, top)
+}
+
+// bom is the UTF-8 byte order mark. Claude Code accepts a settings.json that
+// starts with one (some Windows editors add it), so Blip does too.
+var bom = []byte("\xEF\xBB\xBF")
+
+// formatLike formats top as settings.json, starting it with a byte order
+// mark if settings (the file it was read from) had one.
+func formatLike(settings []byte, top *object) ([]byte, error) {
+	out, err := format(top.marshal())
+	if err != nil || !bytes.HasPrefix(settings, bom) {
+		return out, err
+	}
+	return append(append([]byte(nil), bom...), out...), nil
 }
 
 // removeBlip takes Blip's entries out of the "hooks" section of top and
@@ -251,11 +267,48 @@ func BackupPath(path string, now time.Time) string {
 	return path + ".blip-" + now.Format("20060102-150405") + ".bak"
 }
 
+// writeBackup saves data as a new backup of the settings file: at
+// BackupPath, or with -2, -3… added if that name is taken (install and
+// uninstall in the same second), so a backup never replaces an earlier one.
+// It returns the backup's path.
+func writeBackup(settings string, now time.Time, data []byte) (string, error) {
+	base := strings.TrimSuffix(BackupPath(settings, now), ".bak")
+	for i := 1; i <= 100; i++ {
+		path := base + ".bak"
+		if i > 1 {
+			path = fmt.Sprintf("%s-%d.bak", base, i)
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, werr := f.Write(data)
+		if err := errors.Join(werr, f.Close()); err != nil {
+			os.Remove(path)
+			return "", err
+		}
+		return path, nil
+	}
+	return "", fmt.Errorf("%s.bak and 99 more backups like it already exist", base)
+}
+
 // Issue #56: a copy of code or a name in another package; nothing checks they match
 
 // WriteSettings replaces the settings file atomically: a temp file in the
-// same folder, renamed over the old one.
+// same folder, renamed over the old one. If the file is a symbolic link, the
+// file it points to is replaced and the link stays. (A hard link loses its
+// other names: #96.)
 func WriteSettings(path string, data []byte) error {
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		target, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return err
+		}
+		path = target
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -269,7 +322,6 @@ func WriteSettings(path string, data []byte) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	// Issue #37: replaces a symbolic link instead of the file it points to
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		os.Remove(tmp.Name())
 		return err
@@ -314,6 +366,7 @@ type object struct {
 // empty object (no settings file yet).
 func parseObject(data []byte) (*object, error) {
 	o := &object{vals: map[string]json.RawMessage{}}
+	data = bytes.TrimPrefix(data, bom)
 	if len(bytes.TrimSpace(data)) == 0 {
 		return o, nil
 	}
@@ -340,9 +393,9 @@ func parseObject(data []byte) (*object, error) {
 	if _, err := dec.Token(); err != nil { // the closing }
 		return nil, err
 	}
-	// Issue #37: any error here counts as the end of the file; check for io.EOF
-	if _, err := dec.Token(); err == nil {
-		return nil, errors.New("extra data after the JSON object")
+	// Only whitespace may follow; Claude Code doesn't load the file otherwise.
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("extra text after the settings")
 	}
 	return o, nil
 }
