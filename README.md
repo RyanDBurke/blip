@@ -36,7 +36,6 @@
   - [From GitHub Releases (recommended)](#from-github-releases-recommended)
   - [What installing changes](#what-installing-changes)
 - [Uninstall](#uninstall)
-- [How it works / Privacy](#how-it-works--privacy)
 - [Troubleshooting](#troubleshooting)
 - [For developers](#for-developers)
 - [License](#license)
@@ -130,17 +129,6 @@ Uninstalling removes Blip's hooks from `settings.json` (backing the file up firs
 If something can't be removed, such as a file another program is using, Blip says what's left and what to do. The message is also saved in `%TEMP%\blip-uninstall.log`.
 
 Run from a terminal, `blip.exe install` and `blip.exe uninstall` both accept `--yes` to skip the question.
-
-## How it works / Privacy
-
-Blip makes **no network connections**. Everything stays on your PC:
-
-<!-- Issue #60: incomplete about what is read and stored -->
-- Claude Code's hooks tell Blip about each session event (which session, which event). Blip keeps one small status file per session in `%LOCALAPPDATA%\Blip\sessions\`, and deletes it when the session ends.
-- To show session titles and notice when you press Esc, Blip reads the end of each session's history file, which Claude Code keeps in `%USERPROFILE%\.claude\projects\`. It never changes those files.
-- If something goes wrong, Blip writes the error to `%LOCALAPPDATA%\Blip\blip.log`. Nothing else is logged.
-
-Blip doesn't use your Claude tokens: he never calls Claude, and his hooks add nothing to your conversations. Each hook takes about 20–25 ms (measured on one PC), mostly Windows starting the program, and runs when you send a prompt, after each tool call, and when Claude stops or needs you. It doesn't affect how fast Claude writes its replies.
 
 ## Troubleshooting
 
