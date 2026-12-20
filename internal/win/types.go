@@ -5,7 +5,11 @@
 // small typed Go functions that return a Go error instead.
 package win
 
-import "golang.org/x/sys/windows"
+import (
+	"strings"
+
+	"golang.org/x/sys/windows"
+)
 
 // Issue #60: has unused parts
 
@@ -129,9 +133,10 @@ type NOTIFYICONDATAW struct {
 }
 
 // SetTip copies s into SzTip, cut to fit (Windows allows 127 characters).
+// Zero characters, which would end the text early, become spaces.
 func (n *NOTIFYICONDATAW) SetTip(s string) {
-	// Issue #38: panics if s has a zero character, and titles come from outside
-	u := windows.StringToUTF16(s) // includes the trailing zero
+	// StringToUTF16 panics on a zero character. It adds the trailing one itself.
+	u := windows.StringToUTF16(strings.ReplaceAll(s, "\x00", " "))
 	if len(u) > len(n.SzTip) {
 		u = u[:len(n.SzTip)]
 		u[len(u)-1] = 0

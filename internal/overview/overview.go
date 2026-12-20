@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/session"
@@ -230,11 +231,26 @@ func (r *Reader) Current() (art.State, string) {
 // title is the session's name: its /rename or generated title, else the
 // folder it runs in.
 func (r *Reader) title(s session.Status) string {
-	if t := r.titles.Title(s.TranscriptPath); t != "" {
+	if t := cleanTitle(r.titles.Title(s.TranscriptPath)); t != "" {
 		return t
 	}
 	if s.Cwd != "" {
-		return filepath.Base(s.Cwd)
+		if t := cleanTitle(filepath.Base(s.Cwd)); t != "" {
+			return t
+		}
 	}
 	return "session " + s.SessionID[:min(8, len(s.SessionID))]
+}
+
+// cleanTitle makes s a single line without control characters. Titles come
+// from outside: a line break would split a session over several lines, and
+// Windows takes a zero character as the end of the text.
+func cleanTitle(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }

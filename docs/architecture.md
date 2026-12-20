@@ -150,6 +150,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Status files are JSON, one per session, in `%LOCALAPPDATA%\Blip\sessions\`.
 - **Write atomically:** write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
 - Treat unreadable or partial files as "skip for now", never as a crash.
+- **Titles and folder names come from outside**, so `overview.Reader` makes each a single line without control characters before anything shows it.
 - Use `encoding/json` with explicit struct tags (`json:"sessionId"`).
 - When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing).
 

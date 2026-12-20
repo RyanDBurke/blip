@@ -83,6 +83,41 @@ func TestReaderTitles(t *testing.T) {
 	}
 }
 
+// Titles and folder names come from outside, so each is made a single line
+// that Windows can show.
+func TestReaderCleansTitles(t *testing.T) {
+	tests := []struct {
+		name, line, cwd, want string
+	}{
+		{"zero in generated title", `{"type":"ai-title","aiTitle":"a\u0000b"}`, `C:\work\api`, "a b"},
+		{"zero in renamed title", `{"type":"custom-title","customTitle":"a\u0000b"}`, `C:\work\api`, "a b"},
+		{"line breaks and tabs", `{"type":"ai-title","aiTitle":"a\r\nb\tc\u0085d\u2028e\n"}`, `C:\work\api`, "a b c d e"},
+		{"blank title", `{"type":"ai-title","aiTitle":" \n\u0000 "}`, `C:\work\api`, "api"},
+		{"zero in folder", `{}`, "C:\\work\\a\x00b", "a b"},
+		{"blank title, no folder", `{"type":"ai-title","aiTitle":"\n"}`, "", "session aaaa1111"},
+		{"blank title and folder", `{"type":"ai-title","aiTitle":"\n"}`, "C:\\work\\\x00", "session aaaa1111"},
+		{"ordinary title", `{"type":"ai-title","aiTitle":"Café 🐶 & co"}`, `C:\work\api`, "Café 🐶 & co"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			history := filepath.Join(t.TempDir(), "history.jsonl")
+			if err := os.WriteFile(history, []byte(tt.line+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			if err := session.Write(dir, session.Status{SessionID: "aaaa1111", State: session.Done,
+				TranscriptPath: history, Cwd: tt.cwd, Updated: t0}); err != nil {
+				t.Fatal(err)
+			}
+			r := Reader{Dir: dir}
+			entries := r.Entries()
+			if len(entries) != 1 || entries[0].Title != tt.want {
+				t.Errorf("got %+v, want one session titled %q", entries, tt.want)
+			}
+		})
+	}
+}
+
 // A working session whose history file ends in an interrupt shows as stopped.
 func TestReaderStopped(t *testing.T) {
 	dir := t.TempDir()
