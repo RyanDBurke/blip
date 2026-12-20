@@ -53,6 +53,7 @@ blip/
 │   ├── art/             art → Windows icons: the big dot (default); Blip with the state dot (trim, scale); custom overrides
 │   ├── focus/           find and focus the right terminal window, and its Windows Terminal tab
 │   ├── setup/           settings.json hooks; registry (pinning, Start with Windows)
+│   ├── home/            find Blip's folder, %LOCALAPPDATA%\Blip
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
 │   └── win/             Windows API declarations missing from x/sys/windows
 ├── assets/              package assets: embeds icons/ for any package to use
@@ -79,7 +80,7 @@ Rules:
 
 ```
 cmd/blip       → hook, setup, logfile, win
-cmd/blip-tray  → tray, overview, session, art, win, logfile, setup
+cmd/blip-tray  → tray, overview, session, art, win, home, logfile, setup
 tools/preview  → art
 tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art
@@ -87,9 +88,10 @@ hook           → session, win
 art            → assets, win
 focus          → win, logfile
 setup, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
+setup, session, logfile → home
 ```
 
-- `win`, `assets` and `logfile` import nothing from this module.
+- `win`, `assets` and `home` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
 - `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
 - No import cycles (Go refuses to build them anyway).
 
@@ -157,6 +159,10 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 ### Installing
 
 - **Blip's home is `%LOCALAPPDATA%\Blip`**: programs, status files, custom icons and the log. Uninstall deletes it.
+- **Finding the folders:** a missing variable must never turn into a relative path, which would be in the user's project (#43). Only these two functions work the folders out; nothing else reads the variables.
+  - Blip's home (`home.Dir`): `LOCALAPPDATA` if it's a full path, else Windows is asked (`SHGetKnownFolderPath`, about 5 ms, so only when needed; with the user's token, or Windows would trust a wrong `USERPROFILE`).
+  - Claude Code's `settings.json` (`setup.SettingsPath`): `CLAUDE_CONFIG_DIR` if it's set, else `.claude` in `USERPROFILE` if that's a full path, else in the profile folder Windows gives (`GetUserProfileDirectory`).
+  - If Windows can't say either, `install` and `uninstall` say how to fix it and change nothing (`setup.FindFolders`), `blip hook` does nothing (still exiting 0 and printing nothing), and the tray shows its error box and exits.
 - `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
 - **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
 - **The next three points are only for portable winget installs**, which the manifest no longer makes; #52 removes the code. winget now runs `blip install --yes` from a temp folder, which is a zip install.
@@ -181,7 +187,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `blip hook` logs `hook.Handle`'s error and any recovered panic, still printing nothing and exiting 0. It only opens the file when something failed, so the fast path is unchanged.
 - `blip-tray` logs startup failures (and still shows the message box, which now names the log), unreadable custom icons, and failed clicks and menu actions (focusing a window, switching to its tab, Start with Windows).
 - At 1 MiB the log moves to `blip.log.1`, replacing the older one, so it stays under about 2 MiB.
-- Logging never fails loudly: if the file can't be written, the entry is dropped.
+- Logging never fails loudly: if the file can't be written, or Blip's folder can't be found, the entry is dropped.
 - `blip install`/`uninstall` print errors to the terminal instead; a failed uninstall also writes its message to `%TEMP%\blip-uninstall.log` (see Installing).
 
 ## Style
@@ -201,6 +207,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `go test ./...` runs everything. The project is Windows-only, so tests and CI run on Windows.
 - Prefer table-driven tests for anything with several cases (hook event → state, title selection, interrupt detection, icon fitting).
 - Sample inputs (hook payloads, transcript snippets, PNGs) go in the package's `testdata/`.
+- Tests give functions a `t.TempDir()` to work in. To point Blip itself at another folder, set `LOCALAPPDATA` and `CLAUDE_CONFIG_DIR` to full paths. With `LOCALAPPDATA` empty or relative, Blip uses the **real** folder, so a test that does that may only look at the path.
 - Code that needs real windows, the tray or the registry is kept thin and checked by hand (Manual tests); the logic around it is pulled out into plain functions that can be unit tested.
 
 ## Building
@@ -272,7 +279,7 @@ The maintainer submits new versions, from their own fork; contributors don't nee
 ## Manual tests
 
 Testing install, uninstall or winget behavior by hand can change your own Blip and Claude Code setup. To keep it safe:
-- Point Blip elsewhere: set `LOCALAPPDATA` (Blip's folder) and `CLAUDE_CONFIG_DIR` (Claude Code's `settings.json`) to folders in a scratch directory for the test's shell.
+- Point Blip elsewhere: set `LOCALAPPDATA` (Blip's folder) and `CLAUDE_CONFIG_DIR` (Claude Code's `settings.json`) to folders in a scratch directory for the test's shell. Use full paths: an empty or relative `LOCALAPPDATA` means your real one.
 - Shared anyway, since they're per-user registry keys: `HKCU\Software\Blip` (its `PinnedOnce` value is normally 1), `HKCU\...\Run\Blip`, `HKCU\...\Uninstall\Blip`. Read them before and put them back after. The tray is single-instance, so a test closes the real one.
 - Afterward: `.\build.ps1`, then `& "$env:LOCALAPPDATA\Blip\blip.exe" install --yes` (`--yes` in case `build.ps1` ran where nobody can answer its install question), and check the hooks in `~\.claude\settings.json` run `%LOCALAPPDATA%\Blip\blip.exe` and the tray runs from there.
 - Some things can only be checked by hand: clicks in Settings, prompts typed into Claude Code, and anything on a real ARM64 PC. If you couldn't check one that your change affects, say so in the pull request.

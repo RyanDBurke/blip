@@ -110,3 +110,15 @@ func TestReadAllSkipsBadFiles(t *testing.T) {
 		t.Error("a missing folder should read as no sessions")
 	}
 }
+
+// Without LOCALAPPDATA, status files must not land in the current folder.
+// (This only looks at the path, which is then the real folder.)
+func TestDirIsNeverRelative(t *testing.T) {
+	for _, env := range []string{"", "relative"} {
+		t.Setenv("LOCALAPPDATA", env)
+		got, err := Dir()
+		if err != nil || !filepath.IsAbs(got) {
+			t.Errorf("LOCALAPPDATA=%q: Dir() = %q, %v, want a full path", env, got, err)
+		}
+	}
+}

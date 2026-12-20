@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/RyanDBurke/blip/internal/home"
 )
 
 // maxSize is how big the log may grow before it's moved to blip.log.1
@@ -19,16 +21,22 @@ const maxSize = 1 << 20
 // once at startup.
 var Prefix string
 
-// Path is the log file: %LOCALAPPDATA%\Blip\blip.log.
+// Path is the log file, %LOCALAPPDATA%\Blip\blip.log, or "" if Blip's folder
+// can't be found: then nothing is logged.
 func Path() string {
-	// Issue #43: a missing environment variable makes this a relative path
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip", "blip.log")
+	dir, err := home.Dir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "blip.log")
 }
 
 // Printf appends one line to the log: the time, Prefix and the message.
 // Failures are ignored: logging must never break Blip.
 func Printf(format string, args ...any) {
-	write(Path(), maxSize, time.Now(), Prefix, fmt.Sprintf(format, args...))
+	if path := Path(); path != "" {
+		write(path, maxSize, time.Now(), Prefix, fmt.Sprintf(format, args...))
+	}
 }
 
 // write appends one line to the log at path, first moving the log to

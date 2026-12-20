@@ -22,14 +22,18 @@ type Deps struct {
 	EnsureTray func()                                 // start blip-tray if it isn't running
 }
 
-// DefaultDeps are the real ones.
-func DefaultDeps() Deps {
+// DefaultDeps are the real ones. It fails if Blip's folder can't be found.
+func DefaultDeps() (Deps, error) {
+	dir, err := session.Dir()
+	if err != nil {
+		return Deps{}, err
+	}
 	return Deps{
-		Dir:        session.Dir(),
+		Dir:        dir,
 		Now:        time.Now,
 		FindClaude: FindClaude,
 		EnsureTray: EnsureTray,
-	}
+	}, nil
 }
 
 // Issue #60: this comment is out of date

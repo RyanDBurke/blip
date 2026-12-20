@@ -78,8 +78,8 @@ func lockTray(name string, stop func(), wait time.Duration) (release func(), err
 }
 
 // canDeleteDataDir reports whether dir looks safe to delete whole: an
-// absolute path to a folder named Blip (it's %LOCALAPPDATA%\Blip; a relative
-// "Blip" would mean LOCALAPPDATA wasn't set).
+// absolute path to a folder named Blip. home.Dir always gives one; this makes
+// sure, since everything in dir is deleted.
 func canDeleteDataDir(dir string) bool {
 	return filepath.IsAbs(dir) && strings.EqualFold(filepath.Base(dir), "Blip")
 }
@@ -246,6 +246,12 @@ func clearRegistry() error {
 // is in the folder being deleted, and winget may not show what Blip prints.
 func uninstallLog() string {
 	return filepath.Join(os.TempDir(), "blip-uninstall.log")
+}
+
+// UninstallFailed puts err, which stopped uninstall before it began, in
+// uninstall's error file too, and returns it naming that file.
+func UninstallFailed(version string, now time.Time, err error) error {
+	return withErrorFile(uninstallLog(), version, now, func() error { return err })
 }
 
 // withErrorFile runs f. If it fails, the message also goes in the file at

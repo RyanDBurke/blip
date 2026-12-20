@@ -80,7 +80,11 @@ func runHook() {
 		os.Exit(0)
 	}()
 
-	if err := hook.Handle(os.Stdin, hook.DefaultDeps()); err != nil {
+	deps, err := hook.DefaultDeps()
+	if err == nil {
+		err = hook.Handle(os.Stdin, deps)
+	}
+	if err != nil {
 		logfile.Printf("%v", err)
 	}
 }
@@ -115,24 +119,28 @@ func runSetup(cmd string, args []string) int {
 		fmt.Fprintln(os.Stderr, "blip: can't tell where blip.exe is:", err)
 		return 1
 	}
-	// Issue #43: a missing environment variable makes this a relative path
-	o := setup.Options{
-		Settings: setup.SettingsPath(),
-		BlipExe:  exe,
-		DataDir:  filepath.Join(os.Getenv("LOCALAPPDATA"), "Blip"),
-		Yes:      yes,
-		In:       os.Stdin,
-		Out:      os.Stdout,
-		Now:      time.Now(),
-		Version:  version,
-		System:   true,
-	}
 	run := setup.Install
 	if cmd == "uninstall" {
 		run = setup.Uninstall
 	}
 	code := 0
-	if err := run(o); err != nil {
+	dataDir, settings, err := setup.FindFolders()
+	if err == nil {
+		err = run(setup.Options{
+			Settings: settings,
+			BlipExe:  exe,
+			DataDir:  dataDir,
+			Yes:      yes,
+			In:       os.Stdin,
+			Out:      os.Stdout,
+			Now:      time.Now(),
+			Version:  version,
+			System:   true,
+		})
+	} else if cmd == "uninstall" {
+		err = setup.UninstallFailed(version, time.Now(), err)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "blip %s: %v\n", cmd, err)
 		code = 1
 	}
