@@ -172,10 +172,42 @@ func TestRemoveHooksDropsEmptySection(t *testing.T) {
 }
 
 func TestBadSettings(t *testing.T) {
-	for _, s := range []string{`{"model":`, `[1,2]`, `{"hooks":[]}`, `{"hooks":{"Stop":{}}}`, `{} {}`} {
+	bad := []string{`{"model":`, `[1,2]`, `{"hooks":[]}`, `{"hooks":{"Stop":{}}}`, `{} {}`,
+		// Anything but whitespace after the object: Claude Code doesn't load
+		// these, and Blip used to drop the extra text.
+		`{}}`, `{} xyz`, `{},"b":2}`, `{"a":1} // c`}
+	for _, s := range bad {
 		if _, err := AddHooks([]byte(s), cmd); err == nil {
 			t.Errorf("AddHooks(%s): no error", s)
 		}
+		if _, err := RemoveHooks([]byte(s)); err == nil && strings.HasPrefix(s, "{") {
+			t.Errorf("RemoveHooks(%s): no error", s)
+		}
+	}
+	if _, err := AddHooks([]byte("{\"model\":\"opus\"}\r\n\t \n"), cmd); err != nil {
+		t.Errorf("whitespace after the object: %v", err)
+	}
+}
+
+func TestBOM(t *testing.T) {
+	const bom = "\xEF\xBB\xBF"
+	added, err := AddHooks([]byte(bom+userSettings), cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(added), bom) || len(blipCount(t, strings.TrimPrefix(string(added), bom))) != len(Hooks) {
+		t.Errorf("AddHooks lost the BOM or the hooks:\n%q", added)
+	}
+	again, err := AddHooks(added, cmd)
+	if err != nil || string(again) != string(added) {
+		t.Errorf("adding twice changed the file: %v", err)
+	}
+	removed, err := RemoveHooks(added)
+	if err != nil || string(removed) != bom+mustNormalize(t, userSettings) {
+		t.Errorf("RemoveHooks: %v\n%q", err, removed)
+	}
+	if norm, err := Normalize(added); err != nil || string(norm) != string(added) {
+		t.Errorf("Normalize changed a formatted BOM file: %v", err)
 	}
 }
 

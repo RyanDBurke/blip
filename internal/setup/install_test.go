@@ -126,3 +126,171 @@ func TestInstallUpdateWording(t *testing.T) {
 		t.Errorf("summary:\n%s", out)
 	}
 }
+
+// editWhileAsked is a y/N answer that saves a change to settings.json while
+// the question is open, as if the user edited it in another window.
+type editWhileAsked struct {
+	settings, contents string
+	edited             bool
+}
+
+func (e *editWhileAsked) Read(p []byte) (int, error) {
+	if !e.edited {
+		e.edited = true
+		if err := os.WriteFile(e.settings, []byte(e.contents), 0o644); err != nil {
+			return 0, err
+		}
+	}
+	return copy(p, "y\n"), nil
+}
+
+func TestEditDuringQuestion(t *testing.T) {
+	o, out := testOptions(t, "")
+	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
+	os.WriteFile(o.Settings, []byte(`{"model": "opus"}`), 0o644)
+	edited := `{"model": "opus", "theme": "dark"}`
+	o.In = &editWhileAsked{settings: o.Settings, contents: edited}
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(o.Settings)
+	if !strings.Contains(string(got), `"theme": "dark"`) || len(blipCount(t, string(got))) != len(Hooks) {
+		t.Errorf("install lost the edit or the hooks:\n%s", got)
+	}
+	if !strings.Contains(out.String(), "changed while you were answering") {
+		t.Errorf("install didn't say the file changed:\n%s", out)
+	}
+	if backup, _ := os.ReadFile(BackupPath(o.Settings, o.Now)); string(backup) != edited {
+		t.Errorf("install's backup isn't the edited file: %s", backup)
+	}
+
+	// Uninstall, with another key added while it asks.
+	o.Now = o.Now.Add(time.Minute)
+	out.Reset()
+	withHooks := strings.Replace(string(got), `"theme": "dark"`, `"theme": "dark", "verbose": true`, 1)
+	o.In = &editWhileAsked{settings: o.Settings, contents: withHooks}
+	if err := Uninstall(o); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = os.ReadFile(o.Settings)
+	if !strings.Contains(string(got), `"verbose": true`) || len(blipCount(t, string(got))) != 0 {
+		t.Errorf("uninstall lost the edit or kept the hooks:\n%s", got)
+	}
+	if !strings.Contains(out.String(), "changed while you were answering") {
+		t.Errorf("uninstall didn't say the file changed:\n%s", out)
+	}
+}
+
+func TestInstallKeepsBOM(t *testing.T) {
+	o, out := testOptions(t, "")
+	o.Yes = true
+	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
+	os.WriteFile(o.Settings, []byte("\xEF\xBB\xBF{\"model\": \"opus\"}"), 0o644)
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	installed, _ := os.ReadFile(o.Settings)
+	if !strings.HasPrefix(string(installed), "\xEF\xBB\xBF") {
+		t.Errorf("BOM lost:\n%q", installed)
+	}
+	out.Reset()
+	if err := Install(o); err != nil || !strings.Contains(out.String(), "Nothing to do") {
+		t.Errorf("second install: %v\n%s", err, out)
+	}
+	if again, _ := os.ReadFile(o.Settings); string(again) != string(installed) {
+		t.Error("second install changed the file")
+	}
+}
+
+func TestUninstallBrokenSettings(t *testing.T) {
+	broken := "{\n  \"hooks\": {\n    \"Stop\": [{\"hooks\": [{\"type\": \"command\",\n" +
+		"      \"command\": \"C:/Users/x/AppData/Local/Blip/blip.exe hook\"}]}]\n  },\n  \"model\": \n}\n"
+	for _, tc := range []struct {
+		name, settings string
+		wantErr        bool
+	}{
+		{"Blip's hooks", broken, true},
+		{"no Blip hooks", `{"model": `, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, out := testOptions(t, "")
+			o.Yes = true
+			sessions := filepath.Join(o.DataDir, "sessions")
+			os.MkdirAll(sessions, 0o755)
+			os.MkdirAll(filepath.Dir(o.Settings), 0o755)
+			os.WriteFile(o.Settings, []byte(tc.settings), 0o644)
+
+			err := Uninstall(o)
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "Delete line 4 by hand") {
+					t.Errorf("want an error naming line 4, got %v", err)
+				}
+			} else if err != nil {
+				t.Errorf("got %v", err)
+			}
+			if _, err := os.Stat(sessions); !os.IsNotExist(err) {
+				t.Error("status files left behind")
+			}
+			if got, _ := os.ReadFile(o.Settings); string(got) != tc.settings {
+				t.Error("broken file was changed")
+			}
+			if !strings.Contains(out.String(), "isn't valid JSON") {
+				t.Errorf("summary doesn't say the file is broken:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestBackupNeverOverwrites(t *testing.T) {
+	o, _ := testOptions(t, "")
+	o.Yes = true
+	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
+	original := `{"model": "opus"}`
+	os.WriteFile(o.Settings, []byte(original), 0o644)
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	installed, _ := os.ReadFile(o.Settings)
+	if err := Uninstall(o); err != nil { // the same second: same o.Now
+		t.Fatal(err)
+	}
+	first, _ := os.ReadFile(BackupPath(o.Settings, o.Now))
+	second, _ := os.ReadFile(strings.TrimSuffix(BackupPath(o.Settings, o.Now), ".bak") + "-2.bak")
+	if string(first) != original || string(second) != string(installed) {
+		t.Errorf("backups:\nfirst  %s\nsecond %s", first, second)
+	}
+}
+
+func TestWriteThroughSymlink(t *testing.T) {
+	o, _ := testOptions(t, "")
+	o.Yes = true
+	target := filepath.Join(t.TempDir(), "dotfiles", "settings.json")
+	os.MkdirAll(filepath.Dir(target), 0o755)
+	os.WriteFile(target, []byte(`{"model": "opus"}`), 0o644)
+	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
+	if err := os.Symlink(target, o.Settings); err != nil {
+		t.Skipf("can't make a symbolic link here (needs Developer Mode or admin): %v", err)
+	}
+	if err := Install(o); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(o.Settings); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("settings.json isn't a link any more: %v", err)
+	}
+	got, _ := os.ReadFile(target)
+	if len(blipCount(t, string(got))) != len(Hooks) {
+		t.Errorf("the linked file has no hooks:\n%s", got)
+	}
+}
+
+func TestBlipLines(t *testing.T) {
+	data := "{\n" +
+		`"a": {"command": "C:/Users/x/Blip/blip.exe hook"},` + "\n" + // 2
+		`"b": {"type": "command", "command": "my-tool blip.exe hook later"},` + "\n" +
+		`"c": {"command":"\"C:\\Users\\Ann Lee\\Blip\\blip.exe\" hook"},` + "\n" + // 4
+		`"d": "command", "e": 1` + "\n"
+	got := blipLines([]byte(data))
+	if len(got) != 2 || got[0] != 2 || got[1] != 4 {
+		t.Errorf("got %v, want [2 4]", got)
+	}
+}

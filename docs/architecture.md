@@ -154,7 +154,11 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Treat unreadable or partial files as "skip for now", never as a crash.
 - **Titles and folder names come from outside**, so `overview.Reader` makes each a single line without control characters before anything shows it.
 - Use `encoding/json` with explicit struct tags (`json:"sessionId"`).
-- When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing).
+- When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing). Also (#37):
+  - **Read it again after the question.** Install and uninstall work out the change to show it, but apply it to the file as it is when the user answers, so an edit saved meanwhile isn't lost (`applyLatest`); they say when that happened.
+  - **Accept exactly what Claude Code accepts:** one JSON object, then only whitespace. Text after it, comments or trailing commas make Claude Code ignore the whole file, so Blip refuses to change it rather than drop the extra text. A UTF-8 byte order mark is fine (Claude Code accepts it) and is written back.
+  - **Write through a symbolic link** to the file it points to, so the link stays (dotfiles repos). A hard link loses its other names: the atomic rename makes a new file (#96).
+  - **Backups never overwrite each other:** `settings.json.blip-<date>-<time>.bak`, or `-2.bak`, `-3.bak`… if install and uninstall run in the same second (`writeBackup`).
 
 ### Installing
 
@@ -173,6 +177,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Installed apps entry** (`internal/setup/apps.go`): `blip install` writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Blip` (per user, no admin): name, version, publisher, icon, size, repo links, no Modify/Repair, and `UninstallString` `"…\blip.exe" uninstall` (`QuietUninstallString` adds `--yes`). It keeps the first `InstallDate`, and an install with nothing else to do still adds a missing entry. winget installs get none (winget lists them itself) and remove a zip install's entry, so Blip isn't listed twice. Failing to write it is reported but not fatal.
 - **Uninstall only says "Done" once everything is gone** (`internal/setup/remove.go`, #44). After the question it works in this order: (1) remove the hooks; (2) close the tray and hold its single-instance lock until the end (`lockTray`), so no hook or sign-in starts another, and if the tray won't close within about 5 s, stop there, leaving the rest so the user can try again; (3) delete `%LOCALAPPDATA%\Blip` whole; (4) clear the registry, even if (3) failed: a tray still running could write its settings back, so this comes after (2).
 - **How `blip.exe` deletes the folder it runs from:** Windows won't delete a running exe but will rename it, so it moves itself to `%TEMP%\blip-uninstall-<pid>.exe` (or next to Blip's folder if `%TEMP%` is on another drive), then deletes the folder, retrying for 5 s (`os.RemoveAll` doesn't follow links inside). A hidden PowerShell, run by its full System32 path with `-EncodedCommand`, deletes only that moved exe once `blip.exe` has exited; if that fails, an unused file stays in `%TEMP%`. Only a folder named `Blip` given as an absolute path is ever deleted (`canDeleteDataDir`).
+- **A broken or unreadable `settings.json` doesn't stop uninstall:** it leaves the file alone, does every other step, then names the lines with a `blip.exe hook` command to delete by hand (`hooksLeft`, `blipLines`) and fails (exit 1). With no such lines it succeeds: nothing in the file runs Blip.
 - **When uninstall fails** it says what's left and what to do, exits 1, and writes the same message to `%TEMP%\blip-uninstall.log` (Blip's own log is in the folder being deleted). The Installed apps entry goes even if the folder couldn't be deleted, since its `blip.exe` has moved. Run from Installed apps, `blip.exe` has a console of its own, so uninstall waits for Enter (not with `--yes`, which may be unattended).
 
 ## Errors
