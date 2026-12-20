@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/RyanDBurke/blip/internal/home"
 	"github.com/RyanDBurke/blip/internal/hook"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/setup"
@@ -125,7 +124,7 @@ func runSetup(cmd string, args []string) int {
 		run = setup.Uninstall
 	}
 	code := 0
-	dataDir, settings, err := findFolders()
+	dataDir, settings, err := setup.FindFolders()
 	if err == nil {
 		err = run(setup.Options{
 			Settings: settings,
@@ -138,6 +137,8 @@ func runSetup(cmd string, args []string) int {
 			Version:  version,
 			System:   true,
 		})
+	} else if cmd == "uninstall" {
+		err = setup.UninstallFailed(version, time.Now(), err)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "blip %s: %v\n", cmd, err)
@@ -150,28 +151,6 @@ func runSetup(cmd string, args []string) int {
 		waitForEnter()
 	}
 	return code
-}
-
-// noFolder is what to do when a folder can't be found: the variable to set and
-// an example of its value.
-const noFolder = `%w
-Nothing was changed.
-
-To fix it, sign out of Windows and back in, then try again. If that doesn't help,
-set %s yourself in PowerShell, then run this again from the same window:
-  $env:%[2]s = "%s"`
-
-// findFolders finds Blip's folder and Claude Code's settings.json. Its error
-// says how to fix it.
-func findFolders() (dataDir, settings string, err error) {
-	if dataDir, err = home.Dir(); err != nil {
-		return "", "", fmt.Errorf(noFolder, err, "LOCALAPPDATA", `C:\Users\<you>\AppData\Local`)
-	}
-	if settings, err = setup.SettingsPath(); err != nil {
-		return "", "", fmt.Errorf(noFolder+"\n(Or set CLAUDE_CONFIG_DIR to the folder Claude Code's settings.json is in.)",
-			err, "USERPROFILE", `C:\Users\<you>`)
-	}
-	return dataDir, settings, nil
 }
 
 // waitForEnter keeps a console window of blip.exe's own open until Enter.

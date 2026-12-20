@@ -248,6 +248,12 @@ func uninstallLog() string {
 	return filepath.Join(os.TempDir(), "blip-uninstall.log")
 }
 
+// UninstallFailed puts err, which stopped uninstall before it began, in
+// uninstall's error file too, and returns it naming that file.
+func UninstallFailed(version string, now time.Time, err error) error {
+	return withErrorFile(uninstallLog(), version, now, func() error { return err })
+}
+
 // withErrorFile runs f. If it fails, the message also goes in the file at
 // path, which the returned error names. An earlier run's file is deleted first.
 func withErrorFile(path, version string, now time.Time, f func() error) error {

@@ -79,7 +79,7 @@ Rules:
 ### Who imports whom
 
 ```
-cmd/blip       → hook, setup, home, logfile, win
+cmd/blip       → hook, setup, logfile, win
 cmd/blip-tray  → tray, overview, session, art, win, home, logfile, setup
 tools/preview  → art
 tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
@@ -88,7 +88,7 @@ hook           → session, win
 art            → assets, win
 focus          → win, logfile
 setup, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
-session, logfile → home
+setup, session, logfile → home
 ```
 
 - `win`, `assets` and `home` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
@@ -160,9 +160,9 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - **Blip's home is `%LOCALAPPDATA%\Blip`**: programs, status files, custom icons and the log. Uninstall deletes it.
 - **Finding the folders:** a missing variable must never turn into a relative path, which would be in the user's project (#43). Only these two functions work the folders out; nothing else reads the variables.
-  - Blip's home (`home.Dir`): `LOCALAPPDATA` if it's a full path, else Windows is asked (`SHGetKnownFolderPath`, about 5 ms, so only when needed).
+  - Blip's home (`home.Dir`): `LOCALAPPDATA` if it's a full path, else Windows is asked (`SHGetKnownFolderPath`, about 5 ms, so only when needed; with the user's token, or Windows would trust a wrong `USERPROFILE`).
   - Claude Code's `settings.json` (`setup.SettingsPath`): `CLAUDE_CONFIG_DIR` if it's set, else `.claude` in `USERPROFILE` if that's a full path, else in the profile folder Windows gives (`GetUserProfileDirectory`).
-  - If Windows can't say either, `install` and `uninstall` say how to fix it and change nothing, `blip hook` does nothing (still exiting 0 and printing nothing), and the tray shows its error box and exits.
+  - If Windows can't say either, `install` and `uninstall` say how to fix it and change nothing (`setup.FindFolders`), `blip hook` does nothing (still exiting 0 and printing nothing), and the tray shows its error box and exits.
 - `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
 - **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
 - **The next three points are only for portable winget installs**, which the manifest no longer makes; #52 removes the code. winget now runs `blip install --yes` from a temp folder, which is a zip install.

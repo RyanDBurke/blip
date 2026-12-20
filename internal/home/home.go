@@ -14,9 +14,20 @@ import (
 // a full path, it asks Windows where the folder is. It never returns a
 // relative path, which would put Blip's files in the user's project.
 func Dir() (string, error) {
-	return dir(os.Getenv("LOCALAPPDATA"), func() (string, error) {
-		return windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
-	})
+	return dir(os.Getenv("LOCALAPPDATA"), askWindows)
+}
+
+// askWindows asks Windows for the AppData\Local folder of the user running
+// Blip. Without the user's token, Windows works it out from USERPROFILE, which
+// may be wrong too.
+func askWindows() (string, error) {
+	var user windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(),
+		windows.TOKEN_QUERY|windows.TOKEN_IMPERSONATE|windows.TOKEN_DUPLICATE, &user); err != nil {
+		return "", err
+	}
+	defer user.Close()
+	return user.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 }
 
 // dir is Dir, given LOCALAPPDATA's value and how to ask Windows. It only asks
