@@ -14,6 +14,7 @@ const testID = "0f91fc99-9661-47ac-ab7d-4a02b716a303"
 
 var (
 	testNow     = time.Date(2026, 12, 16, 18, 40, 5, 0, time.UTC)
+	testHook    = testNow.Add(-30 * time.Millisecond) // when the hook started
 	testStarted = time.Date(2026, 12, 16, 18, 2, 11, 0, time.UTC)
 )
 
@@ -24,6 +25,7 @@ func testDeps(t *testing.T) (Deps, *int) {
 	return Deps{
 		Dir:        t.TempDir(),
 		Now:        func() time.Time { return testNow },
+		Started:    func() time.Time { return testHook },
 		FindClaude: func() (uint32, time.Time) { return 4242, testStarted },
 		EnsureTray: func() { trayStarts++ },
 	}, &trayStarts
@@ -82,7 +84,7 @@ func TestFixtures(t *testing.T) {
 			if got.Cwd != `C:\work` || !strings.HasSuffix(got.TranscriptPath, testID+".jsonl") {
 				t.Errorf("cwd %q transcript %q", got.Cwd, got.TranscriptPath)
 			}
-			if got.ClaudePID != 4242 || !got.ClaudeStarted.Equal(testStarted) || !got.Updated.Equal(testNow) {
+			if got.ClaudePID != 4242 || !got.ClaudeStarted.Equal(testStarted) || !got.Updated.Equal(testHook) {
 				t.Errorf("pid %d started %v updated %v", got.ClaudePID, got.ClaudeStarted, got.Updated)
 			}
 			if *trayStarts != 1 {

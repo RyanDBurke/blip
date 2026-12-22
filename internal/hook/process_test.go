@@ -3,6 +3,7 @@ package hook
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // The tray must not run in the hook's working directory, the user's project:
@@ -15,5 +16,16 @@ func TestTrayCommandFolder(t *testing.T) {
 	}
 	if cmd.Dir != home {
 		t.Errorf("starts in %q, want %q", cmd.Dir, home)
+	}
+}
+
+// Every call gives the same time, shortly before now.
+func TestProcessStarted(t *testing.T) {
+	got := processStarted()
+	if again := processStarted(); !again.Equal(got) {
+		t.Errorf("start time changed from %v to %v", got, again)
+	}
+	if age := time.Since(got); age < 0 || age > time.Hour {
+		t.Errorf("started %v ago", age)
 	}
 }

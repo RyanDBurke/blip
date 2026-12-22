@@ -39,6 +39,7 @@ func BenchmarkHandleExistingSession(b *testing.B) {
 	d := Deps{
 		Dir:        b.TempDir(),
 		Now:        time.Now,
+		Started:    time.Now,
 		FindClaude: func() (uint32, time.Time) { return 4242, time.Now() },
 		EnsureTray: func() {},
 	}

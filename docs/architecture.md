@@ -144,6 +144,9 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Always exit 0**, and recover from panics. A failing hook must never disturb Claude Code.
 - **Print nothing** to stdout or stderr. On some events Claude Code passes hook output to the model.
 - **Be fast**: Blip's own work stays under ~10 ms on top of the cost of starting a program (about 19 ms on a typical PC, which Blip can't change). No transcript parsing, no icon work, nothing slow. Look up `claude.exe` once per session and reuse it from the status file. Benchmarks: `go test -bench . ./internal/hook`.
+- **Never wait long for another program** (#40): up to 500 ms each for the session's lock, for a status file in use, and for the rest of the input. Claude Code gives all `SessionEnd` hooks 1.5 s together.
+- **Hooks of one session take turns** (`session.Lock`, the mutex `Local\Blip.Session.<session-id>`), so reading the status file, comparing and writing it is one step. It costs almost nothing when free. A hook that can't get the lock in time carries on without it: a possible clash is better than a lost event. The tray never takes it.
+- **Stop reading the event at `tool_response`**, the tool's whole output, once the fields Blip needs are in, so its size doesn't matter. Fields after it, such as `tool_use_id`, aren't read. The rest of the input is read and dropped after the status file is updated, so Claude Code doesn't get an error writing it. In any other field order the whole event is parsed.
 - Start `blip-tray.exe` fully detached if it isn't running, so Claude Code never waits on it.
 - Start programs that outlive us (the tray) **in their own exe's folder** (`cmd.Dir`), never the inherited one: Windows won't delete, rename or move a folder that is a running program's working directory, and a hook's is the user's project. `internal/setup` does the same (`detachedCommand`).
 
@@ -151,6 +154,8 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - Status files are JSON, one per session, in `%LOCALAPPDATA%\Blip\sessions\`.
 - **Write atomically:** write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
+- **The newest event wins** (#40): Claude Code runs hooks at the same time and sends no timestamp, so events are ordered by when their `blip.exe` started (`updated` in the status file). An older one that finishes later changes nothing. A saved time in the future is ignored, since the clock must have been changed.
+- **Try again when a file is in use:** Windows won't replace or delete a file while another program reads it, or always open one that's being replaced. Hooks retry for up to 500 ms, reads for about 20 ms (the tray's window waits for them).
 - Treat unreadable or partial files as "skip for now", never as a crash.
 - **Titles and folder names come from outside**, so `overview.Reader` makes each a single line without control characters before anything shows it.
 - Use `encoding/json` with explicit struct tags (`json:"sessionId"`).

@@ -42,7 +42,7 @@ type Status struct {
 	TranscriptPath string    `json:"transcriptPath"`
 	ClaudePID      uint32    `json:"claudePid,omitempty"`
 	ClaudeStarted  time.Time `json:"claudeStarted,omitzero"`
-	Updated        time.Time `json:"updated"`
+	Updated        time.Time `json:"updated"` // when the event's blip.exe started, which orders events
 }
 
 // Dir is where status files live: %LOCALAPPDATA%\Blip\sessions.
@@ -102,26 +102,33 @@ func Write(dir string, s Status) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := renameRetry(tmp.Name(), Path(dir, s.SessionID)); err != nil {
+	err = retry(changeRetry, func() error { return os.Rename(tmp.Name(), Path(dir, s.SessionID)) })
+	if err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
 	return nil
 }
 
-// Issue #40: 20 ms of retries is not always enough when hooks run at the same time
+// On Windows a file can't be replaced, deleted or sometimes even opened while
+// another program is using it. The tray, other hooks and virus scanners only
+// do so for a moment, so Blip tries again for this long.
+const (
+	changeRetry = 500 * time.Millisecond
+	readRetry   = 20 * time.Millisecond // short: the tray's window waits for it
+)
 
-// renameRetry renames, retrying briefly: on Windows a rename fails if another
-// process (the tray) happens to have the target open at that moment.
-func renameRetry(from, to string) error {
-	var err error
-	for i := 0; i < 10; i++ {
-		if err = os.Rename(from, to); err == nil {
-			return nil
+// retry runs op until it works or limit has passed, waiting a little longer
+// each time. A missing file is an answer, not a reason to try again.
+func retry(limit time.Duration, op func() error) error {
+	end := time.Now().Add(limit)
+	for wait := time.Millisecond; ; wait = min(wait*2, 16*time.Millisecond) {
+		err := op()
+		if err == nil || errors.Is(err, os.ErrNotExist) || time.Now().After(end) {
+			return err
 		}
-		time.Sleep(2 * time.Millisecond)
+		time.Sleep(wait)
 	}
-	return err
 }
 
 // Remove deletes a session's status file. A file that's already gone is fine.
@@ -129,7 +136,7 @@ func Remove(dir, id string) error {
 	if !ValidID(id) {
 		return fmt.Errorf("invalid session id %q", id)
 	}
-	err := os.Remove(Path(dir, id))
+	err := retry(changeRetry, func() error { return os.Remove(Path(dir, id)) })
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -139,7 +146,11 @@ func Remove(dir, id string) error {
 // Read loads one session's status file.
 func Read(dir, id string) (Status, error) {
 	var s Status
-	data, err := os.ReadFile(Path(dir, id))
+	var data []byte
+	err := retry(readRetry, func() (err error) {
+		data, err = os.ReadFile(Path(dir, id))
+		return err
+	})
 	if err != nil {
 		return s, err
 	}

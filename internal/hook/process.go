@@ -39,6 +39,17 @@ func FindClaude() (uint32, time.Time) {
 	return 0, time.Time{}
 }
 
+// processStarted is when this process started, or the time now if Windows
+// won't say. Unlike the time now, it doesn't depend on how long the event
+// took to read.
+func processStarted() time.Time {
+	var created, exited, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(windows.CurrentProcess(), &created, &exited, &kernel, &user); err != nil {
+		return time.Now()
+	}
+	return time.Unix(0, created.Nanoseconds())
+}
+
 type procInfo struct {
 	name    string    // exe file name, e.g. "claude.exe"
 	parent  uint32    // parent process ID
