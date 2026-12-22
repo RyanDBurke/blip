@@ -20,10 +20,7 @@
   <tr>
     <td>✅ Lightweight</td>
     <td>✅ No network calls</td>
-  </tr>
-  <tr>
     <td>✅ No Claude Tokens</td>
-    <td>✅ Fast</td>
   </tr>
 </table>
 
