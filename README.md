@@ -18,13 +18,9 @@
 
 <table align="center">
   <tr>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> Lightweight</td><td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> No network calls</td>
-  </tr>
-  <tr>
-    <td>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> No Claude tokens used
-    </td>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-images/dot-done-dark.png"><img src="docs/readme-images/dot-done-light.png" width="14" align="absmiddle" alt=""></picture> Fast</td>
+    <td>✅ Lightweight</td>
+    <td>✅ No network calls</td>
+    <td>✅ No Claude Tokens</td>
   </tr>
 </table>
 
