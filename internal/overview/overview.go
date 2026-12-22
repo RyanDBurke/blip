@@ -57,7 +57,7 @@ func More(n int) string {
 // rank orders states by urgency: higher needs the user's attention sooner.
 func rank(s session.State) int {
 	switch s {
-	case session.Needs:
+	case session.Needs, session.Failed:
 		return 3
 	case session.Working:
 		return 2
@@ -70,8 +70,8 @@ func rank(s session.State) int {
 // iconFor maps a session state to the dot it shows.
 func iconFor(s session.State) art.State {
 	switch s {
-	case session.Needs:
-		return art.Needs
+	case session.Needs, session.Failed:
+		return art.Needs // the same red: both wait for the user
 	case session.Working:
 		return art.Working
 	case session.Done:
@@ -88,6 +88,8 @@ func label(s session.State) string {
 	switch s {
 	case session.Needs:
 		return "NEEDS YOUR INPUT"
+	case session.Failed:
+		return "API ERROR"
 	case session.Working:
 		return "THINKING..."
 	case session.Done:
@@ -199,7 +201,7 @@ func (r *Reader) Entries() []Entry {
 	statuses := session.ReadAll(r.Dir)
 	entries := make([]Entry, 0, len(statuses))
 	for _, s := range statuses {
-		entries = append(entries, Entry{ID: s.SessionID, Title: r.title(s), State: s.State,
+		entries = append(entries, Entry{ID: s.SessionID, Title: r.title(s), State: state(s),
 			Updated: s.Updated, Started: s.ClaudeStarted, ClaudePID: s.ClaudePID})
 	}
 	Sort(entries)

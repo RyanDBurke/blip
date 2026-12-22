@@ -65,6 +65,10 @@ func TestFixtures(t *testing.T) {
 		{"post-tool-batch-subagent.json", session.Working, ""},
 		{"session-start-compact.json", "", ""},
 		{"interrupt.json", session.Stopped, ""},
+		{"interrupt-early-esc.json", session.Stopped, ""},
+		{"user-prompt-submit-early-esc.json", session.Working, ""},
+		{"stop-failure.json", session.Failed, ""},
+		{"post-tool-use-failure.json", session.Working, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {

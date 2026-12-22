@@ -88,6 +88,14 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 	if late && prev.Updated.After(d.Now()) {
 		late, prev.Waiting, prev.Closed = false, nil, nil
 	}
+	if sameTurn(prev, e) {
+		if e.HookEventName == "UserPromptSubmit" {
+			return false, nil // the turn is already over
+		}
+		if late {
+			late, started = false, prev.Updated // only its own prompt is newer
+		}
+	}
 	if action == Delete {
 		if late {
 			return false, nil
@@ -117,6 +125,7 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		SessionID:      e.SessionID,
 		State:          state,
 		Event:          e.HookEventName,
+		PromptID:       e.PromptID,
 		Detail:         truncate(detail, 200),
 		Cwd:            e.Cwd,
 		TranscriptPath: e.TranscriptPath,
@@ -127,6 +136,19 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		Closed:         prev.Closed,
 	})
 	return err == nil, err
+}
+
+// sameTurn reports whether e and the last saved event are the start of a turn
+// and its early end, in either order. The prompt's hook runs in the background
+// (see setup.Hooks), so when a turn ends at once, with Esc or an API error, the
+// order their hooks start in doesn't say which came first.
+func sameTurn(prev session.Status, e Event) bool {
+	if e.PromptID == "" || e.PromptID != prev.PromptID {
+		return false
+	}
+	ends := func(event string) bool { return event == "Interrupt" || event == "StopFailure" }
+	return e.HookEventName == "UserPromptSubmit" && ends(prev.Event) ||
+		ends(e.HookEventName) && prev.Event == "UserPromptSubmit"
 }
 
 // updateLate updates only the open prompts, for an event that a newer one

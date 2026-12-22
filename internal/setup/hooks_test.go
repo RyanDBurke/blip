@@ -328,3 +328,56 @@ func TestSettingsPathAsksWindows(t *testing.T) {
 		t.Errorf("SettingsPath() = %q, %v, want a full path", got, err)
 	}
 }
+
+// Only the prompt's hook runs in the background: if Claude Code waited for it,
+// Esc pressed meanwhile would go unreported.
+func TestOnlyPromptHookIsAsync(t *testing.T) {
+	var s struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Async *bool `json:"async"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal([]byte(mustAdd(t, "", cmd)), &s); err != nil {
+		t.Fatal(err)
+	}
+	for event, groups := range s.Hooks {
+		async := groups[0].Hooks[0].Async
+		if event == "UserPromptSubmit" {
+			if async == nil || !*async {
+				t.Error("UserPromptSubmit isn't async")
+			}
+		} else if async != nil {
+			t.Errorf("%s has async", event)
+		}
+	}
+}
+
+// Blip 0.6.1's hooks (no async, two events fewer) are replaced, not added to.
+func TestUpdateFrom061(t *testing.T) {
+	all := Hooks
+	defer func() { Hooks = all }()
+	Hooks = nil
+	for _, h := range all {
+		if h.Event != "PostToolUseFailure" && h.Event != "StopFailure" {
+			Hooks = append(Hooks, Hook{Event: h.Event, Matcher: h.Matcher})
+		}
+	}
+	old := mustAdd(t, userSettings, cmd)
+	Hooks = all
+
+	updated := mustAdd(t, old, cmd)
+	if n := blipCount(t, updated); len(n) != len(Hooks) || n["UserPromptSubmit"] != 1 || n["StopFailure"] != 1 {
+		t.Errorf("Blip hooks per event: %v", n)
+	}
+	if strings.Count(updated, `"async": true`) != 1 {
+		t.Errorf("want one async hook:\n%s", updated)
+	}
+	if again := mustAdd(t, updated, cmd); again != updated {
+		t.Error("a second install changed the file")
+	}
+	if back, want := mustRemove(t, updated), mustNormalize(t, userSettings); back != want {
+		t.Errorf("uninstall didn't restore the settings:\n%s", back)
+	}
+}

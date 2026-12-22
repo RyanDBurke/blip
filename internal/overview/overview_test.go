@@ -30,6 +30,7 @@ func TestOverall(t *testing.T) {
 		{e(session.Ready, session.Done), art.Done},
 		{e(session.Done, session.Working), art.Working},
 		{e(session.Working, session.Needs, session.Done), art.Needs},
+		{e(session.Working, session.Failed, session.Done), art.Needs}, // the same red
 	}
 	for _, tt := range tests {
 		if got := Overall(tt.entries); got != tt.want {
@@ -44,9 +45,10 @@ func TestSortAndTip(t *testing.T) {
 		{Title: "api", State: session.Working, Updated: t0},
 		{Title: "new done", State: session.Done, Updated: t0.Add(time.Minute)},
 		{Title: "blip", State: session.Needs, Updated: t0},
+		{Title: "web", State: session.Failed, Updated: t0.Add(time.Minute)},
 	}
 	Sort(entries)
-	want := "blip: NEEDS YOUR INPUT\napi: THINKING...\nnew done: DONE\nold done: DONE"
+	want := "web: API ERROR\nblip: NEEDS YOUR INPUT\napi: THINKING...\nnew done: DONE\nold done: DONE"
 	if got := Tip(entries); got != want {
 		t.Errorf("tip:\n%s\nwant:\n%s", got, want)
 	}

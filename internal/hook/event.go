@@ -25,12 +25,13 @@ type Event struct {
 	TranscriptPath   string
 	Cwd              string
 	HookEventName    string
-	ToolName         string // PreToolUse, PostToolUse, PermissionRequest
+	PromptID         string // which of the user's prompts it belongs to; "" if unknown
+	ToolName         string // PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest
 	Message          string // Notification
 	NotificationType string // Notification
 	Source           string // SessionStart: startup, resume, clear or compact
 	AgentID          string // the subagent it's from; "" is the main conversation
-	InputHash        string // PreToolUse, PostToolUse, PermissionRequest: see hashInput
+	InputHash        string // for events with a ToolName: see hashInput
 	Background       []Task // Stop
 }
 
@@ -68,6 +69,8 @@ func readEvent(r io.Reader) (e Event, rest bool, err error) {
 			value = &e.Cwd
 		case "hook_event_name":
 			value = &e.HookEventName
+		case "prompt_id":
+			value = &e.PromptID
 		case "tool_name":
 			value = &e.ToolName
 		case "message":
@@ -118,7 +121,6 @@ const (
 // for Write, the new state and a short detail for the hover text. The state is
 // the event's own: a prompt that's still open (see track) keeps it at Needs.
 func Decide(e Event) (Action, session.State, string) {
-	// Issue #35: PostToolUseFailure and StopFailure are not handled, so the state sticks
 	switch e.HookEventName {
 	case "SessionStart":
 		if e.Source == "compact" {
@@ -148,13 +150,20 @@ func Decide(e Event) (Action, session.State, string) {
 			return Write, session.Needs, e.Message
 		}
 		return Ignore, "", ""
-	case "PostToolUse", "PostToolBatch":
-		// PostToolBatch comes after a set of tool calls, including denied and
-		// failed ones, which send no PostToolUse.
+	case "PostToolUse", "PostToolUseFailure", "PostToolBatch":
+		// PostToolBatch comes after a set of tool calls, including denied ones,
+		// which send neither of the others.
 		return Write, session.Working, ""
 	case "Interrupt":
 		// Esc, or No at a prompt.
 		return Write, session.Stopped, ""
+	case "StopFailure":
+		// An API error ended the turn, instead of a Stop. Claude Code retries
+		// first, and sends nothing while it does.
+		if e.AgentID != "" {
+			return Ignore, "", "" // a subagent's turn; the main one goes on
+		}
+		return Write, session.Failed, ""
 	case "Stop":
 		if e.running("subagent", "workflow") {
 			return Write, session.Working, "" // they report back, then Claude carries on

@@ -31,6 +31,9 @@ func tool(name, input string) string {
 func ran(input string) string { return tool("Bash", input) + `,"tool_response":{},"tool_use_id":"t"` }
 func ask(input string) string { return tool("Bash", input) }
 
+// failedRun is a failed tool's fields.
+func failedRun(input string) string { return tool("Bash", input) + `,"error":"Exit code 1"` }
+
 func background(types ...string) string {
 	var tasks []string
 	for _, ty := range types {
@@ -44,8 +47,9 @@ func notification(kind string) string {
 }
 
 const (
-	batch   = `,"tool_calls":[]`
-	compact = `,"source":"compact"`
+	batch    = `,"tool_calls":[]`
+	compact  = `,"source":"compact"`
+	apiError = `,"error":"unknown","last_assistant_message":"API Error"`
 )
 
 // A step is one event and the state it should leave. Events start a second
@@ -58,7 +62,8 @@ type step struct {
 
 // Whole sequences of events, in the order Claude Code sends them.
 func TestSequences(t *testing.T) {
-	const needs, working, done, ready, stopped = session.Needs, session.Working, session.Done, session.Ready, session.Stopped
+	const needs, working, done, ready = session.Needs, session.Working, session.Done, session.Ready
+	const stopped, failed = session.Stopped, session.Failed
 	tests := []struct {
 		name  string
 		steps []step
@@ -174,6 +179,36 @@ func TestSequences(t *testing.T) {
 			{event: ev("Interrupt", "", `,"source":"user"`), want: stopped},
 			{event: ev("SessionStart", "", compact), want: stopped},
 			{event: ev("UserPromptSubmit", "", ""), want: working},
+		}},
+		{"an API error, then a new prompt", []step{
+			{event: ev("UserPromptSubmit", "", ""), want: working},
+			{event: ev("StopFailure", "", apiError), want: failed},
+			{event: ev("UserPromptSubmit", "", ""), want: working},
+		}},
+		{"an API error after an approved tool", []step{
+			{event: ev("PermissionRequest", "", ask("a")), want: needs},
+			{event: ev("PostToolUse", "", ran("a")), want: working},
+			{event: ev("StopFailure", "", apiError), want: failed},
+		}},
+		{"an API error leaves a subagent's prompt", []step{
+			{event: ev("PermissionRequest", "", ask("a")), want: needs},
+			{event: ev("PermissionRequest", "sub", ask("b")), want: needs},
+			{event: ev("StopFailure", "", apiError), want: needs},
+			{event: ev("PostToolUse", "sub", ran("b")), want: working},
+		}},
+		{"a subagent's API error isn't the main conversation's", []step{
+			{event: ev("UserPromptSubmit", "", ""), want: working},
+			{event: ev("StopFailure", "sub", apiError), want: working},
+		}},
+		{"an approved tool fails while another still runs", []step{
+			{event: ev("PermissionRequest", "", ask("a")), want: needs},
+			{event: ev("PostToolUseFailure", "", failedRun("a")), want: working},
+			{event: ev("PostToolUse", "", ran("other")), want: working},
+			{event: ev("PostToolBatch", "", batch), want: working},
+		}},
+		{"a tool fails while another's prompt waits", []step{
+			{event: ev("PermissionRequest", "", ask("a")), want: needs},
+			{event: ev("PostToolUseFailure", "", failedRun("other")), want: needs},
 		}},
 		{"late: Esc, after the next prompt", []step{
 			{event: ev("UserPromptSubmit", "", ""), want: working, at: 2},
