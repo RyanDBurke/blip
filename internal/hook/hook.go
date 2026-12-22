@@ -1,7 +1,6 @@
 package hook
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"time"
@@ -9,15 +8,19 @@ import (
 	"github.com/RyanDBurke/blip/internal/session"
 )
 
-// maxInput caps how much of stdin is read. PostToolUse input includes the
-// tool's whole output, which can be large; Blip needs none of it.
-const maxInput = 16 << 20
+// How long a hook waits for things outside its control. Claude Code gives all
+// SessionEnd hooks 1.5 s together, so these stay well under that.
+const (
+	lockWait  = 500 * time.Millisecond // for another hook of the same session
+	drainWait = 500 * time.Millisecond // for the rest of the input
+)
 
 // Deps are the parts of Handle that touch the outside world, so tests can
 // swap them out.
 type Deps struct {
 	Dir        string                                 // status file folder
 	Now        func() time.Time                       // the clock
+	Started    func() time.Time                       // when this blip.exe started, which orders events
 	FindClaude func() (pid uint32, started time.Time) // the claude.exe running this hook; 0 if not found
 	EnsureTray func()                                 // start blip-tray if it isn't running
 }
@@ -31,6 +34,7 @@ func DefaultDeps() (Deps, error) {
 	return Deps{
 		Dir:        dir,
 		Now:        time.Now,
+		Started:    processStarted,
 		FindClaude: FindClaude,
 		EnsureTray: EnsureTray,
 	}, nil
@@ -41,35 +45,59 @@ func DefaultDeps() (Deps, error) {
 // Handle reads one hook event from r and updates the session's status file.
 // Errors are returned for tests and debugging; `blip hook` ignores them.
 func Handle(r io.Reader, d Deps) error {
-	var e Event
-	// Issue #40: cuts the JSON off at 16 MiB, which then fails to parse
-	if err := json.NewDecoder(io.LimitReader(r, maxInput)).Decode(&e); err != nil {
+	e, rest, err := readEvent(r)
+	if err != nil {
 		return fmt.Errorf("read hook event: %w", err)
+	}
+	if rest {
+		defer drain(r) // last, once the status file is up to date
 	}
 	if !session.ValidID(e.SessionID) {
 		return fmt.Errorf("hook event has invalid session id %q", e.SessionID)
 	}
-
 	action, state, detail := Decide(e)
-	switch action {
-	case Delete:
-		return session.Remove(d.Dir, e.SessionID)
-	case Ignore:
+	if action == Ignore {
 		return nil
+	}
+	wrote, err := update(e, action, state, detail, d)
+	if wrote {
+		d.EnsureTray()
+	}
+	return err
+}
+
+// update writes or deletes the session's status file, unless a newer event
+// already has. It reports whether it wrote the file.
+func update(e Event, action Action, state session.State, detail string, d Deps) (wrote bool, err error) {
+	// Hooks of one session take turns. If another is stuck, carry on without
+	// the lock: they might clash, but giving up would surely lose this event.
+	if unlock, err := session.Lock(e.SessionID, lockWait); err == nil {
+		defer unlock()
+	}
+
+	started := d.Started()
+	prev, prevErr := session.Read(d.Dir, e.SessionID)
+	// A saved time in the future means the clock was changed: ignore it, or
+	// the dot would freeze until the clock caught up.
+	if prevErr == nil && prev.Updated.After(started) && !prev.Updated.After(d.Now()) {
+		return false, nil
+	}
+	if action == Delete {
+		return false, session.Remove(d.Dir, e.SessionID)
 	}
 
 	// A session's claude.exe never changes, so look it up only once: reuse
 	// what the last status file recorded.
 	var pid uint32
-	var started time.Time
+	var claudeStarted time.Time
 	// Issue #41: a resumed session has a new claude.exe; look it up on SessionStart
-	if prev, err := session.Read(d.Dir, e.SessionID); err == nil && prev.ClaudePID != 0 {
-		pid, started = prev.ClaudePID, prev.ClaudeStarted
+	if prevErr == nil && prev.ClaudePID != 0 {
+		pid, claudeStarted = prev.ClaudePID, prev.ClaudeStarted
 	} else {
-		pid, started = d.FindClaude()
+		pid, claudeStarted = d.FindClaude()
 	}
 
-	s := session.Status{
+	err = session.Write(d.Dir, session.Status{
 		SessionID:      e.SessionID,
 		State:          state,
 		Event:          e.HookEventName,
@@ -77,14 +105,24 @@ func Handle(r io.Reader, d Deps) error {
 		Cwd:            e.Cwd,
 		TranscriptPath: e.TranscriptPath,
 		ClaudePID:      pid,
-		ClaudeStarted:  started.UTC(),
-		Updated:        d.Now().UTC(),
+		ClaudeStarted:  claudeStarted.UTC(),
+		Updated:        started.UTC(),
+	})
+	return err == nil, err
+}
+
+// drain reads and drops the rest of r, so Claude Code doesn't get an error
+// writing to a program that has exited. It gives up after drainWait.
+func drain(r io.Reader) {
+	done := make(chan struct{})
+	go func() {
+		io.Copy(io.Discard, r)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(drainWait):
 	}
-	if err := session.Write(d.Dir, s); err != nil {
-		return err
-	}
-	d.EnsureTray()
-	return nil
 }
 
 // truncate shortens s to at most n runes.

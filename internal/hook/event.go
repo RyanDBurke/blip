@@ -7,23 +7,72 @@
 package hook
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 
 	"github.com/RyanDBurke/blip/internal/session"
 )
 
-// Event is the part of Claude Code's hook input that Blip uses. Unknown
-// fields are ignored.
+// Event is the part of Claude Code's hook input that Blip uses. readEvent
+// fills it in and ignores the other fields.
 //
 // Field names confirmed against real Claude Code 2.1 hook input (2026-12-16).
 type Event struct {
-	SessionID        string `json:"session_id"`
-	TranscriptPath   string `json:"transcript_path"`
-	Cwd              string `json:"cwd"`
-	HookEventName    string `json:"hook_event_name"`
-	ToolName         string `json:"tool_name"`         // PreToolUse, PostToolUse, PermissionRequest
-	Message          string `json:"message"`           // Notification
-	NotificationType string `json:"notification_type"` // Notification
+	SessionID        string
+	TranscriptPath   string
+	Cwd              string
+	HookEventName    string
+	ToolName         string // PreToolUse, PostToolUse, PermissionRequest
+	Message          string // Notification
+	NotificationType string // Notification
+}
+
+// readEvent reads one hook event from r. A tool's whole output is in
+// tool_response, which can be huge and which Blip doesn't need, so it stops
+// there once it has everything else; rest then says there's more left in r.
+func readEvent(r io.Reader) (e Event, rest bool, err error) {
+	dec := json.NewDecoder(r)
+	open, err := dec.Token()
+	if err != nil {
+		return e, false, err
+	}
+	if open != json.Delim('{') {
+		return e, false, errors.New("not a JSON object")
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return e, false, err
+		}
+		var value any = new(json.RawMessage) // skipped
+		switch key {
+		case "session_id":
+			value = &e.SessionID
+		case "transcript_path":
+			value = &e.TranscriptPath
+		case "cwd":
+			value = &e.Cwd
+		case "hook_event_name":
+			value = &e.HookEventName
+		case "tool_name":
+			value = &e.ToolName
+		case "message":
+			value = &e.Message
+		case "notification_type":
+			value = &e.NotificationType
+		case "tool_response":
+			if e.SessionID != "" && e.TranscriptPath != "" && e.Cwd != "" && e.HookEventName != "" && e.ToolName != "" {
+				return e, true, nil
+			}
+		}
+		if err := dec.Decode(value); err != nil {
+			return e, false, err
+		}
+	}
+	_, err = dec.Token() // the closing brace; an error if the input was cut off
+	return e, false, err
 }
 
 // Action is what to do with a session's status file.
