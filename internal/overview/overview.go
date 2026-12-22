@@ -207,7 +207,8 @@ func (r *Reader) Entries() []Entry {
 	return entries
 }
 
-// state is the session's state, with one correction the hook can't make:
+// state is the session's state, with one correction for Claude Code before
+// 2.1.335, which sends no event for Esc:
 // a session that's working or waiting on the user, whose history file ends in
 // an interrupt newer than the last hook event, was stopped with Esc.
 func (r *Reader) state(s session.Status) session.State {

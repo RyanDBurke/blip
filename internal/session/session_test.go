@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -24,6 +25,31 @@ func TestValidID(t *testing.T) {
 		if got := ValidID(tt.id); got != tt.want {
 			t.Errorf("ValidID(%q) = %v, want %v", tt.id, got, tt.want)
 		}
+	}
+}
+
+// Open prompts survive a round trip, and files from before they were saved
+// still load.
+func TestWaiting(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 12, 16, 18, 40, 5, 123, time.UTC)
+	s := Status{SessionID: "new", State: Needs, Updated: at,
+		Waiting: []Prompt{{Agent: "a1", Tool: "Bash", Input: "00ff", At: at}, {At: at}},
+		Closed:  map[string]time.Time{"": at}}
+	if err := Write(dir, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(dir, "new")
+	if err != nil || !reflect.DeepEqual(got, s) {
+		t.Errorf("read back %+v (%v), want %+v", got, err, s)
+	}
+
+	old := `{"sessionId":"old","state":"needs","event":"PermissionRequest","cwd":"","transcriptPath":"","updated":"2026-12-16T18:40:05Z"}`
+	if err := os.WriteFile(Path(dir, "old"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Read(dir, "old"); err != nil || got.State != Needs || len(got.Waiting) != 0 {
+		t.Errorf("old file: %+v (%v)", got, err)
 	}
 }
 

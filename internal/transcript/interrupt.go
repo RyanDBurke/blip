@@ -36,7 +36,7 @@ type Interrupts struct {
 
 // Since reports whether the conversation in the history file at path was
 // interrupted after the given time: its last message is an interrupt, written
-// after since. Claude Code sends no hook event for Esc, so this is how Blip
+// after since. Before 2.1.335, Claude Code sends no event for Esc, so this is how Blip
 // notices it. since is the session's last hook event, so an old interrupt
 // followed by a new prompt doesn't count.
 func (in *Interrupts) Since(path string, since time.Time) bool {

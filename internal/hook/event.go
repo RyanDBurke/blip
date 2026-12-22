@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/RyanDBurke/blip/internal/session"
@@ -28,11 +29,21 @@ type Event struct {
 	Message          string // Notification
 	NotificationType string // Notification
 	Source           string // SessionStart: startup, resume, clear or compact
+	AgentID          string // the subagent it's from; "" is the main conversation
+	InputHash        string // PreToolUse, PostToolUse, PermissionRequest: see hashInput
+	Background       []Task // Stop
+}
+
+// Task is something still running in the background when Claude stops. Claude
+// Code before 2.1.145 doesn't list them.
+type Task struct {
+	Type string `json:"type"` // e.g. subagent, workflow, shell, monitor, teammate
 }
 
 // readEvent reads one hook event from r. A tool's whole output is in
-// tool_response, which can be huge and which Blip doesn't need, so it stops
-// there once it has everything else; rest then says there's more left in r.
+// tool_response (in tool_calls for PostToolBatch), which can be huge and which
+// Blip doesn't need, so it stops there once it has everything else; rest then
+// says there's more left in r.
 func readEvent(r io.Reader) (e Event, rest bool, err error) {
 	dec := json.NewDecoder(r)
 	open, err := dec.Token()
@@ -65,8 +76,22 @@ func readEvent(r io.Reader) (e Event, rest bool, err error) {
 			value = &e.NotificationType
 		case "source":
 			value = &e.Source
-		case "tool_response":
-			if e.SessionID != "" && e.TranscriptPath != "" && e.Cwd != "" && e.HookEventName != "" && e.ToolName != "" {
+		case "agent_id":
+			value = &e.AgentID
+		case "tool_input", "background_tasks":
+			var raw json.RawMessage
+			if err := dec.Decode(&raw); err != nil {
+				return e, false, err
+			}
+			if key == "tool_input" {
+				e.InputHash = hashInput(raw)
+			} else if json.Unmarshal(raw, &e.Background) != nil {
+				e.Background = nil // not a list Blip knows; don't lose the event
+			}
+			continue
+		case "tool_response", "tool_calls":
+			if e.SessionID != "" && e.TranscriptPath != "" && e.Cwd != "" && e.HookEventName != "" &&
+				(e.ToolName != "" || key == "tool_calls") {
 				return e, true, nil
 			}
 		}
@@ -83,18 +108,22 @@ type Action int
 
 const (
 	Ignore Action = iota // leave the file alone
-	Write                // write the given state
+	Write                // write the given state, or Needs while a prompt is open
 	Delete               // remove the file (session ended)
 )
 
 // Issue #60: this comment is out of date
 
 // Decide maps an event to what happens to the session's status file, and
-// for Write, the new state and a short detail for the hover text.
+// for Write, the new state and a short detail for the hover text. The state is
+// the event's own: a prompt that's still open (see track) keeps it at Needs.
 func Decide(e Event) (Action, session.State, string) {
 	// Issue #35: PostToolUseFailure and StopFailure are not handled, so the state sticks
 	switch e.HookEventName {
 	case "SessionStart":
+		if e.Source == "compact" {
+			return Ignore, "", "" // the same conversation, shortened; Claude may be mid-task
+		}
 		return Write, session.Ready, ""
 	case "UserPromptSubmit":
 		return Write, session.Working, ""
@@ -112,23 +141,43 @@ func Decide(e Event) (Action, session.State, string) {
 		// Sent just before a permission prompt appears, so "needs you" shows at
 		// once. (The permission_prompt Notification only comes ~6 s later.)
 		// `blip hook` prints nothing, so Claude Code asks the user as usual.
-		// Issue #34: nothing is sent on approval, so this stays until the tool finishes
+		// Issue #98: nothing is sent on approval, so this stays until the tool finishes
 		return Write, session.Needs, "permission: " + e.ToolName
 	case "Notification":
 		if needsUser(e) {
 			return Write, session.Needs, e.Message
 		}
 		return Ignore, "", ""
-	case "PostToolUse":
-		// A tool ran, so any permission prompt or question was answered.
-		// Issue #34: a parallel or subagent tool finishing also clears a prompt that is still open
+	case "PostToolUse", "PostToolBatch":
+		// PostToolBatch comes after a set of tool calls, including denied and
+		// failed ones, which send no PostToolUse.
 		return Write, session.Working, ""
+	case "Interrupt":
+		// Esc, or No at a prompt. Older Claude Code versions don't send it; for
+		// them the tray looks in the history file.
+		return Write, session.Stopped, ""
 	case "Stop":
+		if e.running("subagent", "workflow") {
+			return Write, session.Working, "" // they report back, then Claude carries on
+		}
 		return Write, session.Done, ""
 	case "SessionEnd":
 		return Delete, "", ""
 	}
 	return Ignore, "", ""
+}
+
+// running reports whether a background task of one of these types is running.
+func (e Event) running(types ...string) bool {
+	return slices.ContainsFunc(e.Background, func(t Task) bool { return slices.Contains(types, t.Type) })
+}
+
+// agentsRunning reports whether anything that can open a prompt of its own is
+// still running in the background.
+//
+// Issue #105: a teammate or monitor doesn't keep the dot yellow
+func (e Event) agentsRunning() bool {
+	return e.running("subagent", "workflow", "teammate")
 }
 
 // vscodeEntrypoint is CLAUDE_CODE_ENTRYPOINT in a claude.exe started by the

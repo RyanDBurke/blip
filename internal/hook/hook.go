@@ -3,7 +3,9 @@ package hook
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/RyanDBurke/blip/internal/session"
@@ -69,8 +71,8 @@ func Handle(r io.Reader, d Deps) error {
 	return err
 }
 
-// update writes or deletes the session's status file, unless a newer event
-// already has. It reports whether it wrote the file.
+// update writes or deletes the session's status file. If a newer event already
+// has, only the open prompts can change. It reports whether it wrote the file.
 func update(e Event, action Action, state session.State, detail string, d Deps) (wrote bool, err error) {
 	// Hooks of one session take turns. If another is stuck, carry on without
 	// the lock: they might clash, but giving up would surely lose this event.
@@ -80,13 +82,24 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 
 	started := d.Started()
 	prev, prevErr := session.Read(d.Dir, e.SessionID)
-	// A saved time in the future means the clock was changed: ignore it, or
+	late := prevErr == nil && prev.Updated.After(started)
+	// Saved times in the future mean the clock was changed: ignore them, or
 	// the dot would freeze until the clock caught up.
-	if prevErr == nil && prev.Updated.After(started) && !prev.Updated.After(d.Now()) {
-		return false, nil
+	if late && prev.Updated.After(d.Now()) {
+		late, prev.Waiting, prev.Closed = false, nil, nil
 	}
 	if action == Delete {
+		if late {
+			return false, nil
+		}
 		return false, session.Remove(d.Dir, e.SessionID)
+	}
+	if late {
+		return updateLate(prev, e, started, d)
+	}
+	track(&prev, e, started)
+	if len(prev.Waiting) > 0 && state != session.Needs {
+		state, detail = session.Needs, prev.Detail
 	}
 
 	// A session's claude.exe never changes, so look it up only once: reuse
@@ -110,7 +123,27 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		ClaudePID:      pid,
 		ClaudeStarted:  claudeStarted.UTC(),
 		Updated:        started.UTC(),
+		Waiting:        prev.Waiting,
+		Closed:         prev.Closed,
 	})
+	return err == nil, err
+}
+
+// updateLate updates only the open prompts, for an event that a newer one
+// overtook. The state changes only if the first prompt opened or the last one
+// closed.
+func updateLate(s session.Status, e Event, at time.Time, d Deps) (wrote bool, err error) {
+	waiting, closed := slices.Clone(s.Waiting), maps.Clone(s.Closed)
+	track(&s, e, at)
+	if slices.Equal(waiting, s.Waiting) && maps.Equal(closed, s.Closed) {
+		return false, nil
+	}
+	if len(s.Waiting) > 0 {
+		s.State = session.Needs
+	} else if s.State == session.Needs {
+		s.State = session.Working
+	}
+	err = session.Write(d.Dir, s)
 	return err == nil, err
 }
 
