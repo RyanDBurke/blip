@@ -1,15 +1,16 @@
-// Command preview draws a sheet of every Blip icon, for checking the art and
-// the dots before they go into the tray. It's a developer tool, not shipped.
+// Command preview draws a sheet of every icon of Blip, for checking the art
+// before they go into the tray. It's a developer tool, not shipped.
 //
 // Usage (from the repo root):
 //
 //	go run ./tools/preview                      writes dist/preview.png
-//	go run ./tools/preview -art my-blip.png     preview other art
+//	go run ./tools/preview -art my-blip.png     preview custom art (with the dot)
 //	go run ./tools/preview -o out.png
 //
-// Layout: two sections, one per ring color (light, then dark). Each section
+// Layout: two sections, one per ring color (light, then dark;
+// only custom art's dot has a ring). Each section
 // has a dark-taskbar band and a light-taskbar band. Each band has one column
-// per dot: sleeping, done, stopped, working (bright, then dim), needs you
+// per picture: sleeping, done, stopped, working (bright, then dim), needs you
 // (bright, then dim). In each column, the top row is the icon at actual size at 16, 20, 24,
 // 32 and 48 px; below are the 16 and 24 px icons enlarged 8×.
 package main
@@ -41,7 +42,7 @@ const pad = 12
 
 func main() {
 	out := flag.String("o", filepath.Join("dist", "preview.png"), "output PNG file")
-	artFile := flag.String("art", "", "PNG art to preview instead of the built-in art")
+	artFile := flag.String("art", "", "custom PNG art to preview, drawn with the dot, instead of the built-in art")
 	flag.Parse()
 
 	if err := run(*out, *artFile); err != nil {
@@ -52,10 +53,7 @@ func main() {
 }
 
 func run(out, artFile string) error {
-	sources, err := art.LoadSources("") // built-in art
-	if err != nil {
-		return err
-	}
+	var custom []*image.NRGBA // none: the built-in art
 	if artFile != "" {
 		b, err := os.ReadFile(artFile)
 		if err != nil {
@@ -65,15 +63,18 @@ func run(out, artFile string) error {
 		if err != nil {
 			return err
 		}
-		sources = []*image.NRGBA{art.Trim(img)}
+		custom = []*image.NRGBA{art.Trim(img)}
 	}
 
 	// One column per dot fill.
-	type column struct{ fill color.NRGBA }
+	type column struct {
+		state art.State
+		fill  color.NRGBA
+	}
 	var cols []column
 	for _, s := range art.States {
 		for _, f := range art.Frames(s) {
-			cols = append(cols, column{f})
+			cols = append(cols, column{s, f})
 		}
 	}
 
@@ -101,7 +102,7 @@ func run(out, artFile string) error {
 				// Actual size, in a row, bottoms aligned.
 				x := x0
 				for _, s := range sizes {
-					icon := art.Render(sources, s, c.fill, ring)
+					icon := art.RenderStyle(art.BlipOnColor, custom, s, c.state, c.fill, ring)
 					at := image.Pt(x, y+pad+rowActual-s)
 					draw.Draw(sheet, icon.Bounds().Add(at), icon, image.Point{}, draw.Over)
 					x += s + pad/2
@@ -110,7 +111,7 @@ func run(out, artFile string) error {
 				// Enlarged.
 				x = x0
 				for _, s := range enlarged {
-					icon := art.Render(sources, s, c.fill, ring)
+					icon := art.RenderStyle(art.BlipOnColor, custom, s, c.state, c.fill, ring)
 					at := image.Pt(x, y+pad+rowActual+pad)
 					drawZoomed(sheet, icon, at, zoom)
 					x += s*zoom + pad

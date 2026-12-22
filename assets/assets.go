@@ -12,3 +12,14 @@ import _ "embed" // the blank import enables the //go:embed directive below
 //
 //go:embed icons/24/blip.png
 var Blip24 []byte
+
+// Blip outlined on a square of a state's color, 24×24, as PNG bytes: green for
+// done, yellow for working, red for needs you. Only the background differs.
+var (
+	//go:embed icons/24/blip-green.png
+	BlipGreen24 []byte
+	//go:embed icons/24/blip-yellow.png
+	BlipYellow24 []byte
+	//go:embed icons/24/blip-red.png
+	BlipRed24 []byte
+)

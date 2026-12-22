@@ -11,8 +11,8 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// menuDots puts the state dots beside menu items, the same dots the taskbar
-// shows. Pictures rather than emoji, which menus draw in one color.
+// menuDots puts a picture of the state beside menu items, the same dot or Blip
+// the taskbar shows. Pictures rather than emoji, which menus draw in one color.
 // Make one for each menu and destroy it after the menu.
 type menuDots struct {
 	light   bool // the menu is light, so the dots need a dark ring
@@ -25,9 +25,9 @@ func newMenuDots() *menuDots {
 	return &menuDots{light: win.FollowMenuTheme() != nil || setup.LightApps()}
 }
 
-// add puts s's dot beside the menu item with the given ID.
+// add puts s's picture beside the menu item with the given ID.
 func (d *menuDots) add(menu windows.Handle, id uint32, s art.State) {
-	d.set(menu, id, art.RenderBigDot(win.SmallIconSize(), art.Frames(s)[0], art.RingFor(d.light)))
+	d.set(menu, id, picture(iconStyle(), s, d.light))
 }
 
 // addTicked is add for an item that can be ticked: Windows shows the picture
@@ -37,7 +37,7 @@ func (d *menuDots) addTicked(menu windows.Handle, id uint32, s art.State, on boo
 	if on {
 		mark = art.Tick
 	}
-	d.addMarked(menu, id, mark, art.DotOnly, s)
+	d.addMarked(menu, id, mark, iconStyle(), s)
 }
 
 // addStyle puts an example of a tray icon style beside a menu item, showing
@@ -51,9 +51,7 @@ func (d *menuDots) addStyle(menu windows.Handle, id uint32, style art.Style, inU
 }
 
 func (d *menuDots) addMarked(menu windows.Handle, id uint32, mark art.Mark, style art.Style, s art.State) {
-	ring := art.RingFor(d.light)
-	icon := art.RenderStyle(style, state.sources, win.SmallIconSize(), art.Frames(s)[0], ring)
-	d.set(menu, id, art.RenderMarked(mark, icon, ring))
+	d.set(menu, id, art.RenderMarked(mark, picture(style, s, d.light), art.RingFor(d.light)))
 }
 
 // set puts img beside a menu item. The item's text names the state too, so if

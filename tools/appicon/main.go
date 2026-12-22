@@ -7,13 +7,13 @@
 // sharp instead of blurring.
 //
 // The README's pictures (docs/readme-images/). Blip is enlarged by whole pixels
-// because GitHub would blur 24 px art; all of those use
-// assets/icons/24/blip-outline.png (Blip with a 1 px white outline): at the
-// top, an animated GIF with a blinking green dot (blip-*.gif); in the dot
-// table, a PNG with each state dot (state-*.png). The dot table's Dot column
-// shows each state's big dot (dot-*.png), drawn at full size. Each picture is
-// made twice: *-dark with light outlines, for GitHub's dark mode, and *-light
-// with black ones, for its light mode.
+// because GitHub would blur 24 px art: at the top, an animated GIF of
+// assets/icons/24/blip-outline.png (Blip with a 1 px white outline) with a
+// blinking green dot (blip-*.gif); in the dot table, the tray's Blip on each
+// state's color (state-*.png). The dot table's Dot column shows each state's
+// big dot (dot-*.png), drawn at full size. The GIF and the dots are made
+// twice: *-dark with light outlines, for GitHub's dark mode, and *-light with
+// black ones, for its light mode.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
 // docs/readme-images/ and the .syso files (from the repo root):
@@ -84,25 +84,24 @@ func run(out string) error {
 	if err := writeFile(out, ico(sizes, images)); err != nil {
 		return err
 	}
-	return readmeImages(img)
+	return readmeImages()
 }
 
-// The README's pictures, enlarged by whole pixels so nothing blurs. Each is
-// saved at twice the size the README shows it, so it stays sharp on
-// high-DPI screens too (and halving it on ordinary screens is exact).
-var readmeImageList = []struct {
-	name   string    // the file is <name>-light.png and <name>-dark.png
-	source string    // art drawn just for this picture, used as drawn; "" for the tray icon
-	dot    bool      // paint a state dot
-	state  art.State // which dot
-	scale  int       // 24 px × scale; the README shows it at half that
+// The dot table's Blip column: the tray icon in each state, the same in both
+// themes. Enlarged by whole pixels so nothing blurs, to twice the size the
+// README shows it (48 px), so it stays sharp on high-DPI screens too (and
+// halving it on ordinary screens is exact).
+var readmeStates = []struct {
+	name  string
+	state art.State
 }{
-	// The dot table: outlined Blip with each dot. Shown at 48 px.
-	{"state-needs", outlined, true, art.Needs, 4},
-	{"state-working", outlined, true, art.Working, 4},
-	{"state-done", outlined, true, art.Done, 4},
-	{"state-sleeping", outlined, true, art.Sleeping, 4},
+	{"state-needs", art.Needs},
+	{"state-working", art.Working},
+	{"state-done", art.Done},
+	{"state-sleeping", art.Sleeping},
 }
+
+const readmeStateScale = 4 // 24 px × 4
 
 // Issue #60: this comment is out of date
 
@@ -144,40 +143,24 @@ type theme struct {
 
 var themes = []theme{{"-light", true}, {"-dark", false}}
 
-func readmeImages(img *image.NRGBA) error {
+func readmeImages() error {
+	for _, ri := range readmeStates {
+		icon := art.RenderOnColor(24, ri.state, art.Frames(ri.state)[0]) // the bright frame
+		if err := writePNG(filepath.Join(readmeDir, ri.name+".png"), enlarge(icon, readmeStateScale)); err != nil {
+			return err
+		}
+	}
 	for _, t := range themes {
-		if err := themeImages(img, t); err != nil {
+		if err := themeImages(t); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// themeImages writes every README picture for one theme.
-func themeImages(img *image.NRGBA, t theme) error {
+// themeImages writes the README pictures that have an outline, for one theme.
+func themeImages(t theme) error {
 	ring := art.RingFor(t.light)
-	for _, ri := range readmeImageList {
-		icon := art.Fit(img, 24)
-		if ri.source != "" {
-			b, err := os.ReadFile(ri.source)
-			if err != nil {
-				return err
-			}
-			if icon, err = art.Decode(b); err != nil {
-				return fmt.Errorf("%s: %w", ri.source, err)
-			}
-			if t.light {
-				darkenOutline(icon)
-			}
-		}
-		if ri.dot {
-			fill := art.Frames(ri.state)[0] // the bright frame of a blinking dot
-			art.PaintDot(icon, fill, ring)
-		}
-		if err := writePNG(filepath.Join(readmeDir, ri.name+t.suffix+".png"), enlarge(icon, ri.scale)); err != nil {
-			return err
-		}
-	}
 	for _, d := range readmeDots {
 		fill := art.Frames(d.state)[0] // the bright frame of a blinking dot
 		dot := art.RenderBigDot(readmeDotSize, fill, ring)

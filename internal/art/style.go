@@ -1,25 +1,78 @@
 package art
 
 import (
+	"fmt"
 	"image"
 	"image/color"
+
+	"github.com/RyanDBurke/blip/assets"
 )
 
 // Style is how the tray icon looks: just one large dot, the
-// default, or Blip with the state dot in the corner.
+// default, or Blip on a square of the state's color.
 type Style int
 
 const (
-	DotOnly    Style = iota // one round dot filling the icon
-	BlipAndDot              // Blip's art, the dot in the bottom-right corner
+	DotOnly     Style = iota // one round dot filling the icon
+	BlipOnColor              // Blip, with the state's color behind him
 )
 
-// RenderStyle draws one finished icon in the given style.
-func RenderStyle(style Style, sources []*image.NRGBA, size int, fill, ringColor color.NRGBA) *image.NRGBA {
-	if style == DotOnly {
+// RenderStyle draws one finished icon in the given style: state s, with fill
+// one of its Frames.
+//
+// Custom art has no colored versions, so with any, BlipOnColor draws that with
+// the state dot in the corner instead.
+func RenderStyle(style Style, custom []*image.NRGBA, size int, s State, fill, ringColor color.NRGBA) *image.NRGBA {
+	switch {
+	case style == DotOnly:
 		return RenderBigDot(size, fill, ringColor)
+	case len(custom) > 0:
+		return Render(custom, size, fill, ringColor)
 	}
-	return Render(sources, size, fill, ringColor)
+	return RenderOnColor(size, s, fill)
+}
+
+// onColor is Blip on each state's bright color. Sleeping has no art of its own:
+// it's done's, with the background changed to gray.
+var onColor = map[State]*image.NRGBA{
+	Sleeping: mustDecode(assets.BlipGreen24),
+	Done:     mustDecode(assets.BlipGreen24),
+	Stopped:  mustDecode(assets.BlipGreen24),
+	Working:  mustDecode(assets.BlipYellow24),
+	Needs:    mustDecode(assets.BlipRed24),
+}
+
+// mustDecode is Decode for the built-in art, which only a broken build can
+// make unreadable.
+func mustDecode(pngBytes []byte) *image.NRGBA {
+	img, err := Decode(pngBytes)
+	if err != nil {
+		panic(fmt.Sprintf("built-in art: %v", err))
+	}
+	return img
+}
+
+// RenderOnColor draws Blip on a size×size square of fill, using the art for s.
+// The art's background is every pixel of its top-left corner's color; changing
+// it to fill makes the dim frames and Sleeping's gray. The picture always
+// fills the icon: sharp at 24 and 48 px, a little blended at other sizes.
+func RenderOnColor(size int, s State, fill color.NRGBA) *image.NRGBA {
+	src := onColor[s]
+	b := src.Bounds()
+	img := image.NewNRGBA(b)
+	background := src.NRGBAAt(b.Min.X, b.Min.Y)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			c := src.NRGBAAt(x, y)
+			if c == background {
+				c = fill
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, size, size))
+	shrink(img, out, out.Bounds())
+	return out
 }
 
 // bigDotSamples is how many sub-pixel samples per side RenderBigDot takes

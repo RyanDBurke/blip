@@ -1,7 +1,7 @@
 package art
 
 import (
-	"image/color"
+	"image"
 	"testing"
 )
 
@@ -61,17 +61,73 @@ func TestRenderBigDotSmoothEdges(t *testing.T) {
 }
 
 func TestRenderStyle(t *testing.T) {
-	sources, err := LoadSources("")
-	if err != nil {
-		t.Fatal(err)
+	custom := []*image.NRGBA{Trim(blip(t))}
+	fill := Frames(Working)[0]
+	tests := []struct {
+		name   string
+		style  Style
+		custom []*image.NRGBA
+		want   *image.NRGBA
+	}{
+		{name: "dot", style: DotOnly, want: RenderBigDot(24, fill, DefaultRing)},
+		{name: "dot, custom art", style: DotOnly, custom: custom, want: RenderBigDot(24, fill, DefaultRing)},
+		{name: "Blip", style: BlipOnColor, want: RenderOnColor(24, Working, fill)},
+		{name: "Blip, custom art", style: BlipOnColor, custom: custom, want: Render(custom, 24, fill, DefaultRing)},
 	}
-	fill := color.NRGBA{0x43, 0xC0, 0x5A, 0xFF}
-	blip := RenderStyle(BlipAndDot, sources, 24, fill, DefaultRing)
-	if want := Render(sources, 24, fill, DefaultRing); string(blip.Pix) != string(want.Pix) {
-		t.Error("BlipAndDot differs from Render")
+	for _, tt := range tests {
+		got := RenderStyle(tt.style, tt.custom, 24, Working, fill, DefaultRing)
+		if string(got.Pix) != string(tt.want.Pix) {
+			t.Errorf("%s: wrong picture", tt.name)
+		}
 	}
-	dot := RenderStyle(DotOnly, sources, 24, fill, DefaultRing)
-	if want := RenderBigDot(24, fill, DefaultRing); string(dot.Pix) != string(want.Pix) {
-		t.Error("DotOnly differs from RenderBigDot")
+}
+
+// The art's own backgrounds are the dots' colors, so both styles match.
+func TestOnColorArtMatchesDots(t *testing.T) {
+	for _, s := range []State{Done, Stopped, Working, Needs} {
+		fill := Frames(s)[0]
+		if got := onColor[s].NRGBAAt(0, 0); got != fill {
+			t.Errorf("%s: art's background = %v, want %v", s, got, fill)
+		}
+		// So the bright frame at 24 px is the art exactly as drawn.
+		if got := RenderOnColor(24, s, fill); string(got.Pix) != string(onColor[s].Pix) {
+			t.Errorf("%s: 24 px isn't the art as drawn", s)
+		}
+	}
+}
+
+// Every frame fills the icon with its color, at every size.
+func TestRenderOnColor(t *testing.T) {
+	for _, size := range []int{16, 20, 24, 28, 32, 40, 48} {
+		for _, s := range States {
+			for _, fill := range Frames(s) {
+				img := RenderOnColor(size, s, fill)
+				if img.Bounds() != image.Rect(0, 0, size, size) {
+					t.Fatalf("%s at %d: got %v", s, size, img.Bounds())
+				}
+				for _, p := range [][2]int{{0, 0}, {size - 1, 0}, {0, size - 1}, {size - 1, size - 1}, {size / 2, 0}} {
+					if got := img.NRGBAAt(p[0], p[1]); got != fill {
+						t.Errorf("%s at %d: pixel %v = %v, want %v", s, size, p, got, fill)
+					}
+				}
+				if got := img.NRGBAAt(size/2, size/2); got == fill {
+					t.Errorf("%s at %d: no Blip in the middle", s, size)
+				}
+			}
+		}
+	}
+}
+
+// The art is symmetric, and shrinking keeps it so.
+func TestRenderOnColorSymmetric(t *testing.T) {
+	for _, size := range []int{16, 20, 32} {
+		img := RenderOnColor(size, Done, Frames(Done)[0])
+		for y := range size {
+			for x := range size {
+				if a, b := img.NRGBAAt(x, y), img.NRGBAAt(size-1-x, y); a != b {
+					t.Fatalf("%d px: (%d,%d) = %v, its mirror = %v", size, x, y, a, b)
+				}
+			}
+		}
 	}
 }
