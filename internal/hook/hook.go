@@ -3,6 +3,7 @@ package hook
 import (
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/RyanDBurke/blip/internal/session"
@@ -23,6 +24,7 @@ type Deps struct {
 	Started    func() time.Time                       // when this blip.exe started, which orders events
 	FindClaude func() (pid uint32, started time.Time) // the claude.exe running this hook; 0 if not found
 	EnsureTray func()                                 // start blip-tray if it isn't running
+	Entrypoint string                                 // what started Claude Code, e.g. "cli" or "claude-vscode"
 }
 
 // DefaultDeps are the real ones. It fails if Blip's folder can't be found.
@@ -37,6 +39,7 @@ func DefaultDeps() (Deps, error) {
 		Started:    processStarted,
 		FindClaude: FindClaude,
 		EnsureTray: EnsureTray,
+		Entrypoint: os.Getenv("CLAUDE_CODE_ENTRYPOINT"),
 	}, nil
 }
 
@@ -56,7 +59,7 @@ func Handle(r io.Reader, d Deps) error {
 		return fmt.Errorf("hook event has invalid session id %q", e.SessionID)
 	}
 	action, state, detail := Decide(e)
-	if action == Ignore {
+	if action == Ignore || blankChat(e, d.Entrypoint) {
 		return nil
 	}
 	wrote, err := update(e, action, state, detail, d)

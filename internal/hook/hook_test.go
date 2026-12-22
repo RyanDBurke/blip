@@ -175,3 +175,39 @@ func TestFindClaudeOncePerSession(t *testing.T) {
 		t.Errorf("pid %d started %v not carried forward", got.ClaudePID, got.ClaudeStarted)
 	}
 }
+
+// A chat the VS Code extension starts by itself gets no status file until its
+// first prompt; every other new, resumed or cleared session gets one at once.
+func TestBlankVSCodeChat(t *testing.T) {
+	tests := []struct {
+		entrypoint, source string
+		want               bool // a status file
+	}{
+		{"claude-vscode", "startup", false},
+		{"claude-vscode", "resume", true},
+		{"claude-vscode", "clear", true},
+		{"cli", "startup", true}, // includes VS Code's terminal
+		{"", "startup", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.entrypoint+" "+tt.source, func(t *testing.T) {
+			d, trayStarts := testDeps(t)
+			d.Entrypoint = tt.entrypoint
+			start := `{"session_id":"` + testID + `","hook_event_name":"SessionStart","source":"` + tt.source + `"}`
+			if err := Handle(strings.NewReader(start), d); err != nil {
+				t.Fatal(err)
+			}
+			_, err := session.Read(d.Dir, testID)
+			if got := err == nil; got != tt.want || (*trayStarts == 1) != tt.want {
+				t.Errorf("status file %v, tray started %d times, want %v", got, *trayStarts, tt.want)
+			}
+
+			if err := Handle(fixture(t, "user-prompt-submit.json"), d); err != nil {
+				t.Fatal(err)
+			}
+			if got := readState(t, d); got != session.Working {
+				t.Errorf("after the first prompt: %q, want working", got)
+			}
+		})
+	}
+}
