@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,28 +74,29 @@ func settingsPath(configDir, profile string, ask func() (string, error)) (string
 	return filepath.Join(dir, ".claude", "settings.json"), nil
 }
 
-// Issue #36: breaks on & ( ) ' $ in the path, and a quoted path fails in PowerShell
+// hookArgs are the arguments each hook gives blip.exe. They're a list of their
+// own in settings.json ("args"), which makes Claude Code (2.1.139 or later)
+// start blip.exe itself. Without "args" it passes the command to a shell, Git
+// Bash or PowerShell, where a space, & or $ in the user's name can break it.
+var hookArgs = []string{"hook"}
 
-// HookCommand is the command each hook runs: blip.exe's full path with
-// forward slashes (which work in every shell Claude Code may use), quoted
-// only if it has spaces, then "hook".
+// HookCommand is the program each hook runs: blip.exe's full path, with
+// forward slashes. It's never quoted, since no shell reads it (see hookArgs).
 func HookCommand(blipExe string) string {
-	p := filepath.ToSlash(blipExe)
-	if strings.ContainsAny(p, " \t") {
-		p = `"` + p + `"`
-	}
-	return p + " hook"
+	return filepath.ToSlash(blipExe)
 }
 
-// isBlipCommand reports whether a hook command runs `blip.exe hook`, from
-// any folder, so a reinstall from a new place replaces the old entries.
-func isBlipCommand(cmd string) bool {
-	c := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(cmd, `"`, ""), `\`, "/")))
-	if !strings.HasSuffix(c, "blip.exe hook") {
-		return false
-	}
-	rest := strings.TrimSuffix(c, "blip.exe hook")
-	return rest == "" || strings.HasSuffix(rest, "/")
+// isBlipExe reports whether a hook's command is the path of a blip.exe, in
+// any folder.
+func isBlipExe(command string) bool {
+	c := strings.ToLower(strings.ReplaceAll(command, `\`, "/"))
+	return c == "blip.exe" || strings.HasSuffix(c, "/blip.exe")
+}
+
+// isBlipHook reports whether a hook runs blip.exe with hookArgs, from any
+// folder, so a reinstall from a new place replaces the old entries.
+func isBlipHook(command string, args []string) bool {
+	return isBlipExe(command) && slices.Equal(args, hookArgs)
 }
 
 // AddHooks returns settings (the contents of settings.json; empty means none)
@@ -231,9 +233,10 @@ func withoutBlip(group json.RawMessage) (json.RawMessage, bool, error) {
 	var kept []json.RawMessage
 	for _, h := range list {
 		var cmd struct {
-			Command string `json:"command"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
 		}
-		if json.Unmarshal(h, &cmd) == nil && isBlipCommand(cmd.Command) {
+		if json.Unmarshal(h, &cmd) == nil && isBlipHook(cmd.Command, cmd.Args) {
 			continue
 		}
 		kept = append(kept, h)
@@ -251,14 +254,15 @@ func withoutBlip(group json.RawMessage) (json.RawMessage, bool, error) {
 // blipGroup is the settings.json entry for one of Blip's hooks.
 func blipGroup(h Hook, command string) json.RawMessage {
 	type entry struct {
-		Type    string `json:"type"`
-		Command string `json:"command"`
+		Type    string   `json:"type"`
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
 	}
 	type group struct {
 		Matcher string  `json:"matcher,omitempty"`
 		Hooks   []entry `json:"hooks"`
 	}
-	return mustMarshal(group{Matcher: h.Matcher, Hooks: []entry{{"command", command}}})
+	return mustMarshal(group{Matcher: h.Matcher, Hooks: []entry{{"command", command, hookArgs}}})
 }
 
 // BackupPath is where the settings file is backed up before Blip changes it:

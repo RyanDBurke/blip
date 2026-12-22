@@ -117,7 +117,7 @@ func TestInstallUpdateWording(t *testing.T) {
 	o, out := testOptions(t, "n\n")
 	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
 	// Installed by an older Blip with one hook fewer.
-	old := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"` + HookCommand(o.BlipExe) + `"}]}]}}`
+	old := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"` + HookCommand(o.BlipExe) + `","args":["hook"]}]}]}}`
 	os.WriteFile(o.Settings, []byte(old), 0o644)
 	if err := Install(o); err != nil {
 		t.Fatal(err)
@@ -204,7 +204,7 @@ func TestInstallKeepsBOM(t *testing.T) {
 
 func TestUninstallBrokenSettings(t *testing.T) {
 	broken := "{\n  \"hooks\": {\n    \"Stop\": [{\"hooks\": [{\"type\": \"command\",\n" +
-		"      \"command\": \"C:/Users/x/AppData/Local/Blip/blip.exe hook\"}]}]\n  },\n  \"model\": \n}\n"
+		"      \"command\": \"C:/Users/x/AppData/Local/Blip/blip.exe\", \"args\": [\"hook\"]}]}]\n  },\n  \"model\": \n}\n"
 	for _, tc := range []struct {
 		name, settings string
 		wantErr        bool
@@ -285,9 +285,9 @@ func TestWriteThroughSymlink(t *testing.T) {
 
 func TestBlipLines(t *testing.T) {
 	data := "{\n" +
-		`"a": {"command": "C:/Users/x/Blip/blip.exe hook"},` + "\n" + // 2
-		`"b": {"type": "command", "command": "my-tool blip.exe hook later"},` + "\n" +
-		`"c": {"command":"\"C:\\Users\\Ann Lee\\Blip\\blip.exe\" hook"},` + "\n" + // 4
+		`"a": {"command": "C:/Users/x/Blip/blip.exe", "args": ["hook"]},` + "\n" + // 2
+		`"b": {"type": "command", "command": "my-tool blip.exe later"},` + "\n" +
+		`"c": {"command":"C:\\Users\\Ann Lee\\Blip\\blip.exe",` + "\n" + // 4
 		`"d": "command", "e": 1` + "\n"
 	got := blipLines([]byte(data))
 	if len(got) != 2 || got[0] != 2 || got[1] != 4 {
