@@ -78,35 +78,40 @@ func Fit(img *image.NRGBA, size int) *image.NRGBA {
 	return out
 }
 
-// shrink averages img down into the rectangle r of out (a box filter): every
-// source pixel is added to the output pixel it falls in, then each output
-// pixel takes the average. Colors are weighted by alpha so transparent pixels
-// don't darken the edges.
+// shrink averages img down into the rectangle r of out: each output pixel is
+// the average of the part of img it covers, counting source pixels it only
+// partly covers by how much, so a symmetric picture stays symmetric. Colors are
+// weighted by alpha so transparent pixels don't darken the edges.
+//
+// It enlarges too, blending only the pixels that fall across an edge.
 func shrink(img, out *image.NRGBA, r image.Rectangle) {
-	w, h := img.Bounds().Dx(), img.Bounds().Dy()
-	dw, dh := r.Dx(), r.Dy()
-	type sum struct{ r, g, b, a, n uint32 }
-	sums := make([]sum, dw*dh)
 	ib := img.Bounds()
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			c := img.NRGBAAt(ib.Min.X+x, ib.Min.Y+y)
-			s := &sums[(y*dh/h)*dw+x*dw/w]
-			a := uint32(c.A)
-			s.r += uint32(c.R) * a
-			s.g += uint32(c.G) * a
-			s.b += uint32(c.B) * a
-			s.a += a
-			s.n++
+	w, h := ib.Dx(), ib.Dy()
+	dw, dh := r.Dx(), r.Dy()
+	// In units of 1/dw of a source pixel, source pixels are dw wide and output
+	// pixels w wide, so every overlap is a whole number. Likewise down.
+	for y := range dh {
+		for x := range dw {
+			var sr, sg, sb, sa int
+			for j := y * h / dh; j*dh < (y+1)*h; j++ {
+				wy := min((y+1)*h, (j+1)*dh) - max(y*h, j*dh)
+				for i := x * w / dw; i*dw < (x+1)*w; i++ {
+					wx := min((x+1)*w, (i+1)*dw) - max(x*w, i*dw)
+					c := img.NRGBAAt(ib.Min.X+i, ib.Min.Y+j)
+					a := int(c.A) * wx * wy
+					sr += int(c.R) * a
+					sg += int(c.G) * a
+					sb += int(c.B) * a
+					sa += a
+				}
+			}
+			if sa == 0 {
+				continue
+			}
+			out.SetNRGBA(r.Min.X+x, r.Min.Y+y, color.NRGBA{
+				R: uint8(sr / sa), G: uint8(sg / sa), B: uint8(sb / sa), A: uint8(sa / (w * h)),
+			})
 		}
-	}
-	for i, s := range sums {
-		if s.n == 0 || s.a == 0 {
-			continue
-		}
-		out.SetNRGBA(r.Min.X+i%dw, r.Min.Y+i/dw, color.NRGBA{
-			R: uint8(s.r / s.a), G: uint8(s.g / s.a), B: uint8(s.b / s.a), A: uint8(s.a / s.n),
-		})
 	}
 }
 

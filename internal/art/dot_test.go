@@ -63,10 +63,7 @@ func TestPaintDot16(t *testing.T) {
 }
 
 func TestRenderEveryStateAndSize(t *testing.T) {
-	sources, err := LoadSources("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	sources := []*image.NRGBA{Trim(blip(t))}
 	for _, size := range []int{16, 20, 24, 28, 32, 40, 48} {
 		for _, s := range States {
 			for _, fill := range Frames(s) {
@@ -128,28 +125,27 @@ func TestShrinkAveragesWithAlpha(t *testing.T) {
 	}
 }
 
-func TestLoadSourcesOverrides(t *testing.T) {
+func TestLoadCustom(t *testing.T) {
 	dir := t.TempDir()
 
-	// No custom files: the built-in art.
-	got, err := LoadSources(dir)
-	if err != nil || len(got) != 1 || got[0].Bounds().Dx() != 16 {
-		t.Fatalf("built-in: %d sources, err %v", len(got), err)
+	// No custom files: none, and no error.
+	got, err := LoadCustom(dir)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("no custom files: %d sources, err %v", len(got), err)
 	}
 
 	// A broken custom file is reported and skipped.
 	// Issue #58: setup errors are ignored in this file
 	os.WriteFile(filepath.Join(dir, "blip-16.png"), []byte("not a png"), 0o644)
-	got, err = LoadSources(dir)
-	if err == nil || len(got) != 1 {
+	got, err = LoadCustom(dir)
+	if err == nil || len(got) != 0 {
 		t.Fatalf("broken custom file: %d sources, err %v", len(got), err)
 	}
 
-	// A valid custom file replaces the built-in art.
+	// A valid custom file is used, trimmed.
 	os.WriteFile(filepath.Join(dir, "blip-24.png"), assets.Blip24, 0o644)
-	// Issue #58: uses the built-in art as the custom art, so this cannot fail
-	got, _ = LoadSources(dir)
-	if len(got) != 1 {
+	got, _ = LoadCustom(dir)
+	if len(got) != 1 || got[0].Bounds().Dx() != 16 {
 		t.Fatalf("custom: %d sources, want 1", len(got))
 	}
 }

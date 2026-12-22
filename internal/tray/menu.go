@@ -20,8 +20,8 @@ const menuFlags = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | w
 const (
 	menuExit = 1 + iota
 	menuStartup
-	menuSingleDot // the Select tray icon submenu: menuSingleDot and menuBlipWithDot
-	menuBlipWithDot
+	menuSingleDot // the Select tray icon submenu: menuSingleDot and menuBlip
+	menuBlip
 	menuPerSession
 	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
@@ -110,7 +110,7 @@ func fullMenu() {
 	switch cmd := pick(menu, entries); cmd {
 	case menuSingleDot:
 		setShowBlip(false)
-	case menuBlipWithDot:
+	case menuBlip:
 		setShowBlip(true)
 	case menuPerSession:
 		setIconPerSession(!state.perSession)
@@ -129,8 +129,8 @@ func fullMenu() {
 	}
 }
 
-// addIconMenu adds the Select tray icon submenu: just the dot, or Blip with the
-// dot, each with an example and a bullet on the one in use.
+// addIconMenu adds the Select tray icon submenu: just the dot, or Blip on the
+// state's color, each with an example and a bullet on the one in use.
 // Destroying menu destroys it too.
 func addIconMenu(menu windows.Handle, dots *menuDots) {
 	sub, err := win.CreatePopupMenu()
@@ -138,14 +138,14 @@ func addIconMenu(menu windows.Handle, dots *menuDots) {
 		return
 	}
 	win.AppendMenu(sub, win.MF_STRING, menuSingleDot, "Single dot")
-	win.AppendMenu(sub, win.MF_STRING, menuBlipWithDot, "Blip with dot")
+	win.AppendMenu(sub, win.MF_STRING, menuBlip, "Blip")
 	inUse := uint32(menuSingleDot)
 	if setup.ShowBlip() {
-		inUse = menuBlipWithDot
+		inUse = menuBlip
 	}
-	win.CheckMenuRadioItem(sub, menuSingleDot, menuBlipWithDot, inUse)
+	win.CheckMenuRadioItem(sub, menuSingleDot, menuBlip, inUse)
 	dots.addStyle(sub, menuSingleDot, art.DotOnly, inUse == menuSingleDot)
-	dots.addStyle(sub, menuBlipWithDot, art.BlipAndDot, inUse == menuBlipWithDot)
+	dots.addStyle(sub, menuBlip, art.BlipOnColor, inUse == menuBlip)
 	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Select tray icon") != nil {
 		win.DestroyMenu(sub)
 	}
@@ -189,8 +189,8 @@ func setBlinks(c setup.Color, on bool) {
 	}
 }
 
-// setShowBlip switches the tray icon between just the dot and Blip with the
-// dot, remembering the choice and applying it at once.
+// setShowBlip switches the tray icon between just the dot and Blip,
+// remembering the choice and applying it at once.
 func setShowBlip(on bool) {
 	if on == setup.ShowBlip() {
 		return // picked the one already in use

@@ -137,17 +137,14 @@ func main() {
 
 	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
 	// Unreadable custom files are skipped and logged.
-	sources, err := art.LoadSources(filepath.Join(homeDir, "icons"))
-	if sources == nil {
-		fatal(err)
-	}
+	custom, err := art.LoadCustom(filepath.Join(homeDir, "icons"))
 	if err != nil {
 		logfile.Printf("%v", err)
 	}
 
 	// The tray shows every session's status file, kept current as they change.
 	sessions := &overview.Reader{Dir: sessionsDir}
-	if err := tray.Run(sources, sessions); err != nil {
+	if err := tray.Run(custom, sessions); err != nil {
 		fatal(err)
 	}
 	if uninstalled.Load() {

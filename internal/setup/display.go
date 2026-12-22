@@ -12,8 +12,8 @@ import (
 // user has changed it from the default, and missing otherwise, so the
 // defaults need nothing stored.
 const (
-	// showBlipValue is 1 when the tray shows Blip with the state dot in his
-	// corner instead of just the dot. It replaces v0.4.0's
+	// showBlipValue is 1 when the tray shows Blip on the state's color
+	// instead of just the dot. It replaces v0.4.0's
 	// DotOnly value, which is no longer read.
 	showBlipValue = "ShowBlip"
 
@@ -22,12 +22,12 @@ const (
 	singleIconValue = "SingleIcon"
 )
 
-// ShowBlip reports whether the tray is set to show Blip with the dot.
+// ShowBlip reports whether the tray is set to show Blip, not just the dot.
 func ShowBlip() bool {
 	return flag(showBlipValue)
 }
 
-// SetShowBlip remembers whether the tray shows Blip with the dot.
+// SetShowBlip remembers whether the tray shows Blip, not just the dot.
 func SetShowBlip(on bool) error {
 	return setFlag(showBlipValue, on)
 }
