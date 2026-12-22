@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-const cmd = "C:/Users/someone/AppData/Local/Blip/blip.exe hook"
+const cmd = "C:/Users/someone/AppData/Local/Blip/blip.exe"
 
 // A made-up settings file with the user's own settings and hooks.
 const userSettings = `{
@@ -60,7 +61,8 @@ func blipCount(t *testing.T, settings string) map[string]int {
 		Hooks map[string][]struct {
 			Matcher string `json:"matcher"`
 			Hooks   []struct {
-				Command string `json:"command"`
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
@@ -71,7 +73,7 @@ func blipCount(t *testing.T, settings string) map[string]int {
 	for event, groups := range s.Hooks {
 		for _, g := range groups {
 			for _, h := range g.Hooks {
-				if isBlipCommand(h.Command) {
+				if isBlipHook(h.Command, h.Args) {
 					n[event]++
 				}
 			}
@@ -141,7 +143,7 @@ func TestUserStopHookStaysFirst(t *testing.T) {
 }
 
 func TestReinstallFromNewFolder(t *testing.T) {
-	old := mustAdd(t, userSettings, `"C:/Old Place/blip.exe" hook`)
+	old := mustAdd(t, userSettings, "C:/Old Place/blip.exe")
 	out := mustAdd(t, old, cmd)
 	if strings.Contains(out, "Old Place") {
 		t.Error("old Blip hooks left behind")
@@ -157,7 +159,7 @@ func TestReinstallFromNewFolder(t *testing.T) {
 func TestMixedGroup(t *testing.T) {
 	settings := `{"hooks":{"Stop":[{"hooks":[
 		{"type":"command","command":"mine"},
-		{"type":"command","command":"` + cmd + `"}]}]}}`
+		{"type":"command","command":"` + cmd + `","args":["hook"]}]}]}}`
 	out := mustRemove(t, settings)
 	if !strings.Contains(out, `"mine"`) || strings.Contains(out, "blip.exe") {
 		t.Errorf("got:\n%s", out)
@@ -211,26 +213,73 @@ func TestBOM(t *testing.T) {
 	}
 }
 
-func TestHookCommand(t *testing.T) {
-	if got := HookCommand(`C:\Users\Ann\AppData\Local\Blip\blip.exe`); got != "C:/Users/Ann/AppData/Local/Blip/blip.exe hook" {
-		t.Errorf("got %q", got)
-	}
-	if got := HookCommand(`C:\Users\Ann Lee\Blip\blip.exe`); got != `"C:/Users/Ann Lee/Blip/blip.exe" hook` {
-		t.Errorf("got %q", got)
+// Every folder name Windows allows has to work, whatever a shell would make
+// of it: the path goes into settings.json as it is, with "hook" on its own.
+func TestHooksForAnyUserName(t *testing.T) {
+	names := []string{"Ann", "Ann Lee", "A&B", "O'Neil", "Ann(PC)", "A$B", "A`B", "100%", "A^B!",
+		"A;B#{C}", "Zoë", "李", "Zoë O'Neil & Co (PC) $x"}
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			command := HookCommand(`C:\Users\` + name + `\AppData\Local\Blip\blip.exe`)
+			want := "C:/Users/" + name + "/AppData/Local/Blip/blip.exe"
+			out := mustAdd(t, userSettings, command)
+
+			var s struct {
+				Hooks map[string][]struct {
+					Hooks []struct {
+						Command string   `json:"command"`
+						Args    []string `json:"args"`
+					} `json:"hooks"`
+				} `json:"hooks"`
+			}
+			if err := json.Unmarshal([]byte(out), &s); err != nil {
+				t.Fatal(err)
+			}
+			for _, h := range Hooks {
+				groups := s.Hooks[h.Event]
+				if len(groups) == 0 {
+					t.Fatalf("%s: no hooks", h.Event)
+				}
+				got := groups[len(groups)-1].Hooks[0] // Blip's is added last
+				if got.Command != want || !slices.Equal(got.Args, []string{"hook"}) {
+					t.Errorf("%s runs %q %q, want %q [hook]", h.Event, got.Command, got.Args, want)
+				}
+			}
+
+			if again := mustAdd(t, out, command); again != out {
+				t.Errorf("second install changed the file:\n%s", again)
+			}
+			if !runsCommand([]byte(out), command) {
+				t.Errorf("runsCommand doesn't find %s", command)
+			}
+			if back := mustRemove(t, out); back != mustNormalize(t, userSettings) {
+				t.Errorf("uninstall didn't restore the settings:\n%s", back)
+			}
+		})
 	}
 }
 
-func TestIsBlipCommand(t *testing.T) {
-	yes := []string{cmd, `"C:/A B/blip.exe" hook`, `C:\x\BLIP.EXE hook`, "blip.exe hook"}
-	no := []string{"notblip.exe hook", "C:/x/blip.exe install", "echo blip.exe hook later", ""}
-	for _, c := range yes {
-		if !isBlipCommand(c) {
-			t.Errorf("%q should be Blip's", c)
-		}
+func TestIsBlipHook(t *testing.T) {
+	hook := []string{"hook"}
+	tests := []struct {
+		command string
+		args    []string
+		want    bool
+	}{
+		{cmd, hook, true},
+		{"C:/A B/blip.exe", hook, true},
+		{`C:\x\BLIP.EXE`, hook, true},
+		{"blip.exe", hook, true},
+		{"C:/x/notblip.exe", hook, false},
+		{"C:/x/blip.exe", nil, false},
+		{"C:/x/blip.exe", []string{"install"}, false},
+		{"C:/x/blip.exe", []string{"hook", "more"}, false},
+		{"C:/x/blip.exe hook", nil, false}, // from before "args" (#36)
+		{"", hook, false},
 	}
-	for _, c := range no {
-		if isBlipCommand(c) {
-			t.Errorf("%q isn't Blip's", c)
+	for _, tt := range tests {
+		if got := isBlipHook(tt.command, tt.args); got != tt.want {
+			t.Errorf("isBlipHook(%q, %q) = %v, want %v", tt.command, tt.args, got, tt.want)
 		}
 	}
 }

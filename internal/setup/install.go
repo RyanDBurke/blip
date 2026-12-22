@@ -252,7 +252,7 @@ func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bo
 	} else {
 		fmt.Fprintln(w, "  (The file doesn't exist yet; it will be created.)")
 	}
-	fmt.Fprintf(w, "  Each hook runs: %s\n", command)
+	fmt.Fprintf(w, "  Each hook runs: %s %s\n", command, strings.Join(hookArgs, " "))
 	if updating {
 		fmt.Fprintln(w, "  Blip's hooks after the update (its old ones are replaced):")
 	} else {
@@ -452,7 +452,7 @@ func hooksLeft(settings string, problem error) error {
 	data, _, err := readSettings(settings)
 	if err != nil {
 		return fmt.Errorf("%s can't be read (%v), so Blip's hooks may still be in it.\n"+
-			"Delete any hook that runs blip.exe hook from it by hand", settings, err)
+			"Delete any hook that runs blip.exe from it by hand", settings, err)
 	}
 	lines := blipLines(data)
 	if len(lines) == 0 {
@@ -474,14 +474,15 @@ func hooksLeft(settings string, problem error) error {
 var commandValue = regexp.MustCompile(`"command"\s*:\s*"((?:[^"\\]|\\.)*)"`)
 
 // blipLines returns the numbers (from 1) of the lines in a settings file
-// that have a command running blip.exe hook. It works on files that aren't
-// valid JSON, line by line, so it misses a command split across lines.
+// that have a hook command running blip.exe. It works on files that aren't
+// valid JSON, line by line, so it doesn't check "args", which is usually on
+// a line of its own.
 func blipLines(data []byte) []int {
 	var lines []int
 	for i, line := range strings.Split(string(data), "\n") {
 		for _, m := range commandValue.FindAllStringSubmatch(line, -1) {
 			var cmd string
-			if json.Unmarshal([]byte(`"`+m[1]+`"`), &cmd) == nil && isBlipCommand(cmd) {
+			if json.Unmarshal([]byte(`"`+m[1]+`"`), &cmd) == nil && isBlipExe(cmd) {
 				lines = append(lines, i+1)
 				break
 			}

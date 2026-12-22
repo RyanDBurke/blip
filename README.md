@@ -78,7 +78,7 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 
 - Windows 11, x64 or ARM64 (e.g. Snapdragon PCs). Windows 10 may work but isn't tested.
 - **Windows only:** Blip doesn't run on macOS or Linux, including Apple Silicon Macs.
-- Claude Code, run in Windows Terminal, the classic console or VS Code's terminal.
+- Claude Code 2.1.139 or later (`claude --version` shows yours), run in Windows Terminal, the classic console or VS Code's terminal.
 
 There's nothing else to install: Blip is two small programs with no runtime.
 

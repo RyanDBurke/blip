@@ -168,8 +168,8 @@ func afterWingetUninstall(wingetTray, settings string, now time.Time, system boo
 	return true, errors.Join(errs...)
 }
 
-// runsCommand reports whether settings (settings.json) has a hook running
-// exactly command.
+// runsCommand reports whether settings (settings.json) has a hook whose
+// "command" is exactly command (blip.exe's path, from HookCommand).
 func runsCommand(settings []byte, command string) bool {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

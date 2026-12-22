@@ -46,7 +46,9 @@ func main() {
 			doubleClicked()
 		}
 		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		// Not 2: Claude Code before 2.1.139 doesn't know the hooks' "args",
+		// so it may run them like this, and 2 from a hook blocks the prompt.
+		os.Exit(1)
 	}
 
 	switch cmd := os.Args[1]; cmd {
