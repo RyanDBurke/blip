@@ -27,6 +27,7 @@ type Event struct {
 	ToolName         string // PreToolUse, PostToolUse, PermissionRequest
 	Message          string // Notification
 	NotificationType string // Notification
+	Source           string // SessionStart: startup, resume, clear or compact
 }
 
 // readEvent reads one hook event from r. A tool's whole output is in
@@ -62,6 +63,8 @@ func readEvent(r io.Reader) (e Event, rest bool, err error) {
 			value = &e.Message
 		case "notification_type":
 			value = &e.NotificationType
+		case "source":
+			value = &e.Source
 		case "tool_response":
 			if e.SessionID != "" && e.TranscriptPath != "" && e.Cwd != "" && e.HookEventName != "" && e.ToolName != "" {
 				return e, true, nil
@@ -126,6 +129,19 @@ func Decide(e Event) (Action, session.State, string) {
 		return Delete, "", ""
 	}
 	return Ignore, "", ""
+}
+
+// vscodeEntrypoint is CLAUDE_CODE_ENTRYPOINT in a claude.exe started by the
+// VS Code extension. One started in VS Code's terminal has "cli".
+const vscodeEntrypoint = "claude-vscode"
+
+// blankChat reports whether e is the VS Code extension starting a new chat.
+// It does so as soon as its panel opens, before the user types or picks a
+// recent chat, and picking one leaves the blank chat running. So it's no
+// session of the user's until its first prompt. /clear starts one too.
+func blankChat(e Event, entrypoint string) bool {
+	return entrypoint == vscodeEntrypoint && e.HookEventName == "SessionStart" &&
+		(e.Source == "startup" || e.Source == "clear")
 }
 
 // needsUser reports whether a Notification asks the user for something now,
