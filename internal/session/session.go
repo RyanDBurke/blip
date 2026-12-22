@@ -17,16 +17,15 @@ import (
 // State is a session's status as the hook last saw it.
 type State string
 
-// The states the hook writes, plus Stopped.
+// The states.
 const (
 	Ready   State = "ready"   // session started, no prompt yet
 	Working State = "working" // a prompt is running
 	Needs   State = "needs"   // waiting on the user: permission, a question, a plan
 	Done    State = "done"    // Claude finished its reply
 
-	// Stopped means the user pressed Esc. Claude Code sends no event for
-	// that, so the hook never writes it: the tray works it out from the
-	// history file.
+	// Stopped means the user pressed Esc. Claude Code before 2.1.335 sends no
+	// event for that, so the tray also works it out from the history file.
 	Stopped State = "stopped"
 )
 
@@ -43,6 +42,20 @@ type Status struct {
 	ClaudePID      uint32    `json:"claudePid,omitempty"`
 	ClaudeStarted  time.Time `json:"claudeStarted,omitzero"`
 	Updated        time.Time `json:"updated"` // when the event's blip.exe started, which orders events
+
+	// Waiting is every prompt still open; State is Needs while there are any.
+	Waiting []Prompt `json:"waiting,omitempty"`
+	// Closed is when each agent's prompts were last closed all at once, so a
+	// prompt whose hook finishes late isn't added after it's over.
+	Closed map[string]time.Time `json:"closed,omitempty"`
+}
+
+// Prompt is something Claude is waiting for the user to answer.
+type Prompt struct {
+	Agent string    `json:"agent,omitempty"` // the subagent asking; "" is the main conversation
+	Tool  string    `json:"tool,omitempty"`  // "" if unknown
+	Input string    `json:"input,omitempty"` // a hash of the tool's input
+	At    time.Time `json:"at"`              // when the event's blip.exe started
 }
 
 // Dir is where status files live: %LOCALAPPDATA%\Blip\sessions.

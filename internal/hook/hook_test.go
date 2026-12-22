@@ -58,6 +58,13 @@ func TestFixtures(t *testing.T) {
 		{"notification-idle.json", "", ""},
 		{"post-tool-use.json", session.Working, ""},
 		{"stop.json", session.Done, ""},
+		{"stop-subagent-running.json", session.Working, ""},
+		{"stop-shell-running.json", session.Done, ""},
+		{"permission-request-subagent.json", session.Needs, "permission: Bash"},
+		{"post-tool-use-subagent.json", session.Working, ""},
+		{"post-tool-batch-subagent.json", session.Working, ""},
+		{"session-start-compact.json", "", ""},
+		{"interrupt.json", session.Stopped, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {

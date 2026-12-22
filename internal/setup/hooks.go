@@ -29,7 +29,9 @@ type Hook struct {
 
 // Hooks are the events Blip listens to. Notification has
 // no matcher: `blip hook` itself ignores idle reminders. PermissionRequest
-// makes "needs you" show as soon as a permission prompt appears.
+// makes "needs you" show as soon as a permission prompt appears. PostToolBatch
+// and Interrupt (Claude Code 2.1.335 or later) clear prompts that were denied
+// or canceled; older versions ignore events they don't know.
 var Hooks = []Hook{
 	{Event: "SessionStart"},
 	{Event: "UserPromptSubmit"},
@@ -37,7 +39,9 @@ var Hooks = []Hook{
 	{Event: "PermissionRequest"},
 	{Event: "Notification"},
 	{Event: "PostToolUse"},
+	{Event: "PostToolBatch"},
 	{Event: "Stop"},
+	{Event: "Interrupt"},
 	{Event: "SessionEnd"},
 }
 
