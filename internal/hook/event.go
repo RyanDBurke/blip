@@ -138,9 +138,10 @@ const vscodeEntrypoint = "claude-vscode"
 // blankChat reports whether e is the VS Code extension starting a new chat.
 // It does so as soon as its panel opens, before the user types or picks a
 // recent chat, and picking one leaves the blank chat running. So it's no
-// session of the user's until its first prompt.
+// session of the user's until its first prompt. /clear starts one too.
 func blankChat(e Event, entrypoint string) bool {
-	return entrypoint == vscodeEntrypoint && e.HookEventName == "SessionStart" && e.Source == "startup"
+	return entrypoint == vscodeEntrypoint && e.HookEventName == "SessionStart" &&
+		(e.Source == "startup" || e.Source == "clear")
 }
 
 // needsUser reports whether a Notification asks the user for something now,

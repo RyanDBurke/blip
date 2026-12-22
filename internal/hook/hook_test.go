@@ -176,8 +176,8 @@ func TestFindClaudeOncePerSession(t *testing.T) {
 	}
 }
 
-// A chat the VS Code extension starts by itself gets no status file until its
-// first prompt; every other new, resumed or cleared session gets one at once.
+// A blank chat in the VS Code extension, new or cleared, gets no status file
+// until its first prompt; every other session gets one at once.
 func TestBlankVSCodeChat(t *testing.T) {
 	tests := []struct {
 		entrypoint, source string
@@ -185,8 +185,9 @@ func TestBlankVSCodeChat(t *testing.T) {
 	}{
 		{"claude-vscode", "startup", false},
 		{"claude-vscode", "resume", true},
-		{"claude-vscode", "clear", true},
+		{"claude-vscode", "clear", false},
 		{"cli", "startup", true}, // includes VS Code's terminal
+		{"cli", "clear", true},
 		{"", "startup", true},
 	}
 	for _, tt := range tests {
