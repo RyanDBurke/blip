@@ -32,7 +32,7 @@ func track(s *session.Status, e Event, at time.Time) {
 		if e.NotificationType == "elicitation_dialog" || len(s.Waiting) == 0 {
 			open(s, session.Prompt{At: at})
 		}
-	case "PostToolUse":
+	case "PostToolUse", "PostToolUseFailure":
 		p := session.Prompt{Agent: e.AgentID, Tool: e.ToolName, Input: e.InputHash, At: at}
 		if asksUser(e.ToolName) {
 			p.Input = ""
@@ -41,7 +41,7 @@ func track(s *session.Status, e Event, at time.Time) {
 		closeUnknown(s, at)
 	case "PostToolBatch":
 		closeAgent(s, e.AgentID, at)
-	case "UserPromptSubmit", "Interrupt":
+	case "UserPromptSubmit", "Interrupt", "StopFailure":
 		// Subagents carry on, so theirs stay open. (UserPromptSubmit is also
 		// sent when a background subagent reports back.)
 		closeAgent(s, "", at)

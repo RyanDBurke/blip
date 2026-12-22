@@ -22,25 +22,31 @@ import (
 type Hook struct {
 	Event   string // Claude Code hook event, e.g. "Stop"
 	Matcher string // which tools it applies to; "" for all
+	Async   bool   // Claude Code carries on without waiting for it
 }
 
-// Issue #35: PostToolUseFailure and StopFailure are not handled, so the state sticks
 // Issue #60: this comment is out of date
 
 // Hooks are the events Blip listens to. Notification has
 // no matcher: `blip hook` itself ignores idle reminders. PermissionRequest
 // makes "needs you" show as soon as a permission prompt appears. PostToolBatch
-// and Interrupt (Claude Code 2.1.335 or later) clear prompts that were denied
-// or canceled; older versions ignore events they don't know.
+// clears prompts that were denied. A turn ends with one of Stop, StopFailure
+// (an API error) and Interrupt (Esc). Interrupt needs Claude Code MinClaude;
+// older versions warn about it at every start.
+//
+// UserPromptSubmit is async because Claude Code otherwise starts the turn only
+// once the hook has finished, and sends nothing if Esc is pressed before that.
 var Hooks = []Hook{
 	{Event: "SessionStart"},
-	{Event: "UserPromptSubmit"},
+	{Event: "UserPromptSubmit", Async: true},
 	{Event: "PreToolUse", Matcher: "AskUserQuestion|ExitPlanMode"},
 	{Event: "PermissionRequest"},
 	{Event: "Notification"},
 	{Event: "PostToolUse"},
+	{Event: "PostToolUseFailure"},
 	{Event: "PostToolBatch"},
 	{Event: "Stop"},
+	{Event: "StopFailure"},
 	{Event: "Interrupt"},
 	{Event: "SessionEnd"},
 }
@@ -261,12 +267,13 @@ func blipGroup(h Hook, command string) json.RawMessage {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
 		Args    []string `json:"args"`
+		Async   bool     `json:"async,omitempty"`
 	}
 	type group struct {
 		Matcher string  `json:"matcher,omitempty"`
 		Hooks   []entry `json:"hooks"`
 	}
-	return mustMarshal(group{Matcher: h.Matcher, Hooks: []entry{{"command", command, hookArgs}}})
+	return mustMarshal(group{Matcher: h.Matcher, Hooks: []entry{{"command", command, hookArgs, h.Async}}})
 }
 
 // BackupPath is where the settings file is backed up before Blip changes it:

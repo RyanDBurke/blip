@@ -210,3 +210,64 @@ func TestToolResponseFirst(t *testing.T) {
 		t.Error("cut-off input: want an error")
 	}
 }
+
+// The prompt's hook runs in the background, so if the turn ends at once the
+// two hooks can start and finish in any order. The turn is over in all of them.
+func TestTurnEndsAtOnce(t *testing.T) {
+	const early, late = 1 * time.Second, 2 * time.Second
+	id := func(id string) string { return `,"prompt_id":"` + id + `"` }
+	for _, end := range []struct {
+		event string
+		want  session.State
+	}{{"Interrupt", session.Stopped}, {"StopFailure", session.Failed}} {
+		tests := []struct {
+			name             string
+			promptAt, endAt  time.Duration // when each hook starts
+			endFirst         bool          // it's the first to finish
+			promptID, endsID string
+			want             session.State
+		}{
+			{"in order", early, late, false, id("a"), id("a"), end.want},
+			{"the prompt finishes last", early, late, true, id("a"), id("a"), end.want},
+			{"the prompt starts last", late, early, false, id("a"), id("a"), end.want},
+			{"the prompt starts and finishes last", late, early, true, id("a"), id("a"), end.want},
+			{"the next prompt", late, early, true, id("b"), id("a"), session.Working},
+			{"the next prompt, before the end's hook finishes", late, early, false, id("b"), id("a"), session.Working},
+			{"no IDs", late, early, true, "", "", session.Working},
+			{"no IDs, before the end's hook finishes", late, early, false, "", "", session.Working},
+		}
+		for _, tt := range tests {
+			t.Run(end.event+" "+tt.name, func(t *testing.T) {
+				d, _ := testDeps(t)
+				start := testNow.Add(-time.Minute)
+				prompt := func() error {
+					return Handle(strings.NewReader(ev("UserPromptSubmit", "", tt.promptID)), startedAt(d, start.Add(tt.promptAt)))
+				}
+				ends := func() error {
+					return Handle(strings.NewReader(ev(end.event, "", tt.endsID)), startedAt(d, start.Add(tt.endAt)))
+				}
+				hooks := []func() error{prompt, ends}
+				if tt.endFirst {
+					hooks = []func() error{ends, prompt}
+				}
+				for _, h := range hooks {
+					if err := h(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				s, err := session.Read(d.Dir, testID)
+				if err != nil || s.State != tt.want {
+					t.Errorf("state %q (%v), want %q", s.State, err, tt.want)
+				}
+				// Whichever way, the next prompt works as usual.
+				next := ev("UserPromptSubmit", "", id("next"))
+				if err := Handle(strings.NewReader(next), startedAt(d, start.Add(3*time.Second))); err != nil {
+					t.Fatal(err)
+				}
+				if got := readState(t, d); got != session.Working {
+					t.Errorf("after the next prompt: %q, want working", got)
+				}
+			})
+		}
+	}
+}

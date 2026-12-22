@@ -23,10 +23,8 @@ const (
 	Working State = "working" // a prompt is running
 	Needs   State = "needs"   // waiting on the user: permission, a question, a plan
 	Done    State = "done"    // Claude finished its reply
-
-	// Stopped means the user pressed Esc. Claude Code before 2.1.335 sends no
-	// event for that, so the tray also works it out from the history file.
-	Stopped State = "stopped"
+	Failed  State = "failed"  // an API error ended the turn; Claude Code has stopped retrying
+	Stopped State = "stopped" // the user pressed Esc
 )
 
 // Issue #60: has unused parts
@@ -35,8 +33,9 @@ const (
 type Status struct {
 	SessionID      string    `json:"sessionId"`
 	State          State     `json:"state"`
-	Event          string    `json:"event"`            // the hook event that set State
-	Detail         string    `json:"detail,omitempty"` // e.g. what permission is being asked for
+	Event          string    `json:"event"`              // the hook event that set State
+	PromptID       string    `json:"promptId,omitempty"` // which of the user's prompts Event belongs to
+	Detail         string    `json:"detail,omitempty"`   // e.g. what permission is being asked for
 	Cwd            string    `json:"cwd"`
 	TranscriptPath string    `json:"transcriptPath"`
 	ClaudePID      uint32    `json:"claudePid,omitempty"`

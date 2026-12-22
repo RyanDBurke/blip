@@ -14,8 +14,8 @@ const pruneEvery = 5 * time.Second
 
 // Watch calls changed whenever a file in r.Dir is added, removed or rewritten,
 // and also about once a second regardless, so nothing is missed (for example
-// an Esc, which only shows in the history file, or a folder that doesn't exist
-// yet). Every few seconds it also removes sessions whose claude.exe has gone
+// a new title, which is only in the history file, or a folder that doesn't
+// exist yet). Every few seconds it also removes sessions whose claude.exe has gone
 // away. It runs until Stop; run it on its own goroutine.
 func (r *Reader) Watch(changed func()) {
 	dir := r.Dir

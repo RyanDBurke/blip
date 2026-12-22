@@ -37,6 +37,10 @@ type Options struct {
 	Now      time.Time // names the backup file
 	Version  string    // Blip's version, for Installed apps
 
+	// ClaudeVersion finds the installed Claude Code's version, for install to
+	// check. Nil means don't check.
+	ClaudeVersion func() (string, error)
+
 	// System lets install and uninstall touch the registry, stop and start
 	// the tray, and (uninstall) delete DataDir.
 	System bool
@@ -102,6 +106,7 @@ func Install(o Options) error {
 	if err != nil {
 		return fmt.Errorf("can't read %s: %w (nothing was changed)", o.Settings, err)
 	}
+	o.checkClaude(o.Out)
 	changeHooks := !exists || !bytes.Equal(before, after)
 	if !changeHooks && len(copies) == 0 {
 		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)

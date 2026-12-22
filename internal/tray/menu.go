@@ -30,7 +30,7 @@ const (
 // blinkLabels names each color in the Blinking dots submenu by the states it
 // stands for.
 var blinkLabels = map[setup.Color]string{
-	setup.Red:    "Needs your input",
+	setup.Red:    "Needs your input or API error",
 	setup.Yellow: "Thinking",
 	setup.Green:  "Done or stopped",
 }

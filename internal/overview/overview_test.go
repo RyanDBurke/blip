@@ -30,6 +30,7 @@ func TestOverall(t *testing.T) {
 		{e(session.Ready, session.Done), art.Done},
 		{e(session.Done, session.Working), art.Working},
 		{e(session.Working, session.Needs, session.Done), art.Needs},
+		{e(session.Working, session.Failed, session.Done), art.Needs}, // the same red
 	}
 	for _, tt := range tests {
 		if got := Overall(tt.entries); got != tt.want {
@@ -44,9 +45,10 @@ func TestSortAndTip(t *testing.T) {
 		{Title: "api", State: session.Working, Updated: t0},
 		{Title: "new done", State: session.Done, Updated: t0.Add(time.Minute)},
 		{Title: "blip", State: session.Needs, Updated: t0},
+		{Title: "web", State: session.Failed, Updated: t0.Add(time.Minute)},
 	}
 	Sort(entries)
-	want := "blip: NEEDS YOUR INPUT\napi: THINKING...\nnew done: DONE\nold done: DONE"
+	want := "web: API ERROR\nblip: NEEDS YOUR INPUT\napi: THINKING...\nnew done: DONE\nold done: DONE"
 	if got := Tip(entries); got != want {
 		t.Errorf("tip:\n%s\nwant:\n%s", got, want)
 	}
@@ -118,26 +120,20 @@ func TestReaderCleansTitles(t *testing.T) {
 	}
 }
 
-// A working session whose history file ends in an interrupt shows as stopped.
+// Stopped and done sessions share the green dot, but not the label.
 func TestReaderStopped(t *testing.T) {
 	dir := t.TempDir()
-	history := filepath.Join(dir, "history.jsonl")
-	os.WriteFile(history, []byte(
-		`{"type":"user","timestamp":"2026-12-16T09:00:05Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`+"\n"), 0o644)
-	session.Write(dir, session.Status{SessionID: "aaaa1111", State: session.Working,
-		TranscriptPath: history, Cwd: `C:\work\api`, Updated: t0})
-	session.Write(dir, session.Status{SessionID: "bbbb2222", State: session.Done, Cwd: `C:\work\web`, Updated: t0})
-
+	for _, s := range []session.Status{
+		{SessionID: "aaaa1111", State: session.Stopped, Cwd: `C:\work\api`, Updated: t0.Add(time.Minute)},
+		{SessionID: "bbbb2222", State: session.Done, Cwd: `C:\work\web`, Updated: t0},
+	} {
+		if err := session.Write(dir, s); err != nil {
+			t.Fatal(err)
+		}
+	}
 	r := Reader{Dir: dir}
 	icon, tip := r.Current()
 	if icon != art.Stopped || tip != "api: STOPPED\nweb: DONE" {
 		t.Errorf("got %v %q", icon, tip)
-	}
-
-	// A later hook event (a new prompt) wins over the old interrupt.
-	session.Write(dir, session.Status{SessionID: "aaaa1111", State: session.Working,
-		TranscriptPath: history, Cwd: `C:\work\api`, Updated: t0.Add(time.Minute)})
-	if icon, _ := r.Current(); icon != art.Working {
-		t.Errorf("after a new prompt got %v, want working", icon)
 	}
 }

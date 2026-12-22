@@ -137,7 +137,10 @@ func runSetup(cmd string, args []string) int {
 			Out:      os.Stdout,
 			Now:      time.Now(),
 			Version:  version,
-			System:   true,
+
+			ClaudeVersion: setup.ClaudeVersion,
+
+			System: true,
 		})
 	} else if cmd == "uninstall" {
 		err = setup.UninstallFailed(version, time.Now(), err)
