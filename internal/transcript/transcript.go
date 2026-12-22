@@ -1,9 +1,8 @@
 // Package transcript reads what Blip needs from Claude Code's history files
-// (one JSON object per line): the conversation's title, and whether it was
-// interrupted with Esc.
+// (one JSON object per line): the conversation's title.
 //
 // The format isn't documented, so everything here is best effort: if nothing
-// is found, callers fall back to the folder name or the hook's state.
+// is found, callers fall back to the folder name.
 package transcript
 
 import (

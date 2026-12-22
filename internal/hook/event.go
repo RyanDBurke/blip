@@ -153,8 +153,7 @@ func Decide(e Event) (Action, session.State, string) {
 		// failed ones, which send no PostToolUse.
 		return Write, session.Working, ""
 	case "Interrupt":
-		// Esc, or No at a prompt. Older Claude Code versions don't send it; for
-		// them the tray looks in the history file.
+		// Esc, or No at a prompt.
 		return Write, session.Stopped, ""
 	case "Stop":
 		if e.running("subagent", "workflow") {

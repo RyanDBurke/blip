@@ -23,10 +23,7 @@ const (
 	Working State = "working" // a prompt is running
 	Needs   State = "needs"   // waiting on the user: permission, a question, a plan
 	Done    State = "done"    // Claude finished its reply
-
-	// Stopped means the user pressed Esc. Claude Code before 2.1.335 sends no
-	// event for that, so the tray also works it out from the history file.
-	Stopped State = "stopped"
+	Stopped State = "stopped" // the user pressed Esc
 )
 
 // Issue #60: has unused parts

@@ -184,12 +184,11 @@ func cut(s string, max int) string {
 	return string(out) + "…"
 }
 
-// Reader builds entries from the status files, remembering what it read from
-// history files between reads.
+// Reader builds entries from the status files, remembering the titles it read
+// from history files between reads.
 type Reader struct {
-	Dir        string
-	titles     transcript.Titles
-	interrupts transcript.Interrupts
+	Dir    string
+	titles transcript.Titles
 
 	mu      sync.Mutex // guards stopped, and Watch creating Dir
 	stopped bool
@@ -200,25 +199,11 @@ func (r *Reader) Entries() []Entry {
 	statuses := session.ReadAll(r.Dir)
 	entries := make([]Entry, 0, len(statuses))
 	for _, s := range statuses {
-		entries = append(entries, Entry{ID: s.SessionID, Title: r.title(s), State: r.state(s),
+		entries = append(entries, Entry{ID: s.SessionID, Title: r.title(s), State: s.State,
 			Updated: s.Updated, Started: s.ClaudeStarted, ClaudePID: s.ClaudePID})
 	}
 	Sort(entries)
 	return entries
-}
-
-// state is the session's state, with one correction for Claude Code before
-// 2.1.335, which sends no event for Esc:
-// a session that's working or waiting on the user, whose history file ends in
-// an interrupt newer than the last hook event, was stopped with Esc.
-func (r *Reader) state(s session.Status) session.State {
-	if s.State != session.Working && s.State != session.Needs {
-		return s.State
-	}
-	if r.interrupts.Since(s.TranscriptPath, s.Updated) {
-		return session.Stopped
-	}
-	return s.State
 }
 
 // Issue #60: has unused parts
