@@ -114,7 +114,7 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 	// what the last status file recorded.
 	var pid uint32
 	var claudeStarted time.Time
-	// Issue #41: a resumed session has a new claude.exe; look it up on SessionStart
+	// Issue #88: a resumed session has a new claude.exe; look it up on SessionStart
 	if prevErr == nil && prev.ClaudePID != 0 {
 		pid, claudeStarted = prev.ClaudePID, prev.ClaudeStarted
 	} else {
