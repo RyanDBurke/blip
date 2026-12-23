@@ -12,8 +12,9 @@
 </p>
 
 <p align="center">
-  Blip, a french bulldog who sits on your Windows taskbar, monitors your open command-line
-  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions, and gives you updates at a glance.
+  A watchdog for your
+  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions.<br>
+  See what every agent is doing, right from your Windows taskbar.
 </p>
 
 <table align="center">
