@@ -14,6 +14,8 @@ Open work (bugs, features and tasks) is in [GitHub issues](https://github.com/Ry
 
 **At the start of every session:** read `docs/architecture.md` before doing any work. If the work is for an issue, read it and the issues it links to (`gh issue view <number>`). Never work on `main` directly: each piece of work has its own branch from `main`. Check you're on the right branch before changing anything.
 
+**Use a normal branch, not a worktree:** create it in the main checkout from the latest `main` (`git fetch origin`, then `git switch --no-track -c <name> origin/main`). If the checkout has uncommitted changes or is on another piece of work's branch, another session may be using it: ask before switching. Use a worktree only when the person you're working with asks for one, or agrees to one because the checkout is in use.
+
 Before ending a turn that changed anything, check that the docs reflect it.
 
 ## Issues and pull requests
