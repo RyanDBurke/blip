@@ -11,10 +11,16 @@
   <img src="https://img.shields.io/badge/platform-Windows%20only%20(x64%20%7C%20ARM64)-0078D6" alt="Platform: Windows only (x64 | ARM64)">
 </p>
 
+<h3 align="center">
+  A watchdog for your
+  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="22" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions.
+</h3>
+
 <p align="center">
-  Blip, a french bulldog who sits on your Windows taskbar, monitors your open command-line
-  <a href="https://claude.com/claude-code"><img src="docs/readme-images/claude-logo.png" height="21" align="absmiddle" alt="Claude Code" title="Claude Code"></a> sessions, and gives you updates at a glance.
+  See what every agent is doing, right from your Windows taskbar.
 </p>
+
+<br>
 
 <table align="center">
   <tr>

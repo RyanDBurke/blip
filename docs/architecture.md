@@ -262,7 +262,7 @@ Blip draws no art while it runs: every dot and tick is a committed PNG in `asset
 - **`showcase.gif`** isn't made by the tool, so it doesn't change with the art.
 - #111 will decide whether to keep `tools/appicon`.
 
-`claude-logo.png`, the Claude logo in the README's intro, isn't made by the tool. It has empty space below so `align="absmiddle"` lines its letters up with the sentence. It's all orange so one file reads on light and dark pages: GitHub doesn't switch `<picture>` versions when its theme changes until the page reloads, which left white letters on a white page. README only, never part of Blip's art.
+`claude-logo.png`, the Claude logo in the README's intro, isn't made by the tool. It has empty space below so `align="absmiddle"` lines its letters up with the sentence. How much is worked out for `height="22"` in an `<h3>`, so changing the text size or the height means working it out again. It's all orange so one file reads on light and dark pages: GitHub doesn't switch `<picture>` versions when its theme changes until the page reloads, which left white letters on a white page. README only, never part of Blip's art.
 
 ## CI
 
