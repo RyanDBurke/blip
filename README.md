@@ -17,6 +17,8 @@
   See what every agent is doing, right from your Windows taskbar.
 </p>
 
+<br>
+
 <table align="center">
   <tr>
     <td>✅ Lightweight</td>
