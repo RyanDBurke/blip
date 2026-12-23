@@ -12,25 +12,10 @@ import (
 // user has changed it from the default, and missing otherwise, so the
 // defaults need nothing stored.
 const (
-	// showBlipValue is 1 when the tray shows Blip on the state's color
-	// instead of just the dot. It replaces v0.4.0's
-	// DotOnly value, which is no longer read.
-	showBlipValue = "ShowBlip"
-
 	// singleIconValue is 1 when the tray shows one icon for every session
 	// instead of one per session.
 	singleIconValue = "SingleIcon"
 )
-
-// ShowBlip reports whether the tray is set to show Blip, not just the dot.
-func ShowBlip() bool {
-	return flag(showBlipValue)
-}
-
-// SetShowBlip remembers whether the tray shows Blip, not just the dot.
-func SetShowBlip(on bool) error {
-	return setFlag(showBlipValue, on)
-}
 
 // IconPerSession reports whether the tray shows an icon for each session
 // (the default) rather than one for all of them.

@@ -1,5 +1,5 @@
 // Package home finds Blip's home: the folder that holds its programs, status
-// files, custom icons and log. (Not the user's home folder.)
+// files and log. (Not the user's home folder.)
 package home
 
 import (

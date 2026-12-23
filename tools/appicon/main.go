@@ -1,30 +1,33 @@
-// Command appicon makes the program icon Explorer and Task Manager show for
-// blip.exe and blip-tray.exe, and the README's pictures of Blip.
-// It's a developer tool, not shipped.
+// Command appicon makes Blip's pictures: the dots and ticks the tray and its
+// menus show, the program icon Explorer and Task Manager show for blip.exe and
+// blip-tray.exe, and the README's animated Blip. It's a developer tool, not
+// shipped.
 //
-// The icon is Blip's art with no state dot, at every size Windows asks for,
-// scaled with the same rules as the tray icon (art.Fit), so pixel art stays
-// sharp instead of blurring.
+// The dots (assets/icons/dot/<size>/) are drawn at every size in art.Sizes, once
+// with a light ring (*-on-dark) and once with a dark one (*-on-light). They're
+// built into blip-tray, which draws nothing itself. The README's dots are the
+// 48 px ones.
 //
-// The README's pictures (docs/readme-images/). Blip is enlarged by whole pixels
-// because GitHub would blur 24 px art: at the top, an animated GIF of
+// The program icon is Blip's art with no dot, at every size Windows asks for,
+// enlarged by whole pixels so pixel art stays sharp instead of blurring.
+//
+// The README's animated Blip (docs/readme-images/blip-*.gif) is
 // assets/icons/24/blip-outline.png (Blip with a 1 px white outline) with a
-// blinking green dot (blip-*.gif); in the dot table, the tray's Blip on each
-// state's color (state-*.png). The dot table's Dot column shows each state's
-// big dot (dot-*.png), drawn at full size. The GIF and the dots are made
-// twice: *-dark with light outlines, for GitHub's dark mode, and *-light with
-// black ones, for its light mode.
+// blinking green dot, enlarged because GitHub would blur 24 px art. It's made
+// twice: blip-dark.gif with light outlines, for GitHub's dark mode, and
+// blip-light.gif with black ones, for its light mode.
 //
 // Rerun these steps whenever the art or the dot colors change, and commit
-// docs/readme-images/ and the .syso files (from the repo root):
+// assets/icons/dot/, docs/readme-images/ and the .syso files (from the repo
+// root):
 //
 //	go run ./tools/appicon
 //	go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --manifest none --icon dist/blip.ico --out cmd/blip/rsrc
 //	go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --manifest none --icon dist/blip.ico --out cmd/blip-tray/rsrc
 //
-// The first writes dist/blip.ico (gitignored). go-winres turns it into
-// rsrc_windows_<arch>.syso files, which `go build` links in by itself. It's
-// run by version, not listed in go.mod: it's never part of Blip's programs.
+// The first writes the pictures and dist/blip.ico (gitignored). go-winres turns
+// that into rsrc_windows_<arch>.syso files, which `go build` links in by itself.
+// It's run by version, not listed in go.mod: it's never part of Blip's programs.
 //
 // Icon only: no version info or description. Windows shows a description
 // only with a version baked in, which would go stale unless go-winres ran in
@@ -43,8 +46,8 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 
-	"github.com/RyanDBurke/blip/assets"
 	"github.com/RyanDBurke/blip/internal/art"
 )
 
@@ -52,8 +55,21 @@ import (
 // 100% to 300% scaling.
 var sizes = []int{16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
 
-// readmeDir holds the README's pictures of Blip, committed with the repo.
-var readmeDir = filepath.Join("docs", "readme-images")
+var (
+	// dotsDir holds the dots and ticks built into blip-tray (package assets).
+	dotsDir = filepath.Join("assets", "icons", "dot")
+
+	// blip is Blip's 24×24 art, with no dot.
+	//
+	// Issue #63: use the outlined art for the program icon
+	blip = filepath.Join("assets", "icons", "24", "blip.png")
+
+	// outlined is Blip with a 1 px white outline, drawn for the README.
+	outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
+
+	// readmeDir holds the README's own pictures, committed with the repo.
+	readmeDir = filepath.Join("docs", "readme-images")
+)
 
 func main() {
 	out := flag.String("o", filepath.Join("dist", "blip.ico"), "output .ico file")
@@ -65,64 +81,68 @@ func main() {
 }
 
 func run(out string) error {
-	img, err := art.Decode(assets.Blip24)
+	if err := writeDots(); err != nil {
+		return err
+	}
+	if err := writeIcon(out); err != nil {
+		return err
+	}
+	// The README's top picture, for each of GitHub's two color modes. Its
+	// <picture> tag shows the one whose outline stands out.
+	for _, bg := range backgrounds {
+		if err := readmeAnimation(bg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeDots writes the tray's and menus' pictures, at every size.
+func writeDots() error {
+	for _, size := range art.Sizes {
+		for name, img := range dotPictures(size) {
+			// Built into blip-tray, so as small as they go.
+			var b bytes.Buffer
+			encoder := png.Encoder{CompressionLevel: png.BestCompression}
+			if err := encoder.Encode(&b, img); err != nil {
+				return err
+			}
+			if err := saveFile(filepath.Join(dotsDir, strconv.Itoa(size), name), b.Bytes()); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Println("wrote the dots and ticks in", dotsDir)
+	return nil
+}
+
+// writeIcon writes the program icon: Blip at each of sizes.
+func writeIcon(out string) error {
+	src, err := os.ReadFile(blip)
 	if err != nil {
 		return err
 	}
-	img = art.Trim(img)
+	img, err := art.Decode(src)
+	if err != nil {
+		return fmt.Errorf("%s: %w", blip, err)
+	}
+	img = trim(img)
 
 	// One PNG per size.
 	var images [][]byte
 	for _, size := range sizes {
 		var b bytes.Buffer
-		if err := png.Encode(&b, art.Fit(img, size)); err != nil {
+		if err := png.Encode(&b, fit(img, size)); err != nil {
 			return fmt.Errorf("encode %d px: %w", size, err)
 		}
 		images = append(images, b.Bytes())
 	}
-
-	if err := writeFile(out, ico(sizes, images)); err != nil {
-		return err
-	}
-	return readmeImages()
+	return writeFile(out, ico(sizes, images))
 }
-
-// The dot table's Blip column: the tray icon in each state, the same in both
-// themes. Enlarged by whole pixels so nothing blurs, to twice the size the
-// README shows it (48 px), so it stays sharp on high-DPI screens too (and
-// halving it on ordinary screens is exact).
-var readmeStates = []struct {
-	name  string
-	state art.State
-}{
-	{"state-needs", art.Needs},
-	{"state-working", art.Working},
-	{"state-done", art.Done},
-	{"state-sleeping", art.Sleeping},
-}
-
-const readmeStateScale = 4 // 24 px × 4
-
-// Issue #60: this comment is out of date
-
-// The dot table's Dot column: each state's big dot (the tray's "Show only the
-// dot" style), drawn at 48 px and shown at 24 px. It's drawn at
-// full size, smooth edges and all, rather than enlarged.
-var readmeDots = []struct {
-	name  string
-	state art.State
-}{
-	{"dot-needs", art.Needs},
-	{"dot-working", art.Working},
-	{"dot-done", art.Done},
-	{"dot-sleeping", art.Sleeping},
-}
-
-const readmeDotSize = 48
 
 // The top of the README: outlined Blip with done's green dot,
-// blinking between its bright and dim frames, looping forever. Like the PNGs
-// it's saved at twice the size the README shows it (192 px).
+// blinking between its bright and dim frames, looping forever. It's
+// saved at twice the size the README shows it (192 px).
 const (
 	readmeGIF      = "blip" // blip-light.gif and blip-dark.gif
 	readmeGIFScale = 16     // 24 px × 16
@@ -130,46 +150,6 @@ const (
 	// 555.6 ms, rounded to GIF's hundredths of a second.
 	readmeFrameMs = 560
 )
-
-// outlined is Blip with a 1 px white outline, drawn for the README.
-var outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
-
-// A theme is one of GitHub's two color modes. The README's <picture> tags show
-// the pictures whose outlines stand out against it.
-type theme struct {
-	suffix string
-	light  bool
-}
-
-var themes = []theme{{"-light", true}, {"-dark", false}}
-
-func readmeImages() error {
-	for _, ri := range readmeStates {
-		icon := art.RenderOnColor(24, ri.state, art.Frames(ri.state)[0]) // the bright frame
-		if err := writePNG(filepath.Join(readmeDir, ri.name+".png"), enlarge(icon, readmeStateScale)); err != nil {
-			return err
-		}
-	}
-	for _, t := range themes {
-		if err := themeImages(t); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// themeImages writes the README pictures that have an outline, for one theme.
-func themeImages(t theme) error {
-	ring := art.RingFor(t.light)
-	for _, d := range readmeDots {
-		fill := art.Frames(d.state)[0] // the bright frame of a blinking dot
-		dot := art.RenderBigDot(readmeDotSize, fill, ring)
-		if err := writePNG(filepath.Join(readmeDir, d.name+t.suffix+".png"), dot); err != nil {
-			return err
-		}
-	}
-	return readmeAnimation(t)
-}
 
 // darkenOutline turns the white outline of outlined's art black, for a light
 // page. The outline is the white reached from outside Blip; the whites of his
@@ -192,30 +172,30 @@ func darkenOutline(img *image.NRGBA) {
 		for _, d := range []image.Point{{X: -1}, {X: 1}, {Y: -1}, {Y: 1}} {
 			q := p.Add(d)
 			if img.NRGBAAt(q.X, q.Y) == white {
-				img.SetNRGBA(q.X, q.Y, art.DarkRing)
+				img.SetNRGBA(q.X, q.Y, darkRing)
 				next = append(next, q)
 			}
 		}
 	}
 }
 
-// readmeAnimation writes the README's top picture for one theme: a bright
+// readmeAnimation writes the README's top picture for one color mode: a bright
 // frame, then a dim one.
-func readmeAnimation(t theme) error {
+func readmeAnimation(bg background) error {
 	src, err := os.ReadFile(outlined)
 	if err != nil {
 		return err
 	}
 	var frames []*image.NRGBA
-	for _, fill := range art.Frames(art.Done) { // bright, then dim
-		icon, err := art.Decode(src) // a fresh copy: PaintDot draws in place
+	for _, fill := range []color.NRGBA{fills["green"], fills["green-dim"]} {
+		icon, err := art.Decode(src) // a fresh copy: paintCorner draws in place
 		if err != nil {
 			return fmt.Errorf("%s: %w", outlined, err)
 		}
-		if t.light {
+		if bg.name == "light" {
 			darkenOutline(icon)
 		}
-		art.PaintDot(icon, fill, art.RingFor(t.light))
+		paintCorner(icon, fill, bg.ring)
 		frames = append(frames, enlarge(icon, readmeGIFScale))
 	}
 	g, err := animate(frames, readmeFrameMs)
@@ -226,7 +206,7 @@ func readmeAnimation(t theme) error {
 	if err := gif.EncodeAll(&b, g); err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(readmeDir, readmeGIF+t.suffix+".gif"), b.Bytes())
+	return writeFile(filepath.Join(readmeDir, readmeGIF+"-"+bg.name+".gif"), b.Bytes())
 }
 
 // animate turns frames into a GIF that loops forever, showing each frame for
@@ -277,14 +257,6 @@ func animate(frames []*image.NRGBA, ms int) (*gif.GIF, error) {
 	return g, nil
 }
 
-func writePNG(path string, img image.Image) error {
-	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		return err
-	}
-	return writeFile(path, b.Bytes())
-}
-
 // enlarge scales img up by a whole number, each pixel becoming a k×k block.
 func enlarge(img *image.NRGBA, k int) *image.NRGBA {
 	b := img.Bounds()
@@ -298,14 +270,19 @@ func enlarge(img *image.NRGBA, k int) *image.NRGBA {
 }
 
 func writeFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := saveFile(path, data); err != nil {
 		return err
 	}
 	fmt.Println("wrote", path)
 	return nil
+}
+
+// saveFile writes a file, making its folder if it has none.
+func saveFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 // ico builds an .ico file whose images are PNGs (supported since Windows

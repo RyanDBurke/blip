@@ -3,78 +3,56 @@ package art
 import (
 	"image"
 	"image/color"
-	"os"
-	"path/filepath"
-	"slices"
 	"testing"
-
-	"github.com/RyanDBurke/blip/assets"
 )
 
-var (
-	red   = color.NRGBA{255, 0, 0, 255}
-	white = color.NRGBA{255, 255, 255, 255}
-)
-
-func TestDotSize(t *testing.T) {
-	tests := []struct{ size, dot, ring int }{
-		{16, 6, 1}, {20, 6, 1}, {24, 8, 1}, {28, 8, 1},
-		{32, 12, 2}, {40, 12, 2}, {48, 16, 2},
+func TestNearest(t *testing.T) {
+	tests := []struct{ size, want int }{
+		{16, 16}, {24, 24}, {80, 80}, // one of the sizes
+		{17, 16}, {27, 28}, {41, 40}, // a custom scaling: the closest
+		{18, 20}, {44, 48}, // halfway: the bigger
+		{10, 16}, {96, 80}, // outside them all
 	}
 	for _, tt := range tests {
-		dot, ring := DotSize(tt.size)
-		if dot != tt.dot || ring != tt.ring {
-			t.Errorf("DotSize(%d) = %d, %d; want %d, %d", tt.size, dot, ring, tt.dot, tt.ring)
+		if got := nearest(tt.size); got != tt.want {
+			t.Errorf("nearest(%d) = %d, want %d", tt.size, got, tt.want)
 		}
 	}
 }
 
-// At 16 px the dot is the 6×6 shape from the design: corners cut, a 1 px
-// ring, a 4×4 fill, in pixels 10–15.
-func TestPaintDot16(t *testing.T) {
-	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
-	PaintDot(img, red, white)
-	want := []string{
-		".WWWW.",
-		"WRRRRW",
-		"WRRRRW",
-		"WRRRRW",
-		"WRRRRW",
-		".WWWW.",
+// Every picture the tray or a menu can ask for is built in, at the right size
+// and in the right color.
+func TestDotEveryStateAndSize(t *testing.T) {
+	type key struct {
+		s   State
+		dim bool
 	}
-	for j, row := range want {
-		for i, ch := range row {
-			got := img.NRGBAAt(10+i, 10+j)
-			var exp color.NRGBA
-			switch ch {
-			case 'W':
-				exp = white
-			case 'R':
-				exp = red
-			}
-			if got != exp {
-				t.Errorf("pixel (%d,%d) = %v, want %c", 10+i, 10+j, got, ch)
-			}
-		}
+	want := map[key]color.NRGBA{
+		{Sleeping, false}: {0x9E, 0x9E, 0x9E, 0xFF},
+		{Done, false}:     {0x43, 0xC0, 0x5A, 0xFF},
+		{Done, true}:      {0x21, 0x60, 0x2D, 0xFF},
+		{Stopped, false}:  {0x43, 0xC0, 0x5A, 0xFF}, // shares done's green
+		{Stopped, true}:   {0x21, 0x60, 0x2D, 0xFF},
+		{Working, false}:  {0xFF, 0xC4, 0x1A, 0xFF},
+		{Working, true}:   {0x8F, 0x6A, 0x00, 0xFF},
+		{Needs, false}:    {0xF2, 0x3F, 0x3F, 0xFF},
+		{Needs, true}:     {0x7A, 0x1C, 0x1C, 0xFF},
 	}
-	if img.NRGBAAt(9, 15).A != 0 || img.NRGBAAt(15, 9).A != 0 {
-		t.Errorf("dot spilled outside its 6×6 corner")
-	}
-}
-
-func TestRenderEveryStateAndSize(t *testing.T) {
-	sources := []*image.NRGBA{Trim(blip(t))}
-	for _, size := range []int{16, 20, 24, 28, 32, 40, 48} {
+	for _, size := range Sizes {
 		for _, s := range States {
-			for _, fill := range Frames(s) {
-				img := Render(sources, size, fill, DefaultRing)
-				if img.Bounds().Dx() != size || img.Bounds().Dy() != size {
-					t.Fatalf("%s at %d: got %v", s, size, img.Bounds())
-				}
-				d, _ := DotSize(size)
-				center := img.NRGBAAt(size-d/2, size-d/2)
-				if center != fill {
-					t.Errorf("%s at %d: dot center = %v, want %v", s, size, center, fill)
+			for _, dim := range frames(s) {
+				for _, light := range []bool{false, true} {
+					img := Dot(s, dim, light, size)
+					if img.Bounds() != image.Rect(0, 0, size, size) {
+						t.Fatalf("%s at %d: got %v", s, size, img.Bounds())
+					}
+					if got := img.NRGBAAt(size/2, size/2); got != want[key{s, dim}] {
+						t.Errorf("%s, dim %v at %d: middle = %v, want %v", s, dim, size, got, want[key{s, dim}])
+					}
+					// The ring stands out against the background.
+					if ring := img.NRGBAAt(size/2, 1); ring.A == 0 || (ring.R < 0x80) != light {
+						t.Errorf("%s at %d, light %v: ring = %v", s, size, light, ring)
+					}
 				}
 			}
 		}
@@ -83,85 +61,66 @@ func TestRenderEveryStateAndSize(t *testing.T) {
 
 func TestFramesCanBlinkUnlessSleeping(t *testing.T) {
 	for _, s := range States {
-		n := len(Frames(s))
-		canBlink := s != Sleeping
-		if canBlink && n != 2 || !canBlink && n != 1 {
-			t.Errorf("%s has %d frames", s, n)
+		n, want := len(frames(s)), 2
+		if s == Sleeping {
+			want = 1
+		}
+		if n != want {
+			t.Errorf("%s has %d frames, want %d", s, n, want)
 		}
 	}
 }
 
-func TestChoose(t *testing.T) {
-	face16 := image.NewNRGBA(image.Rect(0, 0, 16, 16))
-	face12 := image.NewNRGBA(image.Rect(0, 0, 12, 12))
-	big := image.NewNRGBA(image.Rect(0, 0, 40, 40))
-	tests := []struct {
-		name    string
-		sources []*image.NRGBA
-		size    int
-		want    *image.NRGBA
-	}{
-		{"only one", []*image.NRGBA{face16}, 16, face16},
-		{"bigger clean fit wins", []*image.NRGBA{face12, face16}, 16, face16},
-		{"clean fit beats shrinking", []*image.NRGBA{big, face12}, 20, face12},
-		{"2× of the smaller wins", []*image.NRGBA{face16, face12}, 24, face12},
-		{"nothing fits: largest", []*image.NRGBA{face12, big}, 8, big},
+// At a custom scaling the icons are made from pictures of another size.
+func TestNewIconsAtAnySize(t *testing.T) {
+	for _, size := range []int{16, 17, 27, 80, 96} {
+		ic, err := NewIcons(size, false)
+		if err != nil {
+			t.Fatalf("size %d: %v", size, err)
+		}
+		for _, s := range States {
+			if got, want := len(ic.Frames(s)), len(frames(s)); got != want {
+				t.Errorf("size %d, %s: %d icons, want %d", size, s, got, want)
+			}
+		}
+		ic.Destroy()
 	}
-	for _, tt := range tests {
-		if got := Choose(tt.sources, tt.size); got != tt.want {
-			t.Errorf("%s: picked %v, want %v", tt.name, got.Bounds(), tt.want.Bounds())
+}
+
+// The tick shows only when it's on, and the dot beside it is unchanged.
+func TestWithTick(t *testing.T) {
+	for _, size := range Sizes {
+		for _, light := range []bool{false, true} {
+			dot := Dot(Needs, false, light, size)
+			for _, on := range []bool{false, true} {
+				img := WithTick(dot, on, light)
+				if img.Bounds() != image.Rect(0, 0, 2*size, size) {
+					t.Fatalf("size %d: bounds = %v", size, img.Bounds())
+				}
+				ticked := false
+				for y := range size {
+					for x := range size {
+						ticked = ticked || img.NRGBAAt(x, y).A > 0
+						if got, want := img.NRGBAAt(size+x, y), dot.NRGBAAt(x, y); got != want {
+							t.Fatalf("size %d: dot pixel %d,%d = %v, want %v", size, x, y, got, want)
+						}
+					}
+				}
+				if ticked != on {
+					t.Errorf("size %d, on %v: something drawn = %v", size, on, ticked)
+				}
+			}
 		}
 	}
 }
 
-func TestShrinkAveragesWithAlpha(t *testing.T) {
-	// A 2×2 block: one opaque white pixel, three transparent. Shrunk to 1×1 it
-	// stays pure white (not grayed by the transparent pixels) at 1/4 opacity.
-	img := image.NewNRGBA(image.Rect(0, 0, 2, 2))
-	img.SetNRGBA(0, 0, white)
-	got := Fit(img, 1).NRGBAAt(0, 0)
-	if got.R != 255 || got.G != 255 || got.B != 255 || got.A != 63 {
-		t.Errorf("shrunk pixel = %v, want white at alpha 63", got)
-	}
-}
-
-func TestLoadCustom(t *testing.T) {
-	dir := t.TempDir()
-
-	// No custom files: none, and no error.
-	got, err := LoadCustom(dir)
-	if err != nil || len(got) != 0 {
-		t.Fatalf("no custom files: %d sources, err %v", len(got), err)
-	}
-
-	// A broken custom file is reported and skipped.
-	// Issue #58: setup errors are ignored in this file
-	os.WriteFile(filepath.Join(dir, "blip-16.png"), []byte("not a png"), 0o644)
-	got, err = LoadCustom(dir)
-	if err == nil || len(got) != 0 {
-		t.Fatalf("broken custom file: %d sources, err %v", len(got), err)
-	}
-
-	// A valid custom file is used, trimmed.
-	os.WriteFile(filepath.Join(dir, "blip-24.png"), assets.Blip24, 0o644)
-	got, _ = LoadCustom(dir)
-	if len(got) != 1 || got[0].Bounds().Dx() != 16 {
-		t.Fatalf("custom: %d sources, want 1", len(got))
-	}
-}
-
-func TestStoppedSharesDoneGreen(t *testing.T) {
-	stopped, done := Frames(Stopped), Frames(Done)
-	if !slices.Equal(stopped, done) {
-		t.Errorf("stopped dot = %v, want done's %v", stopped, done)
-	}
-}
-
-func TestRingForTaskbar(t *testing.T) {
-	if got := RingFor(false); got != LightRing {
-		t.Errorf("dark taskbar: ring = %v, want the light ring", got)
-	}
-	if got := RingFor(true); got != DarkRing {
-		t.Errorf("light taskbar: ring = %v, want the dark ring", got)
+func TestBGRA(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	img.SetNRGBA(0, 0, color.NRGBA{R: 1, G: 2, B: 3, A: 255})
+	img.SetNRGBA(1, 0, color.NRGBA{R: 9, G: 9, B: 9, A: 0}) // transparent: zeroed
+	got := BGRA(img)
+	want := []byte{3, 2, 1, 255, 0, 0, 0, 0}
+	if string(got) != string(want) {
+		t.Errorf("BGRA = %v, want %v", got, want)
 	}
 }
