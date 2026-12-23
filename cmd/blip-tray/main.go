@@ -20,13 +20,11 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/windows"
 
-	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/home"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
@@ -135,16 +133,9 @@ func main() {
 		})
 	}
 
-	// Custom art in %LOCALAPPDATA%\Blip\icons replaces the built-in art.
-	// Unreadable custom files are skipped and logged.
-	custom, err := art.LoadCustom(filepath.Join(homeDir, "icons"))
-	if err != nil {
-		logfile.Printf("%v", err)
-	}
-
 	// The tray shows every session's status file, kept current as they change.
 	sessions := &overview.Reader{Dir: sessionsDir}
-	if err := tray.Run(custom, sessions); err != nil {
+	if err := tray.Run(sessions); err != nil {
 		fatal(err)
 	}
 	if uninstalled.Load() {

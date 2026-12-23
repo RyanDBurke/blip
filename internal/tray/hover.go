@@ -197,15 +197,13 @@ func placeHover(icon, work windows.Rect, w, h, gap int) (x, y int) {
 	return x, y
 }
 
-// hoverDot is the icon for a state, a dot or Blip as in the taskbar, made the
-// first time it's needed.
+// hoverDot is the icon for a state, made the first time it's needed: the dot
+// the taskbar shows, in its bright frame, as the popup's don't blink.
 func hoverDot(s art.State) windows.Handle {
 	h, ok := hover.dots[s]
 	if !ok {
-		size := win.SmallIconSize()
-		img := picture(iconStyle(), s, hover.light)
 		var err error
-		if h, err = win.CreateIconFromBGRA(size, size, art.BGRA(img)); err != nil {
+		if h, err = art.Icon(art.Dot(s, false, hover.light, win.SmallIconSize())); err != nil {
 			logfile.Printf("hover dot for %s: %v", s, err)
 		}
 		hover.dots[s] = h

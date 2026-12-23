@@ -20,8 +20,6 @@ const menuFlags = win.TPM_RETURNCMD | win.TPM_NONOTIFY | win.TPM_RIGHTBUTTON | w
 const (
 	menuExit = 1 + iota
 	menuStartup
-	menuSingleDot // the Select tray icon submenu: menuSingleDot and menuBlip
-	menuBlip
 	menuPerSession
 	menuBlink   = 10 // the Blinking dots submenu: menuBlink + i for setup.Colors[i]
 	menuSession = 100
@@ -92,7 +90,6 @@ func fullMenu() {
 	addSessions(menu, entries, dots)
 	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
 	win.AppendMenu(menu, win.MF_GRAYED, 0, "Settings")
-	addIconMenu(menu, dots)
 	perSessionFlags := uint32(win.MF_STRING)
 	if state.perSession {
 		perSessionFlags |= win.MF_CHECKED
@@ -108,10 +105,6 @@ func fullMenu() {
 	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
 
 	switch cmd := pick(menu, entries); cmd {
-	case menuSingleDot:
-		setShowBlip(false)
-	case menuBlip:
-		setShowBlip(true)
 	case menuPerSession:
 		setIconPerSession(!state.perSession)
 	case menuStartup:
@@ -126,28 +119,6 @@ func fullMenu() {
 			c := setup.Colors[i]
 			setBlinks(c, !state.blink[c])
 		}
-	}
-}
-
-// addIconMenu adds the Select tray icon submenu: just the dot, or Blip on the
-// state's color, each with an example and a bullet on the one in use.
-// Destroying menu destroys it too.
-func addIconMenu(menu windows.Handle, dots *menuDots) {
-	sub, err := win.CreatePopupMenu()
-	if err != nil {
-		return
-	}
-	win.AppendMenu(sub, win.MF_STRING, menuSingleDot, "Single dot")
-	win.AppendMenu(sub, win.MF_STRING, menuBlip, "Blip")
-	inUse := uint32(menuSingleDot)
-	if setup.ShowBlip() {
-		inUse = menuBlip
-	}
-	win.CheckMenuRadioItem(sub, menuSingleDot, menuBlip, inUse)
-	dots.addStyle(sub, menuSingleDot, art.DotOnly, inUse == menuSingleDot)
-	dots.addStyle(sub, menuBlip, art.BlipOnColor, inUse == menuBlip)
-	if win.AppendMenu(menu, win.MF_POPUP, uintptr(sub), "Select tray icon") != nil {
-		win.DestroyMenu(sub)
 	}
 }
 
@@ -189,20 +160,7 @@ func setBlinks(c setup.Color, on bool) {
 	}
 }
 
-// setShowBlip switches the tray icon between just the dot and Blip,
-// remembering the choice and applying it at once.
-func setShowBlip(on bool) {
-	if on == setup.ShowBlip() {
-		return // picked the one already in use
-	}
-	if err := setup.SetShowBlip(on); err != nil {
-		logfile.Printf("show blip (%v): %v", on, err)
-		return
-	}
-	rebuildIcons()
-}
-
-// taskbarChanged redraws the icons if the taskbar went from dark to light or
+// taskbarChanged swaps the icons if the taskbar went from dark to light or
 // back, so the dot's ring keeps standing out.
 func taskbarChanged() {
 	light := setup.LightTaskbar()
@@ -213,8 +171,8 @@ func taskbarChanged() {
 	rebuildIcons()
 }
 
-// rebuildIcons draws the icons again for the current style and taskbar and
-// swaps them in at once. If they can't be built, the old ones stay.
+// rebuildIcons makes the icons again for the taskbar's color and swaps them in
+// at once. If they can't be built, the old ones stay.
 func rebuildIcons() {
 	icons, err := makeIcons()
 	if err != nil {
@@ -223,7 +181,7 @@ func rebuildIcons() {
 	}
 	old := state.icons
 	state.icons = icons
-	// Every style and ring has the same frames per state, so the pulse carries on.
+	// Both rings have the same frames per state, so the pulse carries on.
 	for i := range state.slots {
 		if state.slots[i].added {
 			updateIcon(i)

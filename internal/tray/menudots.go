@@ -11,9 +11,10 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// menuDots puts a picture of the state beside menu items, the same dot or Blip
-// the taskbar shows. Pictures rather than emoji, which menus draw in one color.
-// Make one for each menu and destroy it after the menu.
+// menuDots puts a picture of the state beside menu items: the dot the taskbar
+// shows, in its bright frame, as menus don't blink. Pictures rather than emoji,
+// which menus draw in one color. Make one for each menu and destroy it after
+// the menu.
 type menuDots struct {
 	light   bool // the menu is light, so the dots need a dark ring
 	bitmaps []windows.Handle
@@ -25,33 +26,19 @@ func newMenuDots() *menuDots {
 	return &menuDots{light: win.FollowMenuTheme() != nil || setup.LightApps()}
 }
 
-// add puts s's picture beside the menu item with the given ID.
+// add puts s's dot beside the menu item with the given ID.
 func (d *menuDots) add(menu windows.Handle, id uint32, s art.State) {
-	d.set(menu, id, picture(iconStyle(), s, d.light))
+	d.set(menu, id, d.dot(s))
 }
 
 // addTicked is add for an item that can be ticked: Windows shows the picture
 // in place of the item's own tick, so the picture has one.
 func (d *menuDots) addTicked(menu windows.Handle, id uint32, s art.State, on bool) {
-	mark := art.NoMark
-	if on {
-		mark = art.Tick
-	}
-	d.addMarked(menu, id, mark, iconStyle(), s)
+	d.set(menu, id, art.WithTick(d.dot(s), on, d.light))
 }
 
-// addStyle puts an example of a tray icon style beside a menu item, showing
-// the done state, with a bullet if it's the style in use.
-func (d *menuDots) addStyle(menu windows.Handle, id uint32, style art.Style, inUse bool) {
-	mark := art.NoMark
-	if inUse {
-		mark = art.Bullet
-	}
-	d.addMarked(menu, id, mark, style, art.Done)
-}
-
-func (d *menuDots) addMarked(menu windows.Handle, id uint32, mark art.Mark, style art.Style, s art.State) {
-	d.set(menu, id, art.RenderMarked(mark, picture(style, s, d.light), art.RingFor(d.light)))
+func (d *menuDots) dot(s art.State) *image.NRGBA {
+	return art.Dot(s, false, d.light, win.SmallIconSize())
 }
 
 // set puts img beside a menu item. The item's text names the state too, so if

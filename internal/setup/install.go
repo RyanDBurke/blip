@@ -30,7 +30,7 @@ const trayClass = "BlipTrayWindow"
 type Options struct {
 	Settings string    // Claude Code's settings.json
 	BlipExe  string    // the blip.exe the hooks will run
-	DataDir  string    // %LOCALAPPDATA%\Blip: status files and custom icons
+	DataDir  string    // %LOCALAPPDATA%\Blip: status files
 	Yes      bool      // don't ask, just do it (--yes)
 	In       io.Reader // where the y/N answer is read from
 	Out      io.Writer // where everything is printed

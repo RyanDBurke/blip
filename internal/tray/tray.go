@@ -5,7 +5,6 @@ package tray
 
 import (
 	"fmt"
-	"image"
 	"os"
 	"runtime"
 
@@ -64,7 +63,6 @@ type slot struct {
 var state struct {
 	hwnd       windows.HWND
 	icons      *art.Icons
-	custom     []*image.NRGBA // the user's own art, if any
 	src        Source
 	lightBar   bool                 // icons are drawn for a light taskbar
 	perSession bool                 // an icon per session, not one for all
@@ -80,38 +78,21 @@ var state struct {
 	exe string // this program, for Start with Windows and pinning
 }
 
-// makeIcons builds the icons for the style the user has picked and
-// the taskbar's color.
+// makeIcons builds the icons for the taskbar's color.
 func makeIcons() (*art.Icons, error) {
-	return art.NewIcons(state.custom, win.SmallIconSize(), art.RingFor(state.lightBar), iconStyle())
-}
-
-// iconStyle is the style the user has picked in the menu: just the dot
-// unless they've picked Blip.
-func iconStyle() art.Style {
-	if setup.ShowBlip() {
-		return art.BlipOnColor
-	}
-	return art.DotOnly
-}
-
-// picture is a state's icon in the given style, on a light or dark menu or
-// popup: the taskbar's icon in its bright frame, as these don't blink.
-func picture(style art.Style, s art.State, light bool) *image.NRGBA {
-	return art.RenderStyle(style, state.custom, win.SmallIconSize(), s, art.Frames(s)[0], art.RingFor(light))
+	return art.NewIcons(win.SmallIconSize(), state.lightBar)
 }
 
 // Run shows Blip in the tray, keeps him in step with src, and blocks until the
 // user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-// custom is the user's own art, from art.LoadCustom, if any.
-func Run(custom []*image.NRGBA, src Source) error {
+func Run(src Source) error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	state.custom, state.lightBar = custom, setup.LightTaskbar()
+	state.lightBar = setup.LightTaskbar()
 	icons, err := makeIcons()
 	if err != nil {
 		return err

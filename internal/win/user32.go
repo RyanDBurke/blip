@@ -20,7 +20,6 @@ var (
 	procCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
 	procAppendMenuW                   = user32.NewProc("AppendMenuW")
 	procSetMenuItemInfoW              = user32.NewProc("SetMenuItemInfoW")
-	procCheckMenuRadioItem            = user32.NewProc("CheckMenuRadioItem")
 	procTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
 	procDestroyMenu                   = user32.NewProc("DestroyMenu")
 	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
@@ -166,12 +165,6 @@ func SetMenuBitmap(menu windows.Handle, id uint32, bmp windows.Handle) error {
 		return callErr("SetMenuItemInfoW", err)
 	}
 	return nil
-}
-
-// CheckMenuRadioItem marks one of the menu items with IDs first to last with a
-// bullet, and unmarks the others.
-func CheckMenuRadioItem(menu windows.Handle, first, last, check uint32) {
-	procCheckMenuRadioItem.Call(uintptr(menu), uintptr(first), uintptr(last), uintptr(check), 0)
 }
 
 // TrackPopupMenu shows a menu and, with TPM_RETURNCMD, returns the chosen

@@ -4,22 +4,10 @@
 // the package's own folder or below. Any package can import assets to use them.
 package assets
 
-import _ "embed" // the blank import enables the //go:embed directive below
+import "embed"
 
-// Blip24 is Blip's 24×24 art as PNG bytes, with no status dot.
+// Dots holds the tray's and menus' pictures, ready-made for every icon size:
+// icons/dot/<size>/<name>.png. tools/appicon makes them; package art picks one.
 //
-// Issue #63: add the hand-tuned 16×16 art here once it exists.
-//
-//go:embed icons/24/blip.png
-var Blip24 []byte
-
-// Blip outlined on a square of a state's color, 24×24, as PNG bytes: green for
-// done, yellow for working, red for needs you. Only the background differs.
-var (
-	//go:embed icons/24/blip-green.png
-	BlipGreen24 []byte
-	//go:embed icons/24/blip-yellow.png
-	BlipYellow24 []byte
-	//go:embed icons/24/blip-red.png
-	BlipRed24 []byte
-)
+//go:embed icons/dot
+var Dots embed.FS
