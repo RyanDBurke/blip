@@ -282,7 +282,22 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 ## Releases
 
-Only the maintainer can release.
+How a change gets from a pull request to a release:
+
+- **Pull requests merge to `main` as soon as they're done**, not held for a release. `main` should always be ready to release, so unfinished work stays on its own branch.
+- **A milestone holds the issues a release waits for**, and is named after its version. The release also includes everything else merged to `main` by then.
+- **Every release is tagged on `main`; there are no release branches.** A fix for a released version goes to `main` like any other change and ships in the next version. Only the latest release gets security fixes (`SECURITY.md`).
+
+### Making a release
+
+Only the maintainer can do this.
+
+1. Check that every issue in the milestone is closed. Move any that won't be finished to the next one.
+2. Tag `main` and push the tag: `git fetch origin`, `git tag v0.3.0 origin/main`, `git push origin v0.3.0`.
+3. When the run shows **Waiting for review**, open it → **Review deployments** → **release** → **Approve and deploy**.
+4. Once the release is published, close the milestone.
+
+### The release workflow
 
 `.github/workflows/release.yml` runs when a tag like `v0.1.0` is pushed:
 1. Runs `ci.yml` itself (`workflow_call`), so a release gets exactly the same checks, tests and builds as every push.
@@ -291,7 +306,6 @@ Only the maintainer can release.
 
 - Only the release job gets `contents: write`; everything else is read-only.
 - **The release job runs in the `release` environment:** it waits until the maintainer approves the run (required reviewer; self-review allowed, since the maintainer pushes the tags; no admin bypass), and the environment accepts only `v*` tags. Secrets for publishing (e.g. a winget token) belong in this environment, nowhere else.
-- To release: merge to `main` by pull request, then tag `main` and push the tag (`git tag v0.3.0 origin/main`, `git push origin v0.3.0`). When the run shows **Waiting for review**, open it → **Review deployments** → **release** → **Approve and deploy**.
 
 ## winget
 

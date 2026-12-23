@@ -37,3 +37,4 @@ Issues for planned work follow a format:
 - **Name the issue** in commit messages (`#34: …`) and put `Fixes #34` in the pull request, so merging closes it. If it only does part of the issue, write `Part of #34`. A small fix doesn't need an issue.
 - **Keep the docs current:** if you make or change a design or coding decision (how Blip behaves, a new package, a dependency, a convention), update `docs/architecture.md` in the same pull request.
 - **No bare `TODO` comments.** Put `// Issue #34: <short note>` above code that an open issue affects (a placeholder, a known limit, unfinished work), and remove it in the change that fixes the issue. `git grep -n "Issue #34:"` finds them.
+- **When it ships:** your change is in the next release after it merges. See [Releases](docs/architecture.md#releases).
