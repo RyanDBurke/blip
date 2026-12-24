@@ -31,7 +31,7 @@
 </table>
 
 <p align="center">
-  <img src="docs/readme-images/showcase.gif" width="800" alt="Three Claude Code sessions open in Windows Terminal, and each gets its own dot in the taskbar, yellow while Claude is thinking. Meanwhile, the person works in their browser. One dot turns green when its session is done; another turns red because Claude needs their input. Hovering over the red dot shows its session's name and status, and clicking it opens that session's tab. Once they answer, the dot turns yellow, and then all three turn green. It ends with the apps Blip works in: PowerShell, Command Prompt and VS Code.">
+  <img src="docs/readme-images/showcase.gif" width="800" alt="Someone reads a web page while two Claude Code sessions work, each with its own yellow dot in the taskbar. A legend explains the colors: red needs your input, yellow is thinking, green is done. One dot turns red, and clicking it opens that session's tab in the terminal. It ends with Blip, his tagline and the apps he works in: PowerShell, Command Prompt and VS Code.">
 </p>
 
 ## Table of contents
