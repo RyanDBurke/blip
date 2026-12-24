@@ -61,7 +61,7 @@ func TestPrune(t *testing.T) {
 	me := uint32(os.Getpid())
 	// Issue #58: setup errors are ignored in this file
 	Write(dir, Status{SessionID: "alive", State: Working, ClaudePID: me, ClaudeStarted: startTime(t, me)})
-	Write(dir, Status{SessionID: "unknown", State: Working})
+	Write(dir, Status{SessionID: "unknown", State: Working, Updated: time.Now()})
 	Write(dir, Status{SessionID: "gone", State: Needs, ClaudePID: exitedPID(t), ClaudeStarted: time.Now()})
 
 	if n := Prune(dir); n != 1 {
@@ -76,5 +76,58 @@ func TestPrune(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "gone.json")); !os.IsNotExist(err) {
 		t.Error("gone.json still there")
+	}
+}
+
+// A session whose claude.exe was never found can't be checked, so it's dropped
+// once it has been quiet for long enough. Others never are.
+func TestPruneQuiet(t *testing.T) {
+	me := uint32(os.Getpid())
+	tests := []struct {
+		name  string
+		s     Status
+		quiet time.Duration
+		kept  bool
+	}{
+		{"never found, quiet for 11 hours", Status{}, 11 * time.Hour, true},
+		{"never found, quiet for 13 hours", Status{}, 13 * time.Hour, false},
+		{"never found, saved time in the future", Status{}, -time.Hour, true},
+		{"running, quiet for 13 hours", Status{ClaudePID: me, ClaudeStarted: startTime(t, me)}, 13 * time.Hour, true},
+	}
+	for _, tt := range tests {
+		dir := t.TempDir()
+		tt.s.SessionID, tt.s.State, tt.s.Updated = "x", Needs, time.Now().Add(-tt.quiet)
+		if err := Write(dir, tt.s); err != nil {
+			t.Fatal(err)
+		}
+		Prune(dir)
+		if kept := len(ReadAll(dir)) == 1; kept != tt.kept {
+			t.Errorf("%s: kept = %v, want %v", tt.name, kept, tt.kept)
+		}
+	}
+}
+
+// A copy of a status file, left from when the session had another claude.exe,
+// isn't a session, and doesn't get the real file deleted.
+func TestCopiedFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := Write(dir, Status{SessionID: "x", State: Done, ClaudePID: exitedPID(t), ClaudeStarted: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(Path(dir, "x"), filepath.Join(dir, "x - Copy.json")); err != nil {
+		t.Fatal(err)
+	}
+	me := uint32(os.Getpid())
+	if err := Write(dir, Status{SessionID: "x", State: Working, ClaudePID: me, ClaudeStarted: startTime(t, me)}); err != nil {
+		t.Fatal(err)
+	}
+	if all := ReadAll(dir); len(all) != 1 || all[0].State != Working {
+		t.Errorf("ReadAll = %+v, want only the real session", all)
+	}
+	if n := Prune(dir); n != 0 {
+		t.Errorf("Prune removed %d, want 0", n)
+	}
+	if _, err := os.Stat(Path(dir, "x")); err != nil {
+		t.Errorf("the real file: %v", err)
 	}
 }

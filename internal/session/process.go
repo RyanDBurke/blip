@@ -15,7 +15,7 @@ const stillActive = 259
 // It compares the start time too, because Windows reuses process IDs: a new
 // program with the same ID isn't our Claude. If the hook never found
 // claude.exe (ClaudePID is 0), or Windows won't say, it answers true, so a
-// session is only dropped when Blip is sure it's gone.
+// session is only dropped when Blip is sure it's gone, or by Prune after maxQuiet.
 func Running(s Status) bool {
 	if s.ClaudePID == 0 {
 		return true
@@ -46,14 +46,19 @@ func Running(s Status) bool {
 	return diff.Abs() < time.Second
 }
 
+// maxQuiet is how long a session whose claude.exe was never found is kept
+// without an event. Nothing else would ever remove it if it closed without
+// saying so. If it was only quiet, its next event brings it back.
+const maxQuiet = 12 * time.Hour
+
 // Prune deletes the status files of sessions whose claude.exe has gone away
 // without saying so (closed window, crash, killed process): Claude Code only
 // sends SessionEnd when it exits normally. It returns how many it removed.
 func Prune(dir string) int {
 	removed := 0
 	for _, s := range ReadAll(dir) {
-		// Issue #41: removes the file named by the contents, not the file that was read
-		if !Running(s) && os.Remove(Path(dir, s.SessionID)) == nil {
+		abandoned := s.ClaudePID == 0 && time.Since(s.Updated) > maxQuiet
+		if (abandoned || !Running(s)) && os.Remove(Path(dir, s.SessionID)) == nil {
 			removed++
 		}
 	}

@@ -106,7 +106,6 @@ func Write(dir string, s Status) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	// Issue #41: never removed
 	tmp, err := os.CreateTemp(dir, s.SessionID+".*.tmp")
 	if err != nil {
 		return err
@@ -177,6 +176,8 @@ func Read(dir, id string) (Status, error) {
 
 // ReadAll loads every status file in dir. Files that can't be read or parsed
 // (say, one being replaced right now) are skipped; the next read catches up.
+// So are files not named after their session, such as a copy someone made: it
+// would show the session twice, and deleting it by ID would delete the real one.
 func ReadAll(dir string) []Status {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -188,8 +189,9 @@ func ReadAll(dir string) []Status {
 		if e.IsDir() || filepath.Ext(name) != ".json" {
 			continue // includes the hook's *.tmp files
 		}
-		s, err := Read(dir, name[:len(name)-len(".json")])
-		if err != nil || !ValidID(s.SessionID) {
+		id := name[:len(name)-len(".json")]
+		s, err := Read(dir, id)
+		if err != nil || !ValidID(id) || s.SessionID != id {
 			continue
 		}
 		all = append(all, s)
