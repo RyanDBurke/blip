@@ -94,7 +94,8 @@ func firstTrayFailure(id string, d Deps) bool {
 }
 
 // update writes or deletes the session's status file. If a newer event already
-// has, only the open prompts can change. It reports whether it wrote the file.
+// has, only the open prompts and the claude.exe can change. It reports whether it
+// wrote the file.
 func update(e Event, action Action, state session.State, detail string, d Deps) (wrote bool, err error) {
 	// Hooks of one session take turns. If another is stuck, carry on without
 	// the lock: they might clash, but giving up would surely lose this event.
@@ -110,9 +111,26 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 	if late && prev.Updated.After(d.Now()) {
 		late, prev.Waiting, prev.Closed = false, nil, nil
 	}
+	if prev.ClaudeAt.After(d.Now()) {
+		prev.ClaudeAt = time.Time{} // likewise, or the dot would keep its window
+	}
+
+	// Resuming gives a session a new claude.exe, and the old one may still be
+	// running, so the dot goes with the one the user last used. Looking it up
+	// is slow, so other events reuse what the status file says.
+	tied := false
+	unknown := prevErr != nil || prev.ClaudePID == 0
+	if action != Delete && (unknown || usesWindow(e) && started.After(prev.ClaudeAt)) {
+		tied = tie(&prev, started, d)
+	}
+
 	if sameTurn(prev, e) {
-		if e.HookEventName == "UserPromptSubmit" {
-			return false, nil // the turn is already over
+		if e.HookEventName == "UserPromptSubmit" { // the turn is already over
+			if !tied {
+				return false, nil
+			}
+			err := session.Write(d.Dir, prev)
+			return err == nil, err
 		}
 		if late {
 			late, started = false, prev.Updated // only its own prompt is newer
@@ -122,25 +140,17 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		if late {
 			return false, nil
 		}
+		if !unknown && fromOtherClaude(prev, d) {
+			return false, nil // the session is still open in another window
+		}
 		return false, session.Remove(d.Dir, e.SessionID)
 	}
 	if late {
-		return updateLate(prev, e, started, d)
+		return updateLate(prev, e, started, tied, d)
 	}
 	track(&prev, e, started)
 	if len(prev.Waiting) > 0 && state != session.Needs {
 		state, detail = session.Needs, prev.Detail
-	}
-
-	// A session's claude.exe never changes, so look it up only once: reuse
-	// what the last status file recorded.
-	var pid uint32
-	var claudeStarted time.Time
-	// Issue #88: a resumed session has a new claude.exe; look it up on SessionStart
-	if prevErr == nil && prev.ClaudePID != 0 {
-		pid, claudeStarted = prev.ClaudePID, prev.ClaudeStarted
-	} else {
-		pid, claudeStarted = d.FindClaude()
 	}
 
 	err = session.Write(d.Dir, session.Status{
@@ -151,14 +161,47 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		Detail:         truncate(detail, 200),
 		Cwd:            e.Cwd,
 		TranscriptPath: e.TranscriptPath,
-		ClaudePID:      pid,
-		ClaudeStarted:  claudeStarted.UTC(),
+		ClaudePID:      prev.ClaudePID,
+		ClaudeStarted:  prev.ClaudeStarted,
+		ClaudeAt:       prev.ClaudeAt,
 		Updated:        started.UTC(),
 		Waiting:        prev.Waiting,
 		Closed:         prev.Closed,
 		TrayFailed:     prev.TrayFailed,
 	})
 	return err == nil, err
+}
+
+// usesWindow reports whether e means the user is using the session in the
+// window it came from: they started or resumed it there, or sent a prompt.
+// (UserPromptSubmit is also sent when a background subagent reports back,
+// which can't be told apart.)
+func usesWindow(e Event) bool {
+	return e.HookEventName == "SessionStart" || e.HookEventName == "UserPromptSubmit"
+}
+
+// tie makes the claude.exe running this hook the session's, for an event whose
+// hook started at the given time. If it can't be found, s keeps the one it has,
+// and tie reports false.
+func tie(s *session.Status, at time.Time, d Deps) bool {
+	pid, started := d.FindClaude()
+	if pid == 0 {
+		return false
+	}
+	s.ClaudePID, s.ClaudeStarted, s.ClaudeAt = pid, started.UTC(), at.UTC()
+	return true
+}
+
+// fromOtherClaude reports whether this hook is run by a claude.exe other than
+// the session's. If it can't tell, it says no. Windows reuses process IDs, so
+// the start time counts too.
+func fromOtherClaude(s session.Status, d Deps) bool {
+	pid, started := d.FindClaude()
+	if pid == 0 {
+		return false
+	}
+	return pid != s.ClaudePID ||
+		!started.IsZero() && !s.ClaudeStarted.IsZero() && !started.Equal(s.ClaudeStarted)
 }
 
 // sameTurn reports whether e and the last saved event are the start of a turn
@@ -176,11 +219,11 @@ func sameTurn(prev session.Status, e Event) bool {
 
 // updateLate updates only the open prompts, for an event that a newer one
 // overtook. The state changes only if the first prompt opened or the last one
-// closed.
-func updateLate(s session.Status, e Event, at time.Time, d Deps) (wrote bool, err error) {
+// closed. tied means s has a new claude.exe, which must be saved either way.
+func updateLate(s session.Status, e Event, at time.Time, tied bool, d Deps) (wrote bool, err error) {
 	waiting, closed := slices.Clone(s.Waiting), maps.Clone(s.Closed)
 	track(&s, e, at)
-	if slices.Equal(waiting, s.Waiting) && maps.Equal(closed, s.Closed) {
+	if !tied && slices.Equal(waiting, s.Waiting) && maps.Equal(closed, s.Closed) {
 		return false, nil
 	}
 	if len(s.Waiting) > 0 {

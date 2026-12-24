@@ -168,18 +168,30 @@ func TestTruncate(t *testing.T) {
 	}
 }
 
-// claude.exe is looked up once per session, then reused from the status file.
-func TestFindClaudeOncePerSession(t *testing.T) {
+// Looking up claude.exe is slow, so only a start and a prompt do it; the other
+// events reuse the status file's.
+func TestFindClaudeOnlyWhenUsed(t *testing.T) {
 	d, _ := testDeps(t)
 	lookups := 0
 	d.FindClaude = func() (uint32, time.Time) { lookups++; return 4242, testStarted }
-	for _, f := range []string{"session-start.json", "user-prompt-submit.json", "post-tool-use.json", "stop.json"} {
-		if err := Handle(fixture(t, f), d); err != nil {
+	for i, step := range []struct {
+		file string
+		want int
+	}{
+		{"session-start.json", 1},
+		{"user-prompt-submit.json", 1},
+		{"permission-request.json", 0},
+		{"post-tool-use.json", 0},
+		{"stop.json", 0},
+	} {
+		lookups = 0
+		at := testHook.Add(time.Duration(i-10) * time.Second)
+		if err := Handle(fixture(t, step.file), startedAt(d, at)); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if lookups != 1 {
-		t.Errorf("looked up claude.exe %d times, want 1", lookups)
+		if lookups != step.want {
+			t.Errorf("%s: looked up claude.exe %d times, want %d", step.file, lookups, step.want)
+		}
 	}
 	got, _ := session.Read(d.Dir, testID)
 	if got.ClaudePID != 4242 || !got.ClaudeStarted.Equal(testStarted) {
