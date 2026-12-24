@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/session"
 )
 
@@ -25,7 +27,7 @@ type Deps struct {
 	Now        func() time.Time                       // the clock
 	Started    func() time.Time                       // when this blip.exe started, which orders events
 	FindClaude func() (pid uint32, started time.Time) // the claude.exe running this hook; 0 if not found
-	EnsureTray func()                                 // start blip-tray if it isn't running
+	EnsureTray func() error                           // start blip-tray if it isn't running
 	Entrypoint string                                 // what started Claude Code, e.g. "cli" or "claude-vscode"
 }
 
@@ -45,10 +47,8 @@ func DefaultDeps() (Deps, error) {
 	}, nil
 }
 
-// Issue #60: this comment is out of date
-
 // Handle reads one hook event from r and updates the session's status file.
-// Errors are returned for tests and debugging; `blip hook` ignores them.
+// `blip hook` logs the error it returns.
 func Handle(r io.Reader, d Deps) error {
 	e, rest, err := readEvent(r)
 	if err != nil {
@@ -66,9 +66,31 @@ func Handle(r io.Reader, d Deps) error {
 	}
 	wrote, err := update(e, action, state, detail, d)
 	if wrote {
-		d.EnsureTray()
+		if trayErr := d.EnsureTray(); trayErr != nil && firstTrayFailure(e.SessionID, d) {
+			err = errors.Join(err, trayErr)
+		}
 	}
 	return err
+}
+
+// firstTrayFailure reports whether this is the first time the session couldn't
+// start the tray, and notes it in the status file, so it's logged once rather
+// than at every event. If it can't tell, it says yes: a repeat is better than
+// nothing in the log.
+func firstTrayFailure(id string, d Deps) bool {
+	if unlock, err := session.Lock(id, lockWait); err == nil {
+		defer unlock()
+	}
+	s, err := session.Read(d.Dir, id)
+	if err != nil {
+		return true
+	}
+	if s.TrayFailed {
+		return false
+	}
+	s.TrayFailed = true
+	session.Write(d.Dir, s) // if this fails, the next event logs it again
+	return true
 }
 
 // update writes or deletes the session's status file. If a newer event already
@@ -134,6 +156,7 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		Updated:        started.UTC(),
 		Waiting:        prev.Waiting,
 		Closed:         prev.Closed,
+		TrayFailed:     prev.TrayFailed,
 	})
 	return err == nil, err
 }
@@ -174,8 +197,9 @@ func updateLate(s session.Status, e Event, at time.Time, d Deps) (wrote bool, er
 func drain(r io.Reader) {
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
+		defer logfile.Recover(nil) // a panic here would exit 2, which can block the user's prompt
 		io.Copy(io.Discard, r)
-		close(done)
 	}()
 	select {
 	case <-done:

@@ -27,7 +27,7 @@ func testDeps(t *testing.T) (Deps, *int) {
 		Now:        func() time.Time { return testNow },
 		Started:    func() time.Time { return testHook },
 		FindClaude: func() (uint32, time.Time) { return 4242, testStarted },
-		EnsureTray: func() { trayStarts++ },
+		EnsureTray: func() error { trayStarts++; return nil },
 	}, &trayStarts
 }
 

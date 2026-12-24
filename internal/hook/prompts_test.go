@@ -305,7 +305,7 @@ func TestPromptsAtOnce(t *testing.T) {
 	const bursts, agents = 20, 8
 	for range bursts {
 		d, _ := testDeps(t)
-		d.EnsureTray = func() {}
+		d.EnsureTray = func() error { return nil }
 		at := func(i int) Deps { return startedAt(d, testNow.Add(-time.Hour+time.Duration(i)*time.Millisecond)) }
 		if err := Handle(strings.NewReader(ev("UserPromptSubmit", "", "")), at(0)); err != nil {
 			t.Fatal(err)

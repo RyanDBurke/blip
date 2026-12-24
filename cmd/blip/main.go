@@ -53,7 +53,7 @@ func main() {
 
 	switch cmd := os.Args[1]; cmd {
 	case "hook":
-		runHook()
+		runHook(handleEvent)
 	case "install", "uninstall":
 		os.Exit(runSetup(cmd, os.Args[2:]))
 	case "version", "--version":
@@ -68,27 +68,31 @@ func main() {
 
 // Issue #57: important and untested
 
-// runHook handles one Claude Code hook event. Whatever happens, it prints
-// nothing and exits 0: some hook output reaches Claude, and a failing hook
-// must never disturb a session. Errors go to the log file instead.
-func runHook() {
+// runHook handles one Claude Code hook event with handle. Whatever happens, it
+// prints nothing and exits 0: some hook output reaches Claude, and a failing
+// hook must never disturb a session. Errors go to the log file instead.
+func runHook(handle func() error) {
 	logfile.Prefix = "blip hook " + version
 	defer func() {
 		// A bug in Blip must not break Claude Code.
 		if r := recover(); r != nil {
-			// Issue #42: panics here are not logged with a stack trace, or not at all
-			logfile.Printf("panic: %v", r)
+			logfile.Panic(r)
 		}
 		os.Exit(0)
 	}()
 
-	deps, err := hook.DefaultDeps()
-	if err == nil {
-		err = hook.Handle(os.Stdin, deps)
-	}
-	if err != nil {
+	if err := handle(); err != nil {
 		logfile.Printf("%v", err)
 	}
+}
+
+// handleEvent updates the session's status file for the event on stdin.
+func handleEvent() error {
+	deps, err := hook.DefaultDeps()
+	if err != nil {
+		return err
+	}
+	return hook.Handle(os.Stdin, deps)
 }
 
 // doubleClicked runs when blip.exe is opened from File Explorer: Windows

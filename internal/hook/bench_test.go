@@ -41,7 +41,7 @@ func BenchmarkHandleExistingSession(b *testing.B) {
 		Now:        time.Now,
 		Started:    time.Now,
 		FindClaude: func() (uint32, time.Time) { return 4242, time.Now() },
-		EnsureTray: func() {},
+		EnsureTray: func() error { return nil },
 	}
 	// Issue #58: setup errors are ignored in this file
 	session.Write(d.Dir, session.Status{SessionID: testID, ClaudePID: 4242, Updated: time.Now()})

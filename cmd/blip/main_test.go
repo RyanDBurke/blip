@@ -9,16 +9,46 @@ import (
 )
 
 // TestMain lets the test program stand in for blip.exe: with
-// BLIP_TEST_MAIN set, it runs main with its arguments.
+// BLIP_TEST_MAIN set, it runs main with its arguments, or a hook that panics
+// if it's "panic".
 func TestMain(m *testing.M) {
-	if os.Getenv("BLIP_TEST_MAIN") != "" {
+	switch os.Getenv("BLIP_TEST_MAIN") {
+	case "":
+	case "panic":
+		runHook(explode)
+		return
+	default:
 		main()
 		return
 	}
 	os.Exit(m.Run())
 }
 
-// Issue #57: a panic isn't covered
+func explode() error { panic("boom") }
+
+// A bug in `blip hook` doesn't reach Claude Code either, and the log says where
+// it was.
+func TestHookPanics(t *testing.T) {
+	local := t.TempDir()
+	cmd := exec.Command(os.Args[0], "hook")
+	cmd.Env = append(os.Environ(), "BLIP_TEST_MAIN=panic", "LOCALAPPDATA="+local)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Errorf("blip hook: %v", err)
+	}
+	if len(out) != 0 {
+		t.Errorf("printed %q", out)
+	}
+	log, err := os.ReadFile(filepath.Join(local, "Blip", "blip.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"panic: boom\r\n", ".explode()"} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("log has no %q:\n%s", want, log)
+		}
+	}
+}
 
 // Whatever it's given, `blip hook` exits 0 and prints nothing.
 func TestHookIsSilent(t *testing.T) {

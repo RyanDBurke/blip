@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,19 +101,20 @@ func lookup(pid uint32) (procInfo, bool) {
 // EnsureTray starts blip-tray.exe (from the same folder as blip.exe) if it
 // isn't already running. The tray is started detached, with no handles shared
 // with this process, so Claude Code never waits on it.
-func EnsureTray() {
+func EnsureTray() error {
 	if trayRunning() {
-		return
+		return nil
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return
+		return fmt.Errorf("start the tray: %w", err)
 	}
 	cmd := trayCommand(exe)
-	// Issue #42: a tray that cannot start is silently ignored
-	if cmd.Start() == nil {
-		cmd.Process.Release()
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start the tray: %w", err)
 	}
+	cmd.Process.Release()
+	return nil
 }
 
 // trayCommand is the command that starts the blip-tray.exe next to blipExe.

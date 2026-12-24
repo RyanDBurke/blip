@@ -2,10 +2,14 @@ package logfile
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 var at = time.Date(2026, 12, 17, 14, 30, 5, 123_000_000, time.Local)
@@ -41,7 +45,7 @@ func TestWrite(t *testing.T) {
 			// A folder that doesn't exist yet: write creates it.
 			path := filepath.Join(t.TempDir(), "Blip", "blip.log")
 			for _, m := range tt.msgs {
-				write(path, 1<<20, at, tt.prefix, m)
+				write(path, 1<<20, at, tt.prefix, m, "")
 			}
 			got, err := os.ReadFile(path)
 			if err != nil {
@@ -58,8 +62,8 @@ func TestWriteRotates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "blip.log")
 	const limit = 100
 
-	write(path, limit, at, "", strings.Repeat("x", limit)) // now over the limit
-	write(path, limit, at, "", "new")                      // moves the old log to .1
+	write(path, limit, at, "", strings.Repeat("x", limit), "") // now over the limit
+	write(path, limit, at, "", "new", "")                      // moves the old log to .1
 
 	old, err := os.ReadFile(path + ".1")
 	if err != nil {
@@ -77,7 +81,7 @@ func TestWriteRotates(t *testing.T) {
 	}
 
 	// Rotating again replaces the older .1.
-	write(path, 10, at, "", "third")
+	write(path, 10, at, "", "third", "")
 	old, _ = os.ReadFile(path + ".1")
 	if strings.Contains(string(old), "xxx") {
 		t.Errorf("second rotation kept the oldest log: %q", old)
@@ -92,5 +96,111 @@ func TestPathIsNeverRelative(t *testing.T) {
 		if got := Path(); !filepath.IsAbs(got) {
 			t.Errorf("LOCALAPPDATA=%q: Path() = %q, want a full path", env, got)
 		}
+	}
+}
+
+// TestMain lets the test program stand in for one of Blip's: with
+// LOGFILE_TEST_PANIC set, a goroutine of it panics.
+func TestMain(m *testing.M) {
+	if os.Getenv("LOGFILE_TEST_PANIC") != "" {
+		go func() {
+			defer Recover(func() { os.Exit(7) })
+			explode()
+		}()
+		time.Sleep(10 * time.Second)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func explode() { panic("boom\nbang") }
+
+// A panic in a goroutine is logged with a readable stack, and the program
+// decides what happens next.
+func TestRecover(t *testing.T) {
+	local := t.TempDir()
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), "LOGFILE_TEST_PANIC=1", "LOCALAPPDATA="+local)
+	out, err := cmd.CombinedOutput()
+	if code := cmd.ProcessState.ExitCode(); code != 7 {
+		t.Errorf("exit code %d (%v), want 7, from Recover's function\n%s", code, err, out)
+	}
+	log, err := os.ReadFile(filepath.Join(local, "Blip", "blip.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(log), "\r\n"), "\r\n")
+	if !strings.HasSuffix(lines[0], " panic: boom; bang") {
+		t.Errorf("first line = %q", lines[0])
+	}
+	found := false
+	for _, l := range lines[1:] {
+		if !strings.HasPrefix(l, "    ") || strings.Contains(l, "\n") {
+			t.Errorf("stack line %q isn't an indented line of its own", l)
+		}
+		found = found || strings.Contains(l, "logfile.explode")
+	}
+	if !found {
+		t.Errorf("the stack doesn't name the function that panicked:\n%s", log)
+	}
+}
+
+// holdRotateLock holds the rotation mutex, as another program would, until the
+// function it returns is called.
+func holdRotateLock(t *testing.T) (release func()) {
+	t.Helper()
+	runtime.LockOSThread() // so rotate, in another goroutine, is on another thread
+	h, _ := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(rotateLock))
+	if ev, err := windows.WaitForSingleObject(h, 5000); ev != windows.WAIT_OBJECT_0 && ev != windows.WAIT_ABANDONED {
+		t.Fatalf("take the rotation mutex: %v %v", ev, err)
+	}
+	return func() {
+		windows.ReleaseMutex(h)
+		windows.CloseHandle(h)
+		runtime.UnlockOSThread()
+	}
+}
+
+// Two programs find the log full at once. The second must not move the new
+// log over the older half the first has just moved.
+func TestRotateAtOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "blip.log")
+	const limit = 100
+	put := func(path, s string) {
+		if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(path, strings.Repeat("x", limit))
+
+	release := holdRotateLock(t) // the first program's turn
+	done := make(chan bool)
+	go func() { rotate(path, limit); close(done) }()
+	time.Sleep(50 * time.Millisecond) // the second has seen the full log
+	if err := os.Rename(path, path+".1"); err != nil {
+		t.Errorf("the log was moved without waiting for its turn: %v", err)
+	}
+	put(path, "new")
+	release()
+	<-done
+
+	if old, _ := os.ReadFile(path + ".1"); len(old) != limit {
+		t.Errorf("the older half is now %q", old)
+	}
+	if cur, _ := os.ReadFile(path); string(cur) != "new" {
+		t.Errorf("log = %q, want %q", cur, "new")
+	}
+}
+
+// If another program never finishes rotating, the entry is still logged.
+func TestWriteWhileRotationIsStuck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "blip.log")
+	write(path, 1, at, "", "first", "")
+	defer holdRotateLock(t)()
+	done := make(chan bool)
+	go func() { write(path, 1, at, "", "second", ""); close(done) }()
+	<-done
+	if log, _ := os.ReadFile(path); !strings.Contains(string(log), "first") || !strings.Contains(string(log), "second") {
+		t.Errorf("log = %q, want both entries", log)
 	}
 }
