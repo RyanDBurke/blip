@@ -31,7 +31,7 @@
 </table>
 
 <p align="center">
-  <img src="docs/readme-images/showcase.gif" width="800" alt="Someone reads a web page while two Claude Code sessions work, each with its own yellow dot in the taskbar. A legend explains the colors: red needs your input, yellow is thinking, green is done. One dot turns red, and clicking it opens that session's tab in the terminal. It ends with Blip, his tagline and the apps he works in: PowerShell, Command Prompt and VS Code.">
+  <img src="docs/readme-images/showcase.gif" width="800" alt="Someone reads a web page while two Claude Code sessions work, each with its own yellow dot in the taskbar. A legend explains the colors: red needs your input, yellow is thinking, green is done. One dot turns red, and clicking it opens that session's tab in the terminal. It ends with Blip, his tagline and the apps he works in: PowerShell, Command Prompt, Git Bash and VS Code.">
 </p>
 
 ## Table of contents
