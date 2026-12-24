@@ -20,7 +20,8 @@ const trayMutex = `Local\Blip.Tray`
 // FindClaude walks up from this process's parent until it finds claude.exe,
 // and returns its process ID and start time. Claude Code may run the hook
 // through a shell (claude.exe → cmd.exe → blip.exe), so it looks a few levels
-// up. It returns 0 if there's no claude.exe above us.
+// up. It returns 0 if there's no claude.exe above us. An update may have renamed
+// the file since it started (see isClaude).
 //
 // It asks Windows about each ancestor directly rather than listing every
 // process on the PC, which took ~15 ms.
@@ -31,12 +32,21 @@ func FindClaude() (uint32, time.Time) {
 		if !ok {
 			break
 		}
-		if strings.EqualFold(info.name, "claude.exe") {
+		if isClaude(info.name) {
 			return pid, info.started
 		}
 		pid = info.parent
 	}
 	return 0, time.Time{}
+}
+
+// isClaude reports whether an exe file name is Claude Code's. Windows can't
+// replace an exe that's running, so an update renames it, and Windows then
+// gives the new name for the running process: claude.exe.old.<time>.<pid> from
+// the native installer, claude.exe.old.<time> from npm.
+func isClaude(name string) bool {
+	name = strings.ToLower(name)
+	return name == "claude.exe" || strings.HasPrefix(name, "claude.exe.old.")
 }
 
 // processStarted is when this process started, or the time now if Windows
