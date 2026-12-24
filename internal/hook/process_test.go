@@ -29,3 +29,30 @@ func TestProcessStarted(t *testing.T) {
 		t.Errorf("started %v ago", age)
 	}
 }
+
+// An update renames the exe of a running Claude Code, which must still count.
+func TestIsClaude(t *testing.T) {
+	tests := []struct {
+		name string
+		want bool
+	}{
+		{"claude.exe", true},
+		{"Claude.EXE", true},
+		{"claude.exe.old.1798046154848.15920", true}, // native installer
+		{"claude.exe.old.1787789613137", true},       // npm
+		{"CLAUDE.EXE.OLD.1.2", true},
+		{"claude.exe.old", false},
+		{"claude.exe.older", false},
+		{"claude.exe.bak", false},
+		{"notclaude.exe", false},
+		{"claude-helper.exe", false},
+		{"claude.old.1.exe", false},
+		{"cmd.exe", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := isClaude(tt.name); got != tt.want {
+			t.Errorf("isClaude(%q) = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
