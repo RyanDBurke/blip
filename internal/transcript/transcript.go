@@ -48,7 +48,6 @@ func (t *Titles) Title(path string) string {
 		return c.title
 	}
 	title := readTitle(path, info.Size())
-	// Issue #41: never removed
 	t.files[path] = cached{size: info.Size(), title: title}
 	return title
 }
