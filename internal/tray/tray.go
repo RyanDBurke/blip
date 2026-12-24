@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"time"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/art"
+	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/win"
@@ -76,6 +78,8 @@ var state struct {
 	taskbarCreated uint32
 
 	exe string // this program, for Start with Windows and pinning
+
+	crashed bool // Abandon was called: only closing still works
 }
 
 // makeIcons builds the icons for the taskbar's color.
@@ -142,9 +146,11 @@ func Run(src Source) error {
 
 	// The watcher runs on another thread, so it can't touch the tray itself:
 	// it posts a message, and this thread does the work in wndProc.
-	// Issue #42: panics here are not logged with a stack trace, or not at all
 	// Issue #54: reads files on the thread that runs the menus, for every change
-	go src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
+	go func() {
+		defer logfile.Recover(Crash)
+		src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
+	}()
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
 	// PostQuitMessage.
@@ -308,6 +314,19 @@ func removeIcons() {
 
 // wndProc handles every message sent to the hidden window.
 func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	if state.crashed {
+		// The crash message is open, and Windows still delivers messages here.
+		// Closing Blip (by --quit, install or uninstall) must still work.
+		switch msg {
+		case win.WM_CLOSE:
+			win.DestroyWindow(hwnd)
+			return 0
+		case win.WM_DESTROY:
+			win.PostQuitMessage(0) // closes the crash message too
+			return 0
+		}
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
+	}
 	// Explorer restarted, and its new tray doesn't have our icons.
 	// (Registered message numbers aren't constants, so this can't be a case.)
 	// Issue #45: redraws for light or dark, but not for a new icon size
@@ -363,6 +382,32 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	}
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
+}
+
+// crashWait is how long Crash gives the tray's own thread to close Blip.
+const crashWait = 3 * time.Second
+
+// Crash closes Blip after a panic in a goroutine other than the tray's own, so
+// the next hook event starts a fresh one rather than leaving dots that no longer
+// change. It asks the window to close, which takes the icons out of the tray,
+// and ends the program if that takes too long.
+func Crash() {
+	Quit()
+	time.Sleep(crashWait)
+	os.Exit(2)
+}
+
+// Abandon stops the tray after a panic on its own thread, before a message box
+// shows the error. The box keeps delivering messages to Blip's windows, and
+// handling them as usual could panic again and take the box down with it.
+func Abandon() {
+	state.crashed = true
+	hover.open = false
+	for i := range state.slots {
+		if state.slots[i].added {
+			removeIcon(i)
+		}
+	}
 }
 
 // Quit asks a running blip-tray to close. It reports whether one was found.

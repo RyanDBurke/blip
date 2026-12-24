@@ -20,6 +20,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -41,12 +42,17 @@ var version = "dev"
 
 func main() {
 	logfile.Prefix = "blip-tray " + version
-	// A bug that panics on this thread is logged and shown, not lost.
-	// (A panic in another goroutine still ends the program unlogged.)
+	// The crash message must open on the window's thread, or nothing would
+	// answer a request to close Blip meanwhile. (tray.Run's own lock ends when
+	// it panics.)
+	runtime.LockOSThread()
+	// A bug that panics on this thread is logged and shown, not lost. Other
+	// goroutines use logfile.Recover.
 	defer func() {
 		if r := recover(); r != nil {
-			// Issue #42: panics here are not logged with a stack trace, or not at all
-			fatal(fmt.Errorf("panic: %v", r))
+			logfile.Panic(r)
+			tray.Abandon()
+			exitWith(fmt.Sprintf("Blip %s crashed:\n\n%v", version, r))
 		}
 	}()
 
@@ -118,19 +124,21 @@ func main() {
 		// When winget upgrades Blip, restart on the new version. When it
 		// uninstalls Blip (also while this wasn't running), undo what
 		// `blip install` set up, then close.
-		// Issue #42: panics here are not logged with a stack trace, or not at all
-		go setup.WatchTray(wingetTray, 5*time.Second, func(gone bool) {
-			if gone {
-				cleaned, err := setup.AfterWingetUninstall(wingetTray, time.Now())
-				if err != nil {
-					logfile.Printf("clean up after winget uninstall: %v", err)
+		go func() {
+			defer logfile.Recover(tray.Crash)
+			setup.WatchTray(wingetTray, 5*time.Second, func(gone bool) {
+				if gone {
+					cleaned, err := setup.AfterWingetUninstall(wingetTray, time.Now())
+					if err != nil {
+						logfile.Printf("clean up after winget uninstall: %v", err)
+					}
+					uninstalled.Store(cleaned)
+				} else if err := setup.StartProgram(wingetTray, "--replace"); err != nil {
+					logfile.Printf("restart after upgrade: %v", err)
 				}
-				uninstalled.Store(cleaned)
-			} else if err := setup.StartProgram(wingetTray, "--replace"); err != nil {
-				logfile.Printf("restart after upgrade: %v", err)
-			}
-			tray.Quit()
-		})
+				tray.Quit()
+			})
+		}()
 	}
 
 	// The tray shows every session's status file, kept current as they change.
@@ -223,11 +231,15 @@ func handOver(mutex windows.Handle, exe string) (windows.Handle, error) {
 	return 0, nil
 }
 
-// fatal logs the error, shows it in a message box (a GUI program has no
-// console to print to) and exits.
+// fatal logs an error that keeps the tray from starting, shows it and exits.
 func fatal(err error) {
 	logfile.Printf("couldn't start: %v", err)
-	text := fmt.Sprintf("Blip %s couldn't start:\n\n%v", version, err)
+	exitWith(fmt.Sprintf("Blip %s couldn't start:\n\n%v", version, err))
+}
+
+// exitWith shows text and where the log is in a message box (a GUI program has
+// no console to print to), then exits.
+func exitWith(text string) {
 	if path := logfile.Path(); path != "" {
 		text += "\n\nLog: " + path
 	}

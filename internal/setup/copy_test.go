@@ -2,11 +2,14 @@ package setup
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // unzipped puts fake programs in a "downloaded" folder, as if a release zip
@@ -195,5 +198,38 @@ func TestDetachedLeavesFolderFree(t *testing.T) {
 
 	if err := os.Remove(dir); err != nil {
 		t.Errorf("folder is locked while the program runs: %v", err)
+	}
+}
+
+func TestWaitForTray(t *testing.T) {
+	errStart := errors.New("can't start")
+	tests := []struct {
+		name     string
+		start    error
+		appears  int // how many checks until it's there; 0 is never
+		want     string
+		noChecks bool
+	}{
+		{name: "there at once", appears: 1},
+		{name: "appears late", appears: 3},
+		{name: "can't start", start: errStart, want: "can't start", noChecks: true},
+		{name: "never appears", want: "hasn't appeared"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checks := 0
+			running := func() bool { checks++; return tt.appears != 0 && checks >= tt.appears }
+			wait := 5 * time.Second
+			if tt.appears == 0 {
+				wait = 100 * time.Millisecond
+			}
+			err := waitForTray(func() error { return tt.start }, running, wait)
+			if got := fmt.Sprint(err); (err != nil) != (tt.want != "") || !strings.Contains(got, tt.want) && err != nil {
+				t.Errorf("error %v, want %q", err, tt.want)
+			}
+			if tt.noChecks && checks != 0 {
+				t.Errorf("waited for a tray that couldn't start")
+			}
+		})
 	}
 }

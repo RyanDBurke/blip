@@ -37,7 +37,7 @@ func readState(t *testing.T, d Deps) session.State {
 func TestHooksAtOnce(t *testing.T) {
 	const bursts, writers = 50, 8
 	d, _ := testDeps(t)
-	d.EnsureTray = func() {}
+	d.EnsureTray = func() error { return nil }
 	start := testNow.Add(-time.Hour)
 	if err := Handle(strings.NewReader(event("SessionStart", "")), startedAt(d, start)); err != nil {
 		t.Fatal(err)

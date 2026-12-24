@@ -242,7 +242,7 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 
 // focusSession brings a session's window forward, logging why if it can't.
 func focusSession(pid uint32) {
-	if err := focus.Session(pid); err != nil {
+	if err := focus.Session(pid, Crash); err != nil {
 		logfile.Printf("focus claude.exe %d: %v", pid, err)
 	}
 }

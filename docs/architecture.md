@@ -85,7 +85,7 @@ cmd/blip-tray  → tray, overview, session, win, home, logfile, setup
 tools/appicon  → art
 tray           → art, win, overview, focus, setup, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art
-hook           → session, win
+hook           → session, win, logfile
 art            → assets, win
 focus          → win, logfile
 setup, transcript, session → win (as needed); setup also uses `x/sys/windows/registry`
@@ -195,7 +195,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
   - Blip's home (`home.Dir`): `LOCALAPPDATA` if it's a full path, else Windows is asked (`SHGetKnownFolderPath`, about 5 ms, so only when needed; with the user's token, or Windows would trust a wrong `USERPROFILE`).
   - Claude Code's `settings.json` (`setup.SettingsPath`): `CLAUDE_CONFIG_DIR` if it's set, else `.claude` in `USERPROFILE` if that's a full path, else in the profile folder Windows gives (`GetUserProfileDirectory`).
   - If Windows can't say either, `install` and `uninstall` say how to fix it and change nothing (`setup.FindFolders`), `blip hook` does nothing (still exiting 0 and printing nothing), and the tray shows its error box and exits.
-- `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
+- `blip install` run from anywhere else (an unzipped download) **copies** `blip.exe` and `blip-tray.exe` there and points the hooks at that copy, so the download can be deleted (`internal/setup/copy.go`). It copies only files that are missing or differ, so installing a newer zip updates the programs even when the hooks are unchanged. A running tray is closed first (it locks its exe) and the new one started; if that hasn't appeared after 5 s, install warns but still succeeds. A running `blip.exe` (a hook) can't be overwritten but can be renamed: it's moved aside to `.old` and deleted later.
 - **Exceptions, run in place:** already in `%LOCALAPPDATA%\Blip` (what `build.ps1` does), and a winget package folder (`...\WinGet\Packages\...`), because winget owns and upgrades those files.
 - **The next three points are only for portable winget installs**, which the manifest no longer makes; #52 removes the code. winget now runs `blip install --yes` from a temp folder, which is a zip install.
 - **The winget tray runs from a copy** (`internal/setup/winget.go`). winget can't replace or delete files a running program has open, so a tray started from winget's folder copies itself to `%LOCALAPPDATA%\Blip\blip-tray.exe`, records winget's original (`WingetTray` in `HKCU\Software\Blip`) and hands over to the copy. The copy checks the original every 5 s: replaced (an upgrade) → it starts the original, which copies the new version home; missing for a minute (an uninstall; upgrades may delete before writing, so it waits) → it undoes `blip install` with `setup.AfterWingetUninstall` (hooks, only if they run winget's missing `blip.exe`; Start with Windows; `HKCU\Software\Blip`), exits and deletes the status files. A tray started after the uninstall does the same. At start it also restarts through the original if that's newer (upgraded while Blip wasn't running). Installing from a zip clears the record.
@@ -212,14 +212,17 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 - Return errors; don't panic for expected failures (missing file, closed process, denied registry key).
 - Add context when passing an error up: `fmt.Errorf("read status %s: %w", path, err)`.
-- Panics are for programmer mistakes only. `blip hook` recovers from them (logs, exits 0); `blip-tray`'s `main` recovers panics on its own thread (logs, shows the error box, exits). A panic in another goroutine still ends the tray unlogged.
+- Panics are for programmer mistakes only. `blip hook` recovers from them (logs, exits 0); `blip-tray`'s `main` recovers panics on its own thread (logs, shows a box saying Blip crashed, exits).
+- **Every goroutine starts with `defer logfile.Recover(then)`** (#42). Go can only recover a panic in the goroutine it happened in, so without this one would end the program unlogged. In the tray, `then` is `tray.Crash`: it closes Blip, so the next hook event starts a fresh one, and ends the program after 3 s if that didn't work. Never recover and carry on: the dots would stop changing. Fatal runtime errors (e.g. concurrent map writes) can't be recovered, so they aren't logged.
+- **While the crash box is open, the tray's windows only handle closing** (`tray.Abandon`). The box keeps delivering messages to them, and handling the once-a-second refresh could panic again and take the box down. `main` stays locked to its thread, so `--quit`, install and uninstall can still close Blip then.
 
 ### The log file
 
-- Errors that can't be shown go to **`%LOCALAPPDATA%\Blip\blip.log`** (`internal/logfile`), one line each: time, program and version, message. Only errors: a working Blip writes nothing.
+- Errors that can't be shown go to **`%LOCALAPPDATA%\Blip\blip.log`** (`internal/logfile`), one line each: time, program and version, message. A panic's stack trace follows on indented lines. Only errors: a working Blip writes nothing.
 - `blip hook` logs `hook.Handle`'s error and any recovered panic, still printing nothing and exiting 0. It only opens the file when something failed, so the fast path is unchanged.
+- A tray that `blip hook` can't start is logged once per session, not at every event: `trayFailed` in the status file says it's been done.
 - `blip-tray` logs startup failures (and still shows the message box, which now names the log), and failed clicks and menu actions (focusing a window, switching to its tab, Start with Windows).
-- At 1 MiB the log moves to `blip.log.1`, replacing the older one, so it stays under about 2 MiB.
+- At 1 MiB the log moves to `blip.log.1`, replacing the older one, so it stays under about 2 MiB. Programs take turns (the mutex `Local\Blip.Log`) and check the size again first, or the second of two would replace the older half with the log just started. One that can't get its turn within 200 ms just adds to the full log.
 - Logging never fails loudly: if the file can't be written, or Blip's folder can't be found, the entry is dropped.
 - `blip install`/`uninstall` print errors to the terminal instead; a failed uninstall also writes its message to `%TEMP%\blip-uninstall.log` (see Installing).
 

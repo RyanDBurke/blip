@@ -47,6 +47,9 @@ type Status struct {
 	// Closed is when each agent's prompts were last closed all at once, so a
 	// prompt whose hook finishes late isn't added after it's over.
 	Closed map[string]time.Time `json:"closed,omitempty"`
+
+	// TrayFailed means the tray couldn't start and this session has logged it.
+	TrayFailed bool `json:"trayFailed,omitempty"`
 }
 
 // Prompt is something Claude is waiting for the user to answer.

@@ -153,8 +153,10 @@ func Install(o Options) error {
 		// A running tray locks its program, and an older one should make way
 		// for the new copy anyway: close it, copy, then start the new one.
 		restart := o.System && trayRunning()
+		oldClosed := true
 		if restart {
 			stopTray()
+			oldClosed = !trayRunning()
 		}
 		if err := copyPrograms(copies, src, o.DataDir); err != nil {
 			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
@@ -164,8 +166,14 @@ func Install(o Options) error {
 			forgetWinget() // the home tray is now this install's, not winget's copy
 		}
 		if restart {
-			// Issue #42: a tray that cannot start is silently ignored
-			startTray(o.DataDir)
+			err := errors.New("the old one didn't close")
+			if oldClosed {
+				err = waitForTray(func() error { return startTray(o.DataDir) }, trayRunning, trayStartWait)
+			}
+			if err != nil {
+				fmt.Fprintf(w, "Warning: the new Blip didn't start in the tray: %v.\n", err)
+				fmt.Fprintf(w, "To start it yourself, run %s\n", HomeTray(o.DataDir))
+			}
 		}
 	}
 	if changeHooks {

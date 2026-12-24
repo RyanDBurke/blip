@@ -22,8 +22,9 @@ const terminalClass = "CASCADIA_HOSTING_WINDOW_CLASS"
 
 // Session brings the window running claude.exe (process pid) to the front,
 // restoring it if minimized. In Windows Terminal it then switches to the
-// session's tab, in the background (see switchTab).
-func Session(pid uint32) error {
+// session's tab, in the background (see switchTab); if that panics, it's
+// logged and crashed is called.
+func Session(pid uint32, crashed func()) error {
 	hwnd, title := find(pid)
 	if hwnd == 0 {
 		return ErrNotFound
@@ -35,8 +36,8 @@ func Session(pid uint32) error {
 	if title != "" && win.ClassName(hwnd) == terminalClass {
 		// Off the tray's thread: UI Automation waits on Windows Terminal,
 		// and the tray must not freeze if Windows Terminal is slow.
-		// Issue #42: panics here are not logged with a stack trace, or not at all
 		go func() {
+			defer logfile.Recover(crashed)
 			if err := switchTab(hwnd, pid, title); err != nil {
 				logfile.Printf("switch to claude.exe %d's tab: %v", pid, err)
 			}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -112,6 +113,24 @@ func trayRunning() bool {
 // startTray starts blip-tray.exe from dir, detached, so it outlives us.
 func startTray(dir string) error {
 	return startDetached(HomeTray(dir))
+}
+
+// trayStartWait is how long install waits for the tray it started to appear.
+// Antivirus software may check a new program before letting it run.
+const trayStartWait = 5 * time.Second
+
+// waitForTray starts the tray with start and waits until running reports it's
+// there. It fails if the tray can't be started or hasn't appeared after wait.
+func waitForTray(start func() error, running func() bool, wait time.Duration) error {
+	if err := start(); err != nil {
+		return err
+	}
+	for end := time.Now().Add(wait); !running(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			return fmt.Errorf("it hasn't appeared after %v", wait)
+		}
+	}
+	return nil
 }
 
 // startDetached starts exe with args, detached, so it outlives us.
