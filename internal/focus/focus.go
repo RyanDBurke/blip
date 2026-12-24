@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -55,7 +56,8 @@ func Session(pid uint32, crashed func()) error {
 //     tab a hidden "pseudo console" window owned by the terminal's own window.
 //     For this one it also returns the console's title, which is the tab's.
 //  2. The console window itself, for the classic console (conhost).
-//  3. The nearest parent process with a visible window, e.g. VS Code.
+//  3. The nearest parent process with a visible window, e.g. VS Code or Git
+//     Bash's own window (mintty); see parentWindow.
 func find(pid uint32) (hwnd windows.HWND, title string) {
 	if pid == 0 {
 		return 0, ""
@@ -68,40 +70,79 @@ func find(pid uint32) (hwnd windows.HWND, title string) {
 			return console, ""
 		}
 	}
-	for depth := 0; depth < 8 && pid != 0; depth++ {
-		name, parent := process(pid)
+	return parentWindow(pid, process, windowOf), ""
+}
+
+// maxParents is how many processes parentWindow looks at. It's only there so
+// the search always ends; it has to leave room for shells started inside other
+// shells, each of which adds up to three processes in Git Bash.
+const maxParents = 32
+
+// procInfo is what parentWindow needs to know about a process.
+type procInfo struct {
+	name    string    // exe file name, or "" if Windows can't say (it has exited)
+	parent  uint32    // parent process ID
+	started time.Time // when it started, or zero if Windows won't say
+}
+
+// parentWindow returns the window of process pid or of its nearest parent that
+// has one, or 0. lookup describes a process, or reports false if it can't be
+// opened; windowOf returns a process's window, or 0.
+//
+// It goes on past parents that have exited: in Git Bash there's always one
+// between the shell and mintty, which has the window. Windows still knows such
+// a process while another holds a handle to it, as mintty does.
+func parentWindow(pid uint32, lookup func(uint32) (procInfo, bool), windowOf func(uint32) windows.HWND) windows.HWND {
+	var child time.Time // when the process below pid started
+	for depth := 0; depth < maxParents && pid != 0; depth++ {
+		p, ok := lookup(pid)
 		// Explorer's windows (taskbar, desktop) are never the session's.
-		if name == "" || strings.EqualFold(name, "explorer.exe") {
+		if !ok || strings.EqualFold(p.name, "explorer.exe") {
+			break
+		}
+		// Windows reuses process IDs: a "parent" that started after its child
+		// is another program that got the real parent's ID.
+		if !child.IsZero() && p.started.After(child) {
 			break
 		}
 		if hwnd := windowOf(pid); hwnd != 0 {
-			return hwnd, ""
+			return hwnd
 		}
-		pid = parent
+		pid, child = p.parent, p.started
 	}
-	return 0, ""
+	return 0
 }
 
 // Issue #56: a copy of code or a name in another package; nothing checks they match
 
-// process returns a process's exe name and its parent's ID.
-func process(pid uint32) (name string, parent uint32) {
+// process asks Windows for one process's exe name, parent and start time. It
+// reports false if the process can't be opened. One that has exited but that
+// Windows still knows has no name, but does have the rest.
+func process(pid uint32) (procInfo, bool) {
+	var info procInfo
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return "", 0
+		return info, false
 	}
 	defer windows.CloseHandle(h)
+
 	buf := make([]uint16, windows.MAX_PATH)
 	n := uint32(len(buf))
-	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
-		return "", 0
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) == nil {
+		info.name = filepath.Base(windows.UTF16ToString(buf[:n]))
 	}
+
 	var pbi windows.PROCESS_BASIC_INFORMATION
 	if windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation,
 		unsafe.Pointer(&pbi), uint32(unsafe.Sizeof(pbi)), nil) == nil {
-		parent = uint32(pbi.InheritedFromUniqueProcessId)
+		info.parent = uint32(pbi.InheritedFromUniqueProcessId)
 	}
-	return filepath.Base(windows.UTF16ToString(buf[:n])), parent
+
+	var created, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) == nil {
+		info.started = time.Unix(0, created.Nanoseconds())
+	}
+	return info, true
 }
 
 // Issue #55: shared package state, wired straight to the registry and Windows
