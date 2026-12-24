@@ -180,6 +180,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - Treat unreadable or partial files as "skip for now", never as a crash.
 - **A status file not named after the session ID inside it is ignored** (#41), such as a copy someone made. It would show the session twice, and files are deleted by session ID, so cleaning up an old copy would delete the live session's file.
 - **Titles and folder names come from outside**, so `overview.Reader` makes each a single line without control characters before anything shows it.
+- **A name set with `/rename` always beats a generated title** (#39), however long ago it was set. Claude Code currently writes the rename again beside each generated title, but that isn't documented, so reading only the end of a history file could miss it. `internal/transcript` reads each file in full once while the tray runs, then only the lines added since.
 - Use `encoding/json` with explicit struct tags (`json:"sessionId"`).
 - When editing a user's `settings.json`, keep every key Blip doesn't own, back the file up first, and make the change idempotent (running it twice changes nothing). Also (#37):
   - **Read it again after the question.** Install and uninstall work out the change to show it, but apply it to the file as it is when the user answers, so an edit saved meanwhile isn't lost (`applyLatest`); they say when that happened.

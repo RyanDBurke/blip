@@ -9,108 +9,120 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"sync"
 )
 
-// tailSize is how much of the end of a history file is read first. Titles are
-// rewritten often during a session, so the latest is usually near the end.
-const tailSize = 512 << 10
+// maxLine is the longest line looked at. Messages can be far longer, but the
+// lines that hold titles are short.
+const maxLine = 64 << 10
 
-type cached struct {
-	size  int64
-	title string
+// history is what has been read of one history file.
+type history struct {
+	size   int64  // the file's size when it was last read
+	offset int64  // where to read on: just past the last complete line read
+	custom string // the latest name set with /rename
+	ai     string // the latest title Claude Code generated
 }
 
-// Titles caches titles by file, re-reading a file only when it has grown.
+// title is the name to show: a /rename always wins.
+func (h history) title() string {
+	if h.custom != "" {
+		return h.custom
+	}
+	return h.ai
+}
+
+// Titles remembers the titles in each history file. A file is read in full
+// once, since a /rename can be anywhere in it, and then only what's been added.
 type Titles struct {
 	mu    sync.Mutex
-	files map[string]cached
+	files map[string]history
 }
 
 // Title returns the conversation title for a history file: the latest name
 // set with /rename if any, else the latest title Claude Code generated, else "".
+// If the file can't be read, it's the title already known.
 func (t *Titles) Title(path string) string {
 	if path == "" {
 		return ""
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return ""
-	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	h := t.files[path]
+	info, err := os.Stat(path)
+	if err != nil || info.Size() == h.size {
+		return h.title()
+	}
+	next, err := h.readOn(path, info.Size())
+	if err != nil {
+		return h.title() // size is unchanged, so the next call tries again
+	}
 	if t.files == nil {
-		t.files = map[string]cached{}
+		t.files = map[string]history{}
 	}
-	if c, ok := t.files[path]; ok && c.size == info.Size() {
-		return c.title
-	}
-	title := readTitle(path, info.Size())
-	t.files[path] = cached{size: info.Size(), title: title}
-	return title
+	t.files[path] = next
+	return next.title()
 }
 
-// readTitle scans the end of the file, then the whole file if the end had no
-// title.
-func readTitle(path string, size int64) string {
+// readOn returns h with the lines added to the file since, up to size. A last
+// line that's still being written is left for the next time.
+func (h history) readOn(path string, size int64) (history, error) {
+	if size < h.offset {
+		h = history{} // not the file read before: start again
+	}
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return h, err
 	}
 	defer f.Close()
-	if size > tailSize {
-		if _, err := f.Seek(size-tailSize, io.SeekStart); err == nil {
-			// Issue #39: a generated title near the end hides an earlier /rename
-			if title := scan(f, true); title != "" {
-				return title
-			}
+	r := bufio.NewReaderSize(io.NewSectionReader(f, h.offset, size-h.offset), maxLine)
+	lineSize := int64(0)
+	for {
+		part, err := r.ReadSlice('\n')
+		lineSize += int64(len(part))
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue // too long for a title: skip to its end
 		}
-		f.Seek(0, io.SeekStart)
+		if errors.Is(err, io.EOF) {
+			h.size = size
+			return h, nil
+		}
+		if err != nil {
+			return h, err
+		}
+		if lineSize == int64(len(part)) { // the whole line, not the end of a long one
+			h.readLine(part)
+		}
+		h.offset += lineSize
+		lineSize = 0
 	}
-	return scan(f, false)
 }
 
-// scan reads lines and returns the best title seen. If skipFirst, the first
-// (probably partial) line is ignored.
-func scan(r io.Reader, skipFirst bool) string {
-	var custom, ai string
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 64<<10), 64<<20) // lines can be long
-	first := true
-	for sc.Scan() {
-		line := sc.Bytes()
-		if first && skipFirst {
-			first = false
-			continue
+// readLine updates the titles if the line holds one.
+func (h *history) readLine(line []byte) {
+	// Cheap check before decoding: only title lines matter.
+	if !bytes.Contains(line, []byte(`-title"`)) {
+		return
+	}
+	var l struct {
+		Type        string `json:"type"`
+		CustomTitle string `json:"customTitle"`
+		AITitle     string `json:"aiTitle"`
+	}
+	if json.Unmarshal(line, &l) != nil {
+		return
+	}
+	switch l.Type {
+	case "custom-title":
+		if l.CustomTitle != "" {
+			h.custom = l.CustomTitle
 		}
-		first = false
-		// Cheap check before decoding: only title lines matter.
-		if !bytes.Contains(line, []byte(`-title"`)) {
-			continue
-		}
-		var l struct {
-			Type        string `json:"type"`
-			CustomTitle string `json:"customTitle"`
-			AITitle     string `json:"aiTitle"`
-		}
-		if json.Unmarshal(line, &l) != nil {
-			continue
-		}
-		switch l.Type {
-		case "custom-title":
-			if l.CustomTitle != "" {
-				custom = l.CustomTitle
-			}
-		case "ai-title":
-			if l.AITitle != "" {
-				ai = l.AITitle
-			}
+	case "ai-title":
+		if l.AITitle != "" {
+			h.ai = l.AITitle
 		}
 	}
-	if custom != "" {
-		return custom
-	}
-	return ai
 }
