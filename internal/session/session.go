@@ -40,7 +40,8 @@ type Status struct {
 	TranscriptPath string    `json:"transcriptPath"`
 	ClaudePID      uint32    `json:"claudePid,omitempty"`
 	ClaudeStarted  time.Time `json:"claudeStarted,omitzero"`
-	Updated        time.Time `json:"updated"` // when the event's blip.exe started, which orders events
+	ClaudeAt       time.Time `json:"claudeAt,omitzero"` // when the event that tied the session to this claude.exe started
+	Updated        time.Time `json:"updated"`           // when the event's blip.exe started, which orders events
 
 	// Waiting is every prompt still open; State is Needs while there are any.
 	Waiting []Prompt `json:"waiting,omitempty"`
