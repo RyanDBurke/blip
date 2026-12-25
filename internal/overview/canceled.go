@@ -54,10 +54,11 @@ func promptCanceled(s session.Status) bool {
 
 // claudeSessionPath is Claude Code's own file for a session's claude.exe:
 // sessions\<pid>.json in its config folder, which also holds the history file,
-// as projects\<project>\<session>.jsonl. It's "" if that can't be told.
+// as projects\<project>\<session>.jsonl. It's "" if that can't be told: in WSL,
+// Claude Code names the file by its Linux process ID, which Blip doesn't know.
 func claudeSessionPath(s session.Status) string {
 	projects := filepath.Dir(filepath.Dir(s.TranscriptPath))
-	if s.ClaudePID == 0 || filepath.Base(projects) != "projects" {
+	if s.ClaudePID == 0 || s.WSL != "" || filepath.Base(projects) != "projects" {
 		return ""
 	}
 	return filepath.Join(filepath.Dir(projects), "sessions", fmt.Sprint(s.ClaudePID, ".json"))

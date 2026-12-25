@@ -11,7 +11,8 @@ import (
 // stillActive is the exit code Windows reports for a process that hasn't exited.
 const stillActive = 259
 
-// Running reports whether the claude.exe behind a session is still running.
+// Running reports whether the claude.exe behind a session (in WSL, its wsl.exe)
+// is still running.
 // It compares the start time too, because Windows reuses process IDs: a new
 // program with the same ID isn't our Claude. If the hook never found
 // claude.exe (ClaudePID is 0), or Windows won't say, it answers true, so a

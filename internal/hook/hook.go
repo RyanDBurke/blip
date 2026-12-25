@@ -26,25 +26,46 @@ type Deps struct {
 	Dir        string                                 // status file folder
 	Now        func() time.Time                       // the clock
 	Started    func() time.Time                       // when this blip.exe started, which orders events
-	FindClaude func() (pid uint32, started time.Time) // the claude.exe running this hook; 0 if not found
+	FindClaude func() (pid uint32, started time.Time) // the claude.exe running this hook, or in WSL the wsl.exe; 0 if not found
 	EnsureTray func() error                           // start blip-tray if it isn't running
 	Entrypoint string                                 // what started Claude Code, e.g. "cli" or "claude-vscode"
+	InWSL      bool                                   // Claude Code is running in WSL
+	Distro     string                                 // the WSL distro's name; "" if unknown
 }
 
-// DefaultDeps are the real ones. It fails if Blip's folder can't be found.
-func DefaultDeps() (Deps, error) {
+// DefaultDeps are the real ones, given the arguments after `blip hook`. It
+// fails if Blip's folder can't be found.
+func DefaultDeps(args []string) (Deps, error) {
 	dir, err := session.Dir()
 	if err != nil {
 		return Deps{}, err
 	}
-	return Deps{
+	d := Deps{
 		Dir:        dir,
 		Now:        time.Now,
 		Started:    processStarted,
 		FindClaude: FindClaude,
 		EnsureTray: EnsureTray,
 		Entrypoint: os.Getenv("CLAUDE_CODE_ENTRYPOINT"),
-	}, nil
+	}
+	if d.InWSL, d.Distro = parseArgs(args); d.InWSL {
+		d.FindClaude = FindWSL
+	}
+	return d, nil
+}
+
+// parseArgs reads the arguments after `blip hook`: the hooks in a WSL distro
+// have "--wsl <distro>". Anything else is ignored, and so is a name that can't
+// be a distro's: a hook must never fail.
+func parseArgs(args []string) (inWSL bool, distro string) {
+	i := slices.Index(args, "--wsl")
+	if i < 0 {
+		return false, ""
+	}
+	if i+1 < len(args) && session.ValidDistro(args[i+1]) {
+		distro = args[i+1]
+	}
+	return true, distro
 }
 
 // Handle reads one hook event from r and updates the session's status file.
@@ -164,6 +185,7 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		ClaudePID:      prev.ClaudePID,
 		ClaudeStarted:  prev.ClaudeStarted,
 		ClaudeAt:       prev.ClaudeAt,
+		WSL:            d.Distro,
 		Updated:        started.UTC(),
 		Waiting:        prev.Waiting,
 		Closed:         prev.Closed,
@@ -195,10 +217,14 @@ func tie(s *session.Status, at time.Time, d Deps) bool {
 // fromOtherClaude reports whether this hook is run by a claude.exe other than
 // the session's. If it can't tell, it says no. Windows reuses process IDs, so
 // the start time counts too.
+//
+// In WSL, closing a window ends its wsl.exe before SessionEnd is sent, so none
+// is found. If the session's own is still running, it was another window. (If
+// it's only just closing, session.Prune removes the session a moment later.)
 func fromOtherClaude(s session.Status, d Deps) bool {
 	pid, started := d.FindClaude()
 	if pid == 0 {
-		return false
+		return d.InWSL && session.Running(s)
 	}
 	return pid != s.ClaudePID ||
 		!started.IsZero() && !s.ClaudeStarted.IsZero() && !started.Equal(s.ClaudeStarted)

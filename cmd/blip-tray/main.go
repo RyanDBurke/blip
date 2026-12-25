@@ -142,7 +142,7 @@ func main() {
 	}
 
 	// The tray shows every session's status file, kept current as they change.
-	sessions := &overview.Reader{Dir: sessionsDir}
+	sessions := &overview.Reader{Dir: sessionsDir, Crashed: tray.Crash}
 	if err := tray.Run(sessions); err != nil {
 		fatal(err)
 	}

@@ -103,10 +103,11 @@ func isBlipExe(command string) bool {
 	return c == "blip.exe" || strings.HasSuffix(c, "/blip.exe")
 }
 
-// isBlipHook reports whether a hook runs blip.exe with hookArgs, from any
-// folder, so a reinstall from a new place replaces the old entries.
+// isBlipHook reports whether a hook runs blip.exe with hookArgs, or as it's run
+// in WSL, from any folder, so a reinstall from a new place replaces the old
+// entries.
 func isBlipHook(command string, args []string) bool {
-	return isBlipExe(command) && slices.Equal(args, hookArgs)
+	return isBlipExe(command) && slices.Equal(args, hookArgs) || isWSLHook(command, args)
 }
 
 // AddHooks returns settings (the contents of settings.json; empty means none)
@@ -114,6 +115,11 @@ func isBlipHook(command string, args []string) bool {
 // entry per event is added at the end of that event's list. Everything else
 // is kept, in its original order.
 func AddHooks(settings []byte, command string) ([]byte, error) {
+	return addHooksTo(settings, command, hookArgs)
+}
+
+// addHooksTo is AddHooks for hooks that run command with args.
+func addHooksTo(settings []byte, command string, args []string) ([]byte, error) {
 	top, err := parseObject(settings)
 	if err != nil {
 		return nil, err
@@ -127,7 +133,7 @@ func AddHooks(settings []byte, command string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		groups = append(groups, blipGroup(h, command))
+		groups = append(groups, blipGroup(h, command, args))
 		hooks.set(h.Event, mustMarshal(groups))
 	}
 	top.set("hooks", hooks.marshal())
@@ -262,7 +268,7 @@ func withoutBlip(group json.RawMessage) (json.RawMessage, bool, error) {
 }
 
 // blipGroup is the settings.json entry for one of Blip's hooks.
-func blipGroup(h Hook, command string) json.RawMessage {
+func blipGroup(h Hook, command string, args []string) json.RawMessage {
 	type entry struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -273,7 +279,7 @@ func blipGroup(h Hook, command string) json.RawMessage {
 		Matcher string  `json:"matcher,omitempty"`
 		Hooks   []entry `json:"hooks"`
 	}
-	return mustMarshal(group{Matcher: h.Matcher, Hooks: []entry{{"command", command, hookArgs, h.Async}}})
+	return mustMarshal(group{Matcher: h.Matcher, Hooks: []entry{{"command", command, args, h.Async}}})
 }
 
 // BackupPath is where the settings file is backed up before Blip changes it:

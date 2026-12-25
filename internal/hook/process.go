@@ -27,18 +27,49 @@ const trayMutex = `Local\Blip.Tray`
 // It asks Windows about each ancestor directly rather than listing every
 // process on the PC, which took ~15 ms.
 func FindClaude() (uint32, time.Time) {
-	pid := uint32(os.Getppid())
+	pid, info := findAncestor(uint32(os.Getppid()), lookup, isClaude)
+	return pid, info.started
+}
+
+// FindWSL is FindClaude for a session in WSL, where Claude Code is a Linux
+// process that Windows can't see. The wsl.exe that started this process stands
+// in for it: it runs in the session's terminal and exits when that closes. It
+// returns 0 if that wsl.exe has gone.
+//
+// Issue #133: in tmux it's the wsl.exe of the tab that first started tmux
+func FindWSL() (uint32, time.Time) {
+	return findWSL(uint32(os.Getppid()), lookup)
+}
+
+// findWSL is FindWSL, starting from process pid. It never looks further up than
+// the first of WSL's own programs, since WSL may have been started from another
+// Claude Code session. wslhost.exe runs what outlives its wsl.exe, and has no
+// window, so it doesn't count.
+func findWSL(pid uint32, lookup func(uint32) (procInfo, bool)) (uint32, time.Time) {
+	pid, info := findAncestor(pid, lookup, func(name string) bool {
+		return strings.EqualFold(name, "wsl.exe") || strings.EqualFold(name, "wslhost.exe")
+	})
+	if !strings.EqualFold(info.name, "wsl.exe") {
+		return 0, time.Time{}
+	}
+	return pid, info.started
+}
+
+// findAncestor returns the first process whose exe name is wanted, out of pid,
+// its parent and so on up, or 0. lookup describes a process, or reports false
+// if it can't be opened.
+func findAncestor(pid uint32, lookup func(uint32) (procInfo, bool), wanted func(name string) bool) (uint32, procInfo) {
 	for depth := 0; depth < 8 && pid != 0; depth++ {
 		info, ok := lookup(pid)
 		if !ok {
 			break
 		}
-		if isClaude(info.name) {
-			return pid, info.started
+		if wanted(info.name) {
+			return pid, info
 		}
 		pid = info.parent
 	}
-	return 0, time.Time{}
+	return 0, procInfo{}
 }
 
 // isClaude reports whether an exe file name is Claude Code's. Windows can't
