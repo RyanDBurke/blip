@@ -3,6 +3,7 @@
 // Usage:
 //
 //	blip hook        called by Claude Code's hooks; reads the event on stdin
+//	                 (--wsl <distro>: from Claude Code in that WSL distro)
 //	blip install [--yes]     copy Blip to %LOCALAPPDATA%\Blip, add its hooks
 //	blip uninstall [--yes]   remove everything Blip added, and its folder
 //	blip version     print the version
@@ -88,7 +89,7 @@ func runHook(handle func() error) {
 
 // handleEvent updates the session's status file for the event on stdin.
 func handleEvent() error {
-	deps, err := hook.DefaultDeps()
+	deps, err := hook.DefaultDeps(os.Args[2:])
 	if err != nil {
 		return err
 	}
@@ -143,6 +144,7 @@ func runSetup(cmd string, args []string) int {
 			Version:  version,
 
 			ClaudeVersion: setup.ClaudeVersion,
+			WSL:           setup.SystemWSL(),
 
 			System: true,
 		})

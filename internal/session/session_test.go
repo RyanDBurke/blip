@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -145,6 +146,20 @@ func TestDirIsNeverRelative(t *testing.T) {
 		got, err := Dir()
 		if err != nil || !filepath.IsAbs(got) {
 			t.Errorf("LOCALAPPDATA=%q: Dir() = %q, %v, want a full path", env, got, err)
+		}
+	}
+}
+
+// A distro's name goes into a path, so it can't be one itself.
+func TestValidDistro(t *testing.T) {
+	for _, name := range []string{"Ubuntu", "Ubuntu-24.04", "my distro", "Debian_2"} {
+		if !ValidDistro(name) {
+			t.Errorf("%q: want valid", name)
+		}
+	}
+	for _, name := range []string{"", ".", "..", `a\b`, "a/b", "C:", "a\nb", "a\x00b", strings.Repeat("a", 256)} {
+		if ValidDistro(name) {
+			t.Errorf("%q: want invalid", name)
 		}
 	}
 }

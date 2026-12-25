@@ -41,6 +41,10 @@ type Options struct {
 	// check. Nil means don't check.
 	ClaudeVersion func() (string, error)
 
+	// WSL finds and changes Claude Code's settings in WSL distros. Nil means
+	// leave WSL alone.
+	WSL *WSL
+
 	// System lets install and uninstall touch the registry, stop and start
 	// the tray, and (uninstall) delete DataDir.
 	System bool
@@ -82,8 +86,8 @@ func (o Options) finishInstall(blipExe string) {
 
 // Install copies Blip's programs to the install folder (DataDir) if they're
 // running from somewhere else (see installFrom), and adds Blip's hooks to
-// Claude Code's settings, after showing exactly what will change and asking
-// first (unless Yes).
+// Claude Code's settings, in WSL too, after showing exactly what will change and
+// asking first (unless Yes).
 func Install(o Options) error {
 	// Where the hooks will run blip.exe from, and what has to be copied there.
 	src := filepath.Dir(o.BlipExe)
@@ -108,7 +112,8 @@ func Install(o Options) error {
 	}
 	o.checkClaude(o.Out)
 	changeHooks := !exists || !bytes.Equal(before, after)
-	if !changeHooks && len(copies) == 0 {
+	inWSL := o.planWSLInstall(blipExe)
+	if !changeHooks && len(copies) == 0 && len(inWSL) == 0 {
 		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)
 		o.finishInstall(blipExe) // older installs get listed, or the sign-in check, now
 		return nil
@@ -130,7 +135,10 @@ func Install(o Options) error {
 	if changeHooks {
 		backup = printHookChanges(w, o, before, exists, updating, command)
 	}
-	fmt.Fprintln(w)
+	if len(copies) > 0 || changeHooks {
+		fmt.Fprintln(w)
+	}
+	printWSLInstall(w, inWSL)
 	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(blipExe))
 	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
 	if o.listsApp(blipExe) {
@@ -177,9 +185,13 @@ func Install(o Options) error {
 		}
 	}
 	if changeHooks {
-		if err := o.addHooks(before, after, backup, command); err != nil {
+		change := func(b []byte) ([]byte, error) { return AddHooks(b, command) }
+		if err := o.addHooks(winFile(o.Settings), before, after, backup, change); err != nil {
 			return err
 		}
+	}
+	o.installWSL(inWSL)
+	if changeHooks || len(inWSL) > 0 {
 		fmt.Fprintln(w, "Done. The hooks work right away, in sessions that are already open too.")
 		fmt.Fprintln(w, "Blip appears in the tray at your next prompt.")
 	} else {
@@ -196,20 +208,20 @@ func Install(o Options) error {
 // addHooks writes Blip's hooks to settings.json after the question. shown and
 // planned are the file before and after, as the question described them, and
 // backup the backup's planned path ("" if there was no file). If the file
-// changed while the question was open, the hooks are added to what's there now.
-func (o Options) addHooks(shown, planned []byte, backup, command string) error {
-	latest, err := applyLatest(o.Settings, shown, planned, func(b []byte) ([]byte, error) { return AddHooks(b, command) })
+// changed while the question was open, change adds the hooks to what's there now.
+func (o Options) addHooks(file settingsFile, shown, planned []byte, backup string, change func([]byte) ([]byte, error)) error {
+	latest, err := applyLatest(file, shown, planned, change)
 	if err != nil {
 		return fmt.Errorf("%w (settings not changed)", err)
 	}
 	if latest.changed {
-		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were added to the new version.\n", o.Settings)
+		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were added to the new version.\n", file)
 		if latest.exists && bytes.Equal(latest.before, latest.after) {
 			return nil // it has them already
 		}
 	}
 	if latest.exists {
-		saved, err := writeBackup(o.Settings, o.Now, latest.before)
+		saved, err := file.backUp(o.Now, latest.before)
 		if err != nil {
 			return fmt.Errorf("back up settings: %w (settings not changed)", err)
 		}
@@ -217,8 +229,8 @@ func (o Options) addHooks(shown, planned []byte, backup, command string) error {
 			fmt.Fprintf(o.Out, "Backed up the settings to %s.\n", saved)
 		}
 	}
-	if err := WriteSettings(o.Settings, latest.after); err != nil {
-		return fmt.Errorf("write %s: %w", o.Settings, err)
+	if err := file.write(latest.after); err != nil {
+		return fmt.Errorf("write %s: %w", file, err)
 	}
 	return nil
 }
@@ -234,8 +246,8 @@ type latestSettings struct {
 // user may have saved a change while the y/N question was open. If it still
 // holds shown (what the question described), the change is planned;
 // otherwise change runs again on what's there now.
-func applyLatest(path string, shown, planned []byte, change func([]byte) ([]byte, error)) (latestSettings, error) {
-	now, exists, err := readSettings(path)
+func applyLatest(file settingsFile, shown, planned []byte, change func([]byte) ([]byte, error)) (latestSettings, error) {
+	now, exists, err := file.read()
 	if err != nil {
 		return latestSettings{}, err
 	}
@@ -244,7 +256,7 @@ func applyLatest(path string, shown, planned []byte, change func([]byte) ([]byte
 	}
 	after, err := change(now)
 	if err != nil {
-		return latestSettings{}, fmt.Errorf("%s changed while you were answering, and now can't be read: %w", path, err)
+		return latestSettings{}, fmt.Errorf("%s changed while you were answering, and now can't be read: %w", file, err)
 	}
 	return latestSettings{before: now, after: after, exists: exists, changed: true}, nil
 }
@@ -318,6 +330,7 @@ func uninstall(o Options) error {
 	check := o.System && hasCheck()
 	savedSettings := o.System && hasBlipKey()
 	listed := o.System && appRegistered()
+	inWSL := o.planWSLUninstall()
 	sessions := filepath.Join(o.DataDir, "sessions")
 	_, statErr := os.Stat(o.DataDir)
 	deleteFolder := o.System && statErr == nil && canDeleteDataDir(o.DataDir)
@@ -340,6 +353,7 @@ func uninstall(o Options) error {
 	default:
 		fmt.Fprintf(w, "  - leave %s alone: it has no Blip hooks\n", o.Settings)
 	}
+	printWSLUninstall(w, inWSL)
 	if startEntry {
 		fmt.Fprintln(w, "  - stop Blip starting with Windows")
 	}
@@ -368,10 +382,11 @@ func uninstall(o Options) error {
 		return nil
 	}
 	if hasHooks {
-		if problem = o.removeHooks(before, after, backup); errors.Is(problem, errBackup) {
+		if problem = o.removeHooks(winFile(o.Settings), before, after, backup); errors.Is(problem, errBackup) {
 			return problem // nothing was changed yet
 		}
 	}
+	leftInWSL := o.uninstallWSL(inWSL) // before blip.exe, which those hooks run, is deleted
 	steps := uninstallSteps{
 		closeTray:     func() (func(), error) { return func() {}, nil },
 		deleteFiles:   func() error { return os.RemoveAll(sessions) },
@@ -384,7 +399,7 @@ func uninstall(o Options) error {
 	if deleteFolder {
 		steps.deleteFiles = func() error { return removeDataDir(o.DataDir, o.BlipExe) }
 	}
-	left := hooksLeft(o.Settings, problem)
+	left := errors.Join(hooksLeft(winFile(o.Settings), problem), leftInWSL)
 	if err := steps.run(); err != nil {
 		return errors.Join(err, left)
 	}
@@ -414,26 +429,26 @@ func uninstall(o Options) error {
 // question was open, the hooks are removed from what's there now. It returns
 // why the hooks couldn't be removed, if they couldn't; errBackup means
 // nothing was changed.
-func (o Options) removeHooks(shown, planned []byte, backup string) error {
-	latest, err := applyLatest(o.Settings, shown, planned, RemoveHooks)
+func (o Options) removeHooks(file settingsFile, shown, planned []byte, backup string) error {
+	latest, err := applyLatest(file, shown, planned, RemoveHooks)
 	if err != nil {
 		return err
 	}
 	if latest.changed {
 		if !hasBlipHooks(latest.before) {
-			fmt.Fprintf(o.Out, "%s changed while you were answering, and no longer has Blip's hooks.\n", o.Settings)
+			fmt.Fprintf(o.Out, "%s changed while you were answering, and no longer has Blip's hooks.\n", file)
 			return nil
 		}
-		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were removed from the new version.\n", o.Settings)
+		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were removed from the new version.\n", file)
 	}
-	saved, err := writeWithBackup(o.Settings, o.Now, latest.before, latest.after)
+	saved, err := writeWithBackup(file, o.Now, latest.before, latest.after)
 	if err != nil {
 		return err
 	}
 	if saved != backup {
 		fmt.Fprintf(o.Out, "Backed up the settings to %s.\n", saved)
 	}
-	fmt.Fprintln(o.Out, "Removed Blip's hooks.")
+	fmt.Fprintf(o.Out, "Removed Blip's hooks from %s.\n", file)
 	return nil
 }
 
@@ -441,15 +456,15 @@ func (o Options) removeHooks(shown, planned []byte, backup string) error {
 // anything was changed.
 var errBackup = errors.New("back up settings")
 
-// writeWithBackup saves before (settings's current contents) as a new backup,
-// then writes after to settings. It returns the backup's path.
-func writeWithBackup(settings string, now time.Time, before, after []byte) (string, error) {
-	backup, err := writeBackup(settings, now, before)
+// writeWithBackup saves before (the file's current contents) as a new backup,
+// then writes after to the file. It returns the backup's path.
+func writeWithBackup(file settingsFile, now time.Time, before, after []byte) (string, error) {
+	backup, err := file.backUp(now, before)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w (nothing was changed)", errBackup, err)
 	}
-	if err := WriteSettings(settings, after); err != nil {
-		return backup, fmt.Errorf("write %s: %w", settings, err)
+	if err := file.write(after); err != nil {
+		return backup, fmt.Errorf("write %s: %w", file, err)
 	}
 	return backup, nil
 }
@@ -458,14 +473,14 @@ func writeWithBackup(settings string, now time.Time, before, after []byte) (stri
 // settings.json (problem says why, nil if it could): it names the lines that
 // run Blip, to delete by hand. It's nil if the file has none of Blip's
 // hooks, as far as can be seen in a file that isn't valid JSON.
-func hooksLeft(settings string, problem error) error {
+func hooksLeft(file settingsFile, problem error) error {
 	if problem == nil {
 		return nil
 	}
-	data, _, err := readSettings(settings)
+	data, _, err := file.read()
 	if err != nil {
 		return fmt.Errorf("%s can't be read (%v), so Blip's hooks may still be in it.\n"+
-			"Delete any hook that runs blip.exe from it by hand", settings, err)
+			"Delete any hook that runs blip.exe from it by hand", file, err)
 	}
 	lines := blipLines(data)
 	if len(lines) == 0 {
@@ -480,20 +495,25 @@ func hooksLeft(settings string, problem error) error {
 		which = "lines " + strings.Join(nums, ", ") + " by hand, with the { } entries around them"
 	}
 	return fmt.Errorf("%s still has Blip's hooks: Blip couldn't change it (%v).\n"+
-		"Delete %s, or fix the file and uninstall again", settings, problem, which)
+		"Delete %s, or fix the file and uninstall again", file, problem, which)
 }
 
-// commandValue finds a hook's "command": "..." on one line.
-var commandValue = regexp.MustCompile(`"command"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+// commandValue finds a hook's "command": "..." on one line, and wslValue
+// blip.exe's path in the "args" of one in WSL, which is a line of its own or
+// has more after it.
+var (
+	commandValue = regexp.MustCompile(`"command"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+	wslValue     = regexp.MustCompile(`"(/(?:[^"\\]|\\.)*)"\s*,`)
+)
 
 // blipLines returns the numbers (from 1) of the lines in a settings file
-// that have a hook command running blip.exe. It works on files that aren't
+// that have a hook running blip.exe. It works on files that aren't
 // valid JSON, line by line, so it doesn't check "args", which is usually on
 // a line of its own.
 func blipLines(data []byte) []int {
 	var lines []int
 	for i, line := range strings.Split(string(data), "\n") {
-		for _, m := range commandValue.FindAllStringSubmatch(line, -1) {
+		for _, m := range append(commandValue.FindAllStringSubmatch(line, -1), wslValue.FindAllStringSubmatch(line, -1)...) {
 			var cmd string
 			if json.Unmarshal([]byte(`"`+m[1]+`"`), &cmd) == nil && isBlipExe(cmd) {
 				lines = append(lines, i+1)
@@ -511,7 +531,7 @@ func removeHooksWithBackup(settings string, before []byte, now time.Time) error 
 	if err != nil {
 		return fmt.Errorf("can't read %s: %w (nothing was changed)", settings, err)
 	}
-	_, err = writeWithBackup(settings, now, before, after)
+	_, err = writeWithBackup(winFile(settings), now, before, after)
 	return err
 }
 

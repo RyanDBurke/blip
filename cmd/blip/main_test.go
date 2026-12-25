@@ -59,17 +59,22 @@ func TestHookIsSilent(t *testing.T) {
 	}
 	tests := []struct {
 		name, in string
-		writes   bool // leaves a status file
+		writes   bool     // leaves a status file
+		args     []string // after "hook"
 	}{
-		{"good", event("ok"), true},
-		{"huge", event(strings.Repeat("a", 17<<20)), true},
-		{"bad", "not json", false},
-		{"empty", "", false},
+		{"good", event("ok"), true, nil},
+		{"huge", event(strings.Repeat("a", 17<<20)), true, nil},
+		{"bad", "not json", false, nil},
+		{"empty", "", false, nil},
+		{"WSL", event("ok"), true, []string{"--wsl", "Ubuntu"}},
+		{"WSL without a name", event("ok"), true, []string{"--wsl"}},
+		{"WSL with a bad name", event("ok"), true, []string{"--wsl", `..\x`}},
+		{"unknown option", event("ok"), true, []string{"--new"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			local := t.TempDir()
-			cmd := exec.Command(os.Args[0], "hook")
+			cmd := exec.Command(os.Args[0], append([]string{"hook"}, tt.args...)...)
 			cmd.Env = append(os.Environ(), "BLIP_TEST_MAIN=1", "LOCALAPPDATA="+local)
 			cmd.Stdin = strings.NewReader(tt.in)
 			out, err := cmd.CombinedOutput()

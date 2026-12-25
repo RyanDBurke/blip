@@ -29,7 +29,7 @@ type Entry struct {
 	State     session.State
 	Updated   time.Time
 	Started   time.Time // when the session's claude.exe started; zero if unknown
-	ClaudePID uint32    // the session's claude.exe, or 0 if unknown
+	ClaudePID uint32    // the session's claude.exe (in WSL, its wsl.exe), or 0 if unknown
 }
 
 // What the hover popup, the hover text and the menu say with nothing open.
@@ -189,8 +189,11 @@ func cut(s string, max int) string {
 // Reader builds entries from the status files, remembering the titles it read
 // from history files between reads.
 type Reader struct {
-	Dir    string
+	Dir     string
+	Crashed func() // called if reading a title in the background panics, once that's logged
+
 	titles transcript.Titles
+	wsl    wslTitles
 
 	mu      sync.Mutex // guards stopped, and Watch creating Dir
 	stopped bool
@@ -219,7 +222,13 @@ func (r *Reader) Current() (art.State, string) {
 // title is the session's name: its /rename or generated title, else the
 // folder it runs in.
 func (r *Reader) title(s session.Status) string {
-	if t := cleanTitle(r.titles.Title(s.TranscriptPath)); t != "" {
+	var known string
+	if path := wslPath(s); path != "" {
+		known = r.wsl.title(path, s, r.Crashed)
+	} else {
+		known = r.titles.Title(s.TranscriptPath)
+	}
+	if t := cleanTitle(known); t != "" {
 		return t
 	}
 	if s.Cwd != "" {

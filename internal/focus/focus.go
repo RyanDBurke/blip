@@ -21,7 +21,8 @@ var ErrNotFound = errors.New("couldn't find the session's window")
 // terminalClass is the class of Windows Terminal's windows.
 const terminalClass = "CASCADIA_HOSTING_WINDOW_CLASS"
 
-// Session brings the window running claude.exe (process pid) to the front,
+// Session brings the window running claude.exe (process pid; in WSL, the
+// session's wsl.exe) to the front,
 // restoring it if minimized. In Windows Terminal it then switches to the
 // session's tab, in the background (see switchTab); if that panics, it's
 // logged and crashed is called.
@@ -40,7 +41,7 @@ func Session(pid uint32, crashed func()) error {
 		go func() {
 			defer logfile.Recover(crashed)
 			if err := switchTab(hwnd, pid, title); err != nil {
-				logfile.Printf("switch to claude.exe %d's tab: %v", pid, err)
+				logfile.Printf("switch to process %d's tab: %v", pid, err)
 			}
 		}()
 	}

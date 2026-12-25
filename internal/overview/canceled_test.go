@@ -98,6 +98,10 @@ func TestClaudeFilePath(t *testing.T) {
 	if got := claudeSessionPath(session.Status{TranscriptPath: `C:\c\projects\p\x.jsonl`}); got != "" {
 		t.Errorf("no process ID: %q", got)
 	}
+	inWSL := session.Status{TranscriptPath: "/home/dev/.claude/projects/p/x.jsonl", ClaudePID: 4242, WSL: "Ubuntu"}
+	if got := claudeSessionPath(inWSL); got != "" {
+		t.Errorf("in WSL: %q", got)
+	}
 }
 
 func writeClaudeFile(t *testing.T, config, contents string) {

@@ -82,7 +82,7 @@ After you approve a permission prompt, the dot stays red until that command or t
 - Windows 11, x64 or ARM64 (e.g. Snapdragon PCs). Windows 10 may work but isn't tested.
 - **Windows only:** Blip doesn't run on macOS or Linux, including Apple Silicon Macs.
 - Claude Code 2.1.335 or later (`claude --version` shows yours, `claude update` updates it), run in Windows Terminal, the classic console, Git Bash or VS Code's terminal.
-- **WSL isn't supported yet:** Claude Code sessions running in WSL don't get a dot.
+- **WSL:** Claude Code sessions in a WSL 2 terminal get dots too. In tmux, clicking a dot may open the wrong tab, or nothing if you've detached. VS Code's WSL extension isn't tested yet.
 
 There's nothing else to install: Blip is two small programs with no runtime.
 
@@ -120,6 +120,8 @@ Get-FileHash .\Blip-<version>-x64.zip
 
 Blip copies itself to `%LOCALAPPDATA%\Blip` and adds its hooks to Claude Code's settings (`%USERPROFILE%\.claude\settings.json`, or the one in `CLAUDE_CONFIG_DIR`), keeping everything else in the file as it is, and backs the file up first. The hooks work straight away, in sessions that are already open too: Blip appears in the tray the next time a session does something.
 
+If you use Claude Code in WSL, Blip does the same in each WSL distro that has it (`~/.claude/settings.json`), after starting the distro to look. If you set up Claude Code in a distro later, install Blip again.
+
 ## Uninstall
 
 If you installed with winget, in a terminal:
@@ -134,7 +136,7 @@ However you installed, you can also open **Settings → Apps → Installed apps*
 & "$env:LOCALAPPDATA\Blip\blip.exe" uninstall
 ```
 
-Uninstalling removes Blip's hooks from `settings.json` (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder. A window shows what will be removed and asks first, except with winget, which doesn't ask.
+Uninstalling removes Blip's hooks from `settings.json`, in WSL too (backing the file up first, changing nothing else), the Start with Windows entry, Blip's saved settings in the registry and its Installed apps entry, closes Blip, and deletes the `%LOCALAPPDATA%\Blip` folder. A window shows what will be removed and asks first, except with winget, which doesn't ask.
 
 If something can't be removed, such as a file another program is using, Blip says what's left and what to do. The message is also saved in `%TEMP%\blip-uninstall.log`.
 
@@ -143,6 +145,7 @@ Run from a terminal, `blip.exe install` and `blip.exe uninstall` both accept `--
 ## Troubleshooting
 
 - **Blip doesn't appear.** Check that the install finished, then start a new Claude Code session and send a prompt. If Blip is hidden behind the `^` arrow, drag him onto the taskbar. Each session's dot is a separate icon to Windows: the others first appear wherever the first one is, and after that each stays where you put it.
+- **In WSL, Claude Code says Blip's hooks failed (`ENOENT`, `C:/Users/...`).** Claude Code was started in your Windows user folder (`/mnt/c/Users/<you>`), so it also reads your Windows settings, whose hooks can't run in Linux. The messages are harmless and the dot still works. To avoid them, start Claude Code in any other folder, e.g. `cd ~` first.
 - **Something looks wrong.** Look in `%LOCALAPPDATA%\Blip\blip.log` and include it when you [open an issue](https://github.com/RyanDBurke/blip/issues).
 
 ## For developers

@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/RyanDBurke/blip/internal/home"
 )
@@ -38,10 +40,11 @@ type Status struct {
 	Detail         string    `json:"detail,omitempty"`   // e.g. what permission is being asked for
 	Cwd            string    `json:"cwd"`
 	TranscriptPath string    `json:"transcriptPath"`
-	ClaudePID      uint32    `json:"claudePid,omitempty"`
+	ClaudePID      uint32    `json:"claudePid,omitempty"` // the session's claude.exe, or in WSL the wsl.exe it runs under
 	ClaudeStarted  time.Time `json:"claudeStarted,omitzero"`
 	ClaudeAt       time.Time `json:"claudeAt,omitzero"` // when the event that tied the session to this claude.exe started
 	Updated        time.Time `json:"updated"`           // when the event's blip.exe started, which orders events
+	WSL            string    `json:"wsl,omitempty"`     // the WSL distro it runs in; "" if it's not in WSL
 
 	// Waiting is every prompt still open; State is Needs while there are any.
 	Waiting []Prompt `json:"waiting,omitempty"`
@@ -84,6 +87,13 @@ func ValidID(id string) bool {
 		}
 	}
 	return true
+}
+
+// ValidDistro reports whether name can be a WSL distro's. It becomes a folder
+// in a path, \\wsl.localhost\<name>, so it mustn't lead anywhere else.
+func ValidDistro(name string) bool {
+	return name != "" && len(name) <= 255 && name != "." && name != ".." &&
+		!strings.ContainsAny(name, `\/:*?"<>|`) && !strings.ContainsFunc(name, unicode.IsControl)
 }
 
 // Path is the status file for a session.
