@@ -52,7 +52,7 @@
 
 ## What the dot means
 
-Each Claude Code session gets its own dot in your taskbar, the newest on the left. With more than five sessions, the leftmost dot stands for the newest ones together and shows the most urgent of them.
+Each Claude Code session gets its own dot in your taskbar, the newest on the left. With more than five sessions, the leftmost dot becomes two overlapping dots, <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-over-yellow-on-dark.png"><img src="assets/icons/dot/48/green-over-yellow-on-light.png" width="20" align="absmiddle" alt="A green dot in front of a yellow one"></picture>, that stand for the fifth session and every newer one: the front dot is the fifth session, and the back one is the most urgent of the rest.
 
 | Dot | Status | Meaning |
 |---|---|---|
@@ -65,13 +65,13 @@ After you approve a permission prompt, the dot stays red until that command or t
 
 ## Using Blip
 
-- **Hover** over a dot to see its session and status. A dot that stands for several sessions lists them, most urgent first.
-- **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. If it stands for several sessions, pick one from the menu.
-- **Right-click** any dot for all your sessions and Blip's settings:
+- **Hover** over a dot to see its session and status. Two overlapping dots list their sessions, most urgent first (up to 9).
+- **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. For two overlapping dots, pick a session from the menu.
+- **Right-click** any dot for all your sessions (up to 15, most urgent first) and Blip's settings:
 
 | Setting | What it does | &nbsp;&nbsp;&nbsp;&nbsp;Default&nbsp;&nbsp;&nbsp;&nbsp; |
 |---|---|---|
-| **One icon per session** | Gives each session its own dot. Untick it for one dot showing the most urgent status | On |
+| **One icon per session** | Gives each session its own dot. Untick it for one icon for all of them: with several sessions open, the front dot is the oldest session and the back one is the most urgent of the rest | On |
 | **Blinking dots** | Picks which dots blink:<br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/red-on-dark.png"><img src="assets/icons/dot/48/red-on-light.png" width="14" align="absmiddle" alt="Red dot"></picture> **Needs your input or API error**<br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/yellow-on-dark.png"><img src="assets/icons/dot/48/yellow-on-light.png" width="14" align="absmiddle" alt="Yellow dot"></picture> **Thinking**<br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-on-dark.png"><img src="assets/icons/dot/48/green-on-light.png" width="14" align="absmiddle" alt="Green dot"></picture> **Done or stopped** | <br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/red-on-dark.png"><img src="assets/icons/dot/48/red-on-light.png" width="14" align="absmiddle" alt="Red dot"></picture> On<br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/yellow-on-dark.png"><img src="assets/icons/dot/48/yellow-on-light.png" width="14" align="absmiddle" alt="Yellow dot"></picture> On<br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-on-dark.png"><img src="assets/icons/dot/48/green-on-light.png" width="14" align="absmiddle" alt="Green dot"></picture> Off |
 | **Start with Windows** | Starts Blip when you sign in | Off |
 

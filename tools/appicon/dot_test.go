@@ -74,6 +74,47 @@ func TestDrawDot(t *testing.T) {
 	}
 }
 
+// Two dots fill the same square as one, inside the same clear margin, with the
+// front one whole and enough of the back one showing to see its color.
+func TestDrawPair(t *testing.T) {
+	front, back := fills["green"], fills["yellow"]
+	for _, size := range art.Sizes {
+		img := drawPair(size, front, back, lightRing)
+		var left, top, right, bottom bool // whether the dots reach each margin
+		nFront, nBack := 0, 0
+		for i := range size {
+			for _, p := range [][2]int{{i, 0}, {i, size - 1}, {0, i}, {size - 1, i}} {
+				if a := img.NRGBAAt(p[0], p[1]).A; a != 0 {
+					t.Errorf("%d px: pixel %v alpha %d, want clear", size, p, a)
+				}
+			}
+			left = left || img.NRGBAAt(1, i).A > 0
+			right = right || img.NRGBAAt(size-2, i).A > 0
+			top = top || img.NRGBAAt(i, 1).A > 0
+			bottom = bottom || img.NRGBAAt(i, size-2).A > 0
+			for j := range size {
+				switch img.NRGBAAt(i, j) {
+				case front:
+					nFront++
+				case back:
+					nBack++
+				}
+			}
+		}
+		if !left || !top || !right || !bottom {
+			t.Errorf("%d px: doesn't fill the square", size)
+		}
+		// The front dot's middle is about 6 of 16 across and 10 down.
+		if got := img.NRGBAAt(size*6/16, size*10/16); got != front {
+			t.Errorf("%d px: front dot is %v, want %v", size, got, front)
+		}
+		// The front dot leads, but the back one isn't just a sliver.
+		if share := float64(nBack) / float64(nFront); share < 0.6 || share >= 1 {
+			t.Errorf("%d px: %d pixels of the back dot's color to %d of the front one's", size, nBack, nFront)
+		}
+	}
+}
+
 func TestDrawDotSmoothEdges(t *testing.T) {
 	// Some edge pixels are partly transparent, so the circle isn't jagged.
 	img := drawDot(16, red, white)

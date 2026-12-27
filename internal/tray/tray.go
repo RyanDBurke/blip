@@ -51,7 +51,7 @@ type Source interface {
 type slot struct {
 	view     overview.Icon // the sessions it shows, and whether it should be in the tray
 	added    bool          // in the tray now
-	shown    art.State     // the state it shows
+	shown    art.Dots      // the dot or dots it shows
 	tip      string        // its hover text
 	pinned   bool          // PinOnce has settled
 	pinTries int
@@ -193,9 +193,9 @@ func refresh() {
 // setSlot makes icon i show v, changing the tray only if something changed.
 func setSlot(i int, v overview.Icon) {
 	sl := &state.slots[i]
-	s, tip := overview.Overall(v.Entries), overview.Tip(v.Entries)
-	changed := s != sl.shown || tip != sl.tip
-	sl.view, sl.shown, sl.tip = v, s, tip
+	dots, tip := v.Dots(), overview.Tip(v.Entries)
+	changed := dots != sl.shown || tip != sl.tip
+	sl.view, sl.shown, sl.tip = v, dots, tip
 	switch {
 	case !v.Shown:
 		if sl.added {
@@ -246,21 +246,37 @@ func dotColor(s art.State) (setup.Color, bool) {
 	return 0, false
 }
 
-// frames is the pictures icon i takes turns showing: its state's bright and
-// dim frames if that color blinks, else just the bright one.
-func frames(i int) []windows.Handle {
-	s := state.slots[i].shown
-	f := state.icons.Frames(s)
-	if c, ok := dotColor(s); !ok || !state.blink[c] {
-		return f[:1]
+// frame is one of the pictures an icon takes turns showing: which of its dots
+// are dim. An icon with one dot has no back one.
+type frame struct {
+	frontDim, backDim bool
+}
+
+// blinkFrames is the frames d takes turns showing: all bright, then with each
+// dot whose color blinks dim. If none blinks, there's only the bright one.
+func blinkFrames(d art.Dots, blink map[setup.Color]bool) []frame {
+	blinks := func(s art.State) bool {
+		c, ok := dotColor(s)
+		return ok && blink[c]
 	}
-	return f
+	bright := frame{}
+	dim := frame{frontDim: blinks(d.Front), backDim: d.Two && blinks(d.Back)}
+	if dim == bright {
+		return []frame{bright}
+	}
+	return []frame{bright, dim}
+}
+
+// frames is the frames icon i takes turns showing.
+func frames(i int) []frame {
+	return blinkFrames(state.slots[i].shown, state.blink)
 }
 
 // currentIcon is the picture icon i shows right now.
 func currentIcon(i int) windows.Handle {
 	f := frames(i)
-	return f[state.frame%len(f)]
+	now := f[state.frame%len(f)]
+	return state.icons.Get(state.slots[i].shown, now.frontDim, now.backDim)
 }
 
 // addIcon puts icon i in the tray.
