@@ -24,9 +24,14 @@ func TestHoverRows(t *testing.T) {
 		t.Errorf("one session: rows = %+v, want %+v after the headings", rows, want)
 	}
 
-	rows = hoverRows(make([]overview.Entry, maxHoverRows+3))
-	if last := rows[len(rows)-1]; len(rows) != maxHoverRows+2 || last.title != "+3 more" || last.dot {
-		t.Errorf("many sessions: %d rows, last %+v", len(rows), last)
+	// Up to nine sessions, after the headings.
+	rows = hoverRows(make([]overview.Entry, 9))
+	if last := rows[len(rows)-1]; len(rows) != 1+9 || !last.dot {
+		t.Errorf("nine sessions: %d rows, last %+v", len(rows), last)
+	}
+	rows = hoverRows(make([]overview.Entry, 10))
+	if last := rows[len(rows)-1]; len(rows) != 1+9+1 || last.title != "+1 more" || last.dot {
+		t.Errorf("ten sessions: %d rows, last %+v", len(rows), last)
 	}
 }
 

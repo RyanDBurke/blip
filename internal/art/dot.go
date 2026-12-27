@@ -39,11 +39,35 @@ func abs(n int) int {
 //
 // The picture is the nearest one there is to size, so use its own bounds.
 func Dot(s State, dim, light bool, size int) *image.NRGBA {
-	name := s.color()
-	if dim {
-		name += "-dim"
+	return Dots{Front: s}.Picture(dim, false, light, size)
+}
+
+// Dots is what a tray icon shows: one dot, or two overlapping ones when it
+// stands for several sessions.
+type Dots struct {
+	Front State
+	Two   bool
+	Back  State // the dot behind, if there are Two
+}
+
+// Picture is d on a light or dark background, each dot bright or dim. Like
+// Dot's, it's the nearest one there is to size.
+func (d Dots) Picture(frontDim, backDim, light bool, size int) *image.NRGBA {
+	return picture(d.name(frontDim, backDim), light, size)
+}
+
+// name is d's picture, as the files name it, e.g. "green-over-yellow-dim".
+func (d Dots) name(frontDim, backDim bool) string {
+	name := func(s State, dim bool) string {
+		if dim {
+			return s.color() + "-dim"
+		}
+		return s.color()
 	}
-	return picture(name, light, size)
+	if !d.Two {
+		return name(d.Front, frontDim)
+	}
+	return name(d.Front, frontDim) + "-over-" + name(d.Back, backDim)
 }
 
 // WithTick is dot with a tick before it, or an empty space if on is false, so

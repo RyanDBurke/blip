@@ -71,6 +71,52 @@ func TestFramesCanBlinkUnlessSleeping(t *testing.T) {
 	}
 }
 
+// Every pair of dots the tray can show is built in, with each dot in its own
+// color. One color's dots are both bright or both dim, as they blink together.
+func TestPairEveryStateAndSize(t *testing.T) {
+	for _, size := range Sizes {
+		for _, front := range States {
+			for _, frontDim := range frames(front) {
+				for _, back := range States {
+					for _, backDim := range frames(back) {
+						if front.color() == back.color() && frontDim != backDim {
+							continue
+						}
+						for _, light := range []bool{false, true} {
+							d := Dots{Front: front, Two: true, Back: back}
+							img := d.Picture(frontDim, backDim, light, size)
+							if img.Bounds() != image.Rect(0, 0, size, size) {
+								t.Fatalf("%v at %d: got %v", d, size, img.Bounds())
+							}
+							// Each dot's color is the middle of the single dot in that state.
+							middle := func(s State, dim bool) color.NRGBA {
+								return Dot(s, dim, light, size).NRGBAAt(size/2, size/2)
+							}
+							if got, want := img.NRGBAAt(size*6/16, size*10/16), middle(front, frontDim); got != want {
+								t.Errorf("%v at %d: front = %v, want %v", d, size, got, want)
+							}
+							if want := middle(back, backDim); !contains(img, want) {
+								t.Errorf("%v at %d: %v, the back dot's color, isn't there", d, size, want)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func contains(img *image.NRGBA, c color.NRGBA) bool {
+	for y := range img.Rect.Dy() {
+		for x := range img.Rect.Dx() {
+			if img.NRGBAAt(x, y) == c {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // At a custom scaling the icons are made from pictures of another size.
 func TestNewIconsAtAnySize(t *testing.T) {
 	for _, size := range []int{16, 17, 27, 80, 96} {
@@ -78,10 +124,9 @@ func TestNewIconsAtAnySize(t *testing.T) {
 		if err != nil {
 			t.Fatalf("size %d: %v", size, err)
 		}
-		for _, s := range States {
-			if got, want := len(ic.Frames(s)), len(frames(s)); got != want {
-				t.Errorf("size %d, %s: %d icons, want %d", size, s, got, want)
-			}
+		// 7 single dots (gray, and three colors bright and dim) and 43 pairs.
+		if got := len(ic.byName); got != 7+43 {
+			t.Errorf("size %d: %d icons, want 50", size, got)
 		}
 		ic.Destroy()
 	}

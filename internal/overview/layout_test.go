@@ -1,11 +1,13 @@
 package overview
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/session"
 )
 
@@ -68,5 +70,105 @@ func TestLayout(t *testing.T) {
 				t.Errorf("icons %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Sessions s1, s2, ... open and close around the tray's five icons. Closing one
+// moves only the newer ones.
+func TestLayoutOpenAndClose(t *testing.T) {
+	tests := []struct {
+		name string
+		open []int
+		want string // the icons, from 1 to 5
+	}{
+		{"four", []int{1, 2, 3, 4}, "s1 s2 s3 s4 -"},
+		{"a fifth opens", []int{1, 2, 3, 4, 5}, "s1 s2 s3 s4 s5"},
+		{"a sixth opens: the last icon is shared", []int{1, 2, 3, 4, 5, 6}, "s1 s2 s3 s4 s5+s6"},
+		{"nine", []int{1, 2, 3, 4, 5, 6, 7, 8, 9}, "s1 s2 s3 s4 s5+s6+s7+s8+s9"},
+		{"ten: no session is left out", []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, "s1 s2 s3 s4 s5+s6+s7+s8+s9+s10"},
+		{"of six, the oldest closes: each has its own icon again", []int{2, 3, 4, 5, 6}, "s2 s3 s4 s5 s6"},
+		{"of six, a middle one closes: the older ones stay", []int{1, 2, 4, 5, 6}, "s1 s2 s4 s5 s6"},
+		{"of six, the newest closes: nothing moves", []int{1, 2, 3, 4, 5}, "s1 s2 s3 s4 s5"},
+		{"of five, the oldest closes", []int{2, 3, 4, 5}, "s2 s3 s4 s5 -"},
+		{"of seven, the oldest closes: s5 leaves the shared icon", []int{2, 3, 4, 5, 6, 7}, "s2 s3 s4 s5 s6+s7"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var entries []Entry
+			for _, n := range tt.open {
+				entries = append(entries, Entry{ID: fmt.Sprintf("s%d", n), State: session.Done,
+					Started: t0.Add(time.Duration(n) * time.Minute)})
+			}
+			var icons []string
+			for _, ic := range Layout(entries, 5) {
+				if !ic.Shown {
+					icons = append(icons, "-")
+					continue
+				}
+				var ids []string
+				for _, e := range ic.Entries {
+					ids = append(ids, e.ID)
+				}
+				icons = append(icons, strings.Join(ids, "+"))
+			}
+			if got := strings.Join(icons, " "); got != tt.want {
+				t.Errorf("icons %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDots(t *testing.T) {
+	one := func(s art.State) art.Dots { return art.Dots{Front: s} }
+	two := func(front, back art.State) art.Dots { return art.Dots{Front: front, Two: true, Back: back} }
+	tests := []struct {
+		name   string
+		states []session.State // oldest first
+		want   art.Dots
+	}{
+		{"asleep", nil, one(art.Sleeping)},
+		{"one session", []session.State{session.Working}, one(art.Working)},
+		{"the oldest is in front, though the other needs the user", []session.State{session.Done, session.Needs}, two(art.Done, art.Needs)},
+		{"the most urgent of the others is behind", []session.State{session.Done, session.Done, session.Needs, session.Working}, two(art.Done, art.Needs)},
+		{"the oldest is the most urgent", []session.State{session.Failed, session.Done, session.Working}, two(art.Needs, art.Working)},
+		{"all the same", []session.State{session.Working, session.Working}, two(art.Working, art.Working)},
+		{"not given a prompt yet: gray", []session.State{session.Ready, session.Ready}, two(art.Sleeping, art.Sleeping)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var entries []Entry
+			for i, s := range tt.states {
+				entries = append(entries, Entry{ID: fmt.Sprint(i), State: s, Started: t0.Add(time.Duration(i) * time.Minute)})
+			}
+			Sort(entries) // as Layout gets them
+			before := slices.Clone(entries)
+			if got := Layout(entries, 1)[0].Dots(); got != tt.want {
+				t.Errorf("dots %+v, want %+v", got, tt.want)
+			}
+			if !slices.Equal(entries, before) {
+				t.Error("changed the sessions' order")
+			}
+		})
+	}
+}
+
+// When one of the first five closes, the sixth becomes the shared icon's front
+// dot's session, or gets the icon to itself.
+func TestDotsWhenAnOlderSessionCloses(t *testing.T) {
+	states := []session.State{session.Done, session.Done, session.Done, session.Done, session.Done, session.Working, session.Needs}
+	var entries []Entry
+	for i, s := range states {
+		entries = append(entries, Entry{ID: fmt.Sprint(i), State: s, Started: t0.Add(time.Duration(i) * time.Minute)})
+	}
+	for closed, want := range []art.Dots{
+		{Front: art.Done, Two: true, Back: art.Needs},    // seven open
+		{Front: art.Working, Two: true, Back: art.Needs}, // six
+		{Front: art.Needs}, // five
+	} {
+		open := slices.Clone(entries[closed:])
+		Sort(open)
+		if got := Layout(open, 5)[4].Dots(); got != want {
+			t.Errorf("%d closed: dots %+v, want %+v", closed, got, want)
+		}
 	}
 }

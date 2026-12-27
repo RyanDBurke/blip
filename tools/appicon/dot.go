@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strings"
 )
 
 // Dot fill colors, by the names the picture files use. Green, yellow and red
@@ -42,6 +43,12 @@ func dotPictures(size int) map[string]*image.NRGBA {
 	for _, bg := range backgrounds {
 		for name, fill := range fills {
 			pictures[name+"-on-"+bg.name+".png"] = drawDot(size, fill, bg.ring)
+			for behind, back := range fills {
+				if name != behind && strings.TrimSuffix(name, "-dim") == strings.TrimSuffix(behind, "-dim") {
+					continue // two dots of one color blink together, so they're never bright and dim
+				}
+				pictures[name+"-over-"+behind+"-on-"+bg.name+".png"] = drawPair(size, fill, back, bg.ring)
+			}
 		}
 		pictures["tick-on-"+bg.name+".png"] = drawTick(size, bg.ring)
 	}
@@ -86,25 +93,72 @@ func drawDot(size int, fill, ringColor color.NRGBA) *image.NRGBA {
 			if inRing+inFill == 0 {
 				continue
 			}
-			img.SetNRGBA(x, y, mix(fill, inFill, ringColor, inRing, n*n))
+			img.SetNRGBA(x, y, mix(n*n, seen{fill, inFill}, seen{ringColor, inRing}))
 		}
 	}
 	return img
 }
 
-// mix blends a (seen in na samples) and b (in nb) out of total samples into
-// one pixel; samples outside both are transparent.
-func mix(a color.NRGBA, na int, b color.NRGBA, nb int, total int) color.NRGBA {
-	covered := na + nb
-	ch := func(x, y uint8) uint8 {
-		return uint8((int(x)*na + int(y)*nb + covered/2) / covered)
+// drawPair draws a size×size icon that is two overlapping dots, for an icon
+// that stands for several sessions: front at the bottom left, covering part of
+// back at the top right. Each has a ring like drawDot's, and together they fill
+// the same square, inside the same 1 px clear margin.
+func drawPair(size int, front, back, ringColor color.NRGBA) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	// The radius, 4.9 px at 16 px: bigger dots would hide more of the back one's
+	// color, and smaller ones would only shrink the front one.
+	outer := float64(size-2) * 4.9 / 14
+	inner := outer - max(1, float64(size)/12)
+	near, far := 1+outer, float64(size)-1-outer // the dots' middles, from the left or top
+	n := samples
+	for y := range size {
+		for x := range size {
+			var inFront, inBack, inRing int
+			for sy := range n {
+				for sx := range n {
+					px := float64(x) + (float64(sx)+0.5)/float64(n)
+					py := float64(y) + (float64(sy)+0.5)/float64(n)
+					toFront, toBack := math.Hypot(px-near, py-far), math.Hypot(px-far, py-near)
+					switch {
+					case toFront <= inner:
+						inFront++
+					case toFront <= outer:
+						inRing++
+					case toBack <= inner:
+						inBack++
+					case toBack <= outer:
+						inRing++
+					}
+				}
+			}
+			if inFront+inBack+inRing > 0 {
+				img.SetNRGBA(x, y, mix(n*n, seen{front, inFront}, seen{back, inBack}, seen{ringColor, inRing}))
+			}
+		}
 	}
-	return color.NRGBA{
-		R: ch(a.R, b.R),
-		G: ch(a.G, b.G),
-		B: ch(a.B, b.B),
-		A: uint8((255*covered + total/2) / total),
+	return img
+}
+
+// seen is a color and how many of a pixel's samples it's in.
+type seen struct {
+	color color.NRGBA
+	n     int
+}
+
+// mix blends the colors seen in a pixel's total samples; samples in none of
+// them are transparent. At least one must be seen.
+func mix(total int, colors ...seen) color.NRGBA {
+	var r, g, b, covered int
+	for _, s := range colors {
+		r += int(s.color.R) * s.n
+		g += int(s.color.G) * s.n
+		b += int(s.color.B) * s.n
+		covered += s.n
 	}
+	ch := func(sum int) uint8 {
+		return uint8((sum + covered/2) / covered)
+	}
+	return color.NRGBA{R: ch(r), G: ch(g), B: ch(b), A: uint8((255*covered + total/2) / total)}
 }
 
 // drawTick draws the tick shown beside a menu item that's on.

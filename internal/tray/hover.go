@@ -23,7 +23,7 @@ const (
 	hoverClass = "BlipHoverWindow"
 
 	// maxHoverRows is how many sessions the popup lists before "+N more".
-	maxHoverRows = 12
+	maxHoverRows = 9
 
 	// Sizes at 100% scaling.
 	hoverPad    = 12 // around everything

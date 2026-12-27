@@ -40,6 +40,10 @@ var blinkDots = map[setup.Color]art.State{
 	setup.Green:  art.Done,
 }
 
+// maxMenuSessions is how many sessions a menu lists before "+N more", so that it
+// fits the screen with Blip's settings below them.
+const maxMenuSessions = 15
+
 // maxMenuTitle is how many characters of a title a menu or the popup shows.
 const maxMenuTitle = 60
 
@@ -202,8 +206,8 @@ func setIconPerSession(on bool) {
 }
 
 // addSessions lists the sessions under Sessions and Status headings, each with
-// its dot. A session whose claude.exe isn't known can't be opened, so it's
-// shown grayed out.
+// its dot, up to maxMenuSessions. A session whose claude.exe isn't known can't be
+// opened, so it's shown grayed out.
 func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) {
 	// Windows menus have no real headings: a grayed item stands in. Text after a
 	// tab goes in a second column.
@@ -211,6 +215,7 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 	if len(entries) == 0 {
 		win.AppendMenu(menu, win.MF_GRAYED, 0, overview.NoSessions+"\t"+overview.Sleeping)
 	}
+	entries, more := listed(entries)
 	for i, e := range entries {
 		flags := uint32(win.MF_STRING)
 		if e.ClaudePID == 0 {
@@ -219,6 +224,16 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
 		dots.add(menu, uint32(menuSession+i), overview.Overall([]overview.Entry{e}))
 	}
+	if more > 0 {
+		win.AppendMenu(menu, win.MF_GRAYED, 0, overview.More(more))
+	}
+}
+
+// listed is the sessions a menu has room for, the most urgent, and how many
+// more there are.
+func listed(entries []overview.Entry) (shown []overview.Entry, more int) {
+	n := min(len(entries), maxMenuSessions)
+	return entries[:n], len(entries) - n
 }
 
 // pick shows a menu at the mouse pointer and returns the chosen item's ID
