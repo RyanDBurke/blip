@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/RyanDBurke/blip/internal/overview"
 	"github.com/RyanDBurke/blip/internal/session"
 	"github.com/RyanDBurke/blip/internal/win"
 )
@@ -194,7 +195,7 @@ func TestListUpdates(t *testing.T) {
 	if got := list.box.Chosen(); got != 1 {
 		t.Errorf("row %d is chosen, want 1 still", got)
 	}
-	if got, want := list.rows[1].text(), now[0].Title+", NEEDS YOUR INPUT"; got != want {
+	if got, want := list.rows[1].text(), now[0].Title+", Needs your input"; got != want {
 		t.Errorf("row 1 is %q, want %q", got, want)
 	}
 	if list.rect != size {
@@ -203,6 +204,27 @@ func TestListUpdates(t *testing.T) {
 	if click(0); !list.open {
 		t.Error("clicking a closed session closed the list")
 	}
+}
+
+// "+N more" isn't cut short, however short the titles are.
+func TestListMoreFits(t *testing.T) {
+	openTestList(t)
+	closeList()
+	entries := sessions(40)
+	for i := range entries {
+		entries[i].Title = "a"
+	}
+	if err := showList(rect(-8000, -7960, -7976, -7928), offScreen, entries); err != nil {
+		t.Fatal(err)
+	}
+	if list.more == 0 {
+		t.Fatal("all 40 sessions fit")
+	}
+	win.Measure(list.hwnd, list.font, func(c win.Canvas) {
+		if w, _ := c.TextSize(overview.More(list.more)); w > moreWidth() {
+			t.Errorf("%q takes %d px and has %d", overview.More(list.more), w, moreWidth())
+		}
+	})
 }
 
 // Moving away from a list opened by hovering closes it, but not at once.

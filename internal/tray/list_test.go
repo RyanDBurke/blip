@@ -2,6 +2,8 @@ package tray
 
 import (
 	"fmt"
+	"image/color"
+	"math"
 	"slices"
 	"testing"
 
@@ -34,7 +36,7 @@ func TestNewRows(t *testing.T) {
 		}
 	}
 	rows, more := newRows(nil, 15)
-	want := []listRow{{title: "No sessions open", status: "SLEEPING", state: art.Sleeping, gray: true}}
+	want := []listRow{{title: "No sessions open", status: "Sleeping", state: art.Sleeping, gray: true}}
 	if !slices.Equal(rows, want) || more != 0 {
 		t.Errorf("no sessions: %+v and %d more, want %+v", rows, more, want)
 	}
@@ -42,15 +44,15 @@ func TestNewRows(t *testing.T) {
 
 func TestRowText(t *testing.T) {
 	e := overview.Entry{ID: "a", Title: "R&D", State: session.Needs, ClaudePID: 1}
-	if got, want := rowFor(e).text(), "R&D, NEEDS YOUR INPUT"; got != want {
+	if got, want := rowFor(e).text(), "R&D, Needs your input"; got != want {
 		t.Errorf("text %q, want %q", got, want)
 	}
 	e.ClaudePID = 0
-	if got, want := rowFor(e).text(), "R&D, NEEDS YOUR INPUT, can't be opened"; got != want {
+	if got, want := rowFor(e).text(), "R&D, Needs your input, can't be opened"; got != want {
 		t.Errorf("grayed: text %q, want %q", got, want)
 	}
 	rows, _ := newRows(nil, 15)
-	if got, want := rows[0].text(), "No sessions open, SLEEPING"; got != want {
+	if got, want := rows[0].text(), "No sessions open, Sleeping"; got != want {
 		t.Errorf("no sessions: text %q, want %q", got, want)
 	}
 }
@@ -88,9 +90,9 @@ func TestUpdateRows(t *testing.T) {
 	overview.Sort(now)             // s2 is now the most urgent
 
 	want := []listRow{
-		{id: "s0", title: "renamed", status: "THINKING...", state: art.Working},
-		{id: "s1", title: "s1", status: "CLOSED", state: art.Sleeping, gray: true},
-		{id: "s2", title: "s2", status: "NEEDS YOUR INPUT", state: art.Needs},
+		{id: "s0", title: "renamed", status: "Thinking", state: art.Working},
+		{id: "s1", title: "s1", status: "Closed", state: art.Sleeping, gray: true},
+		{id: "s2", title: "s2", status: "Needs your input", state: art.Needs},
 	}
 	got := updateRows(rows, now)
 	if !slices.Equal(got, want) {
@@ -99,7 +101,7 @@ func TestUpdateRows(t *testing.T) {
 	if rows[0].title != "s0" {
 		t.Error("the old rows changed too")
 	}
-	if got = updateRows(got, entries); got[1].status != "THINKING..." || got[1].gray {
+	if got = updateRows(got, entries); got[1].status != "Thinking" || got[1].gray {
 		t.Errorf("s1 came back as %+v", got[1])
 	}
 
@@ -124,6 +126,102 @@ func TestRowsThatFit(t *testing.T) {
 	} {
 		if got := rowsThatFit(tt.sessions, tt.space, rowHeight, extra); got != tt.want {
 			t.Errorf("%d sessions in %d px: %d rows, want %d", tt.sessions, tt.space, got, tt.want)
+		}
+	}
+}
+
+// All 15 sessions fit a 1080p screen at 150% scaling, where the taskbar is 72 px.
+func TestListFits1080p(t *testing.T) {
+	at150 := func(n int) int { return n * 3 / 2 }
+	icon, work := rect(1000, 1020, 1036, 1068), rect(0, 0, 1920, 1008)
+	space := listSpace(icon, work, at150(listGap))
+	if got := rowsThatFit(maxSessions, space, at150(listRowMin), 2*at150(listTop)); got != maxSessions {
+		t.Errorf("%d rows, want %d", got, maxSessions)
+	}
+}
+
+// contrast is how well two colors stand out from each other, from 1 to 21, as
+// the web's accessibility guidelines (WCAG) work it out.
+func contrast(a, b color.NRGBA) float64 {
+	light := func(c color.NRGBA) float64 {
+		part := func(v uint8) float64 {
+			f := float64(v) / 255
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		return 0.2126*part(c.R) + 0.7152*part(c.G) + 0.0722*part(c.B)
+	}
+	x, y := light(a), light(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+
+func TestListColorsReadable(t *testing.T) {
+	for _, light := range []bool{false, true} {
+		pal := colors(light)
+		for name, col := range map[string]color.NRGBA{
+			"text": pal.text, "gray": pal.gray, "red": pal.red, "yellow": pal.yellow, "green": pal.green,
+		} {
+			for where, back := range map[string]color.NRGBA{"a row": pal.back, "a highlighted row": pal.mark} {
+				if got := contrast(col, back); got < 4.5 {
+					t.Errorf("light %v: %s on %s has a contrast of %.2f, want at least 4.5", light, name, where, got)
+				}
+			}
+		}
+	}
+}
+
+func TestStatusColor(t *testing.T) {
+	pal := colors(false)
+	for _, tt := range []struct {
+		state session.State
+		want  color.NRGBA
+	}{
+		{session.Needs, pal.red}, {session.Failed, pal.red}, {session.Working, pal.yellow},
+		{session.Done, pal.green}, {session.Stopped, pal.green}, {session.Ready, pal.gray},
+	} {
+		e := overview.Entry{ID: "a", State: tt.state, ClaudePID: 1}
+		if got := pal.status(rowFor(e)); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.state, got, tt.want)
+		}
+		e.ClaudePID = 0
+		if got := pal.status(rowFor(e)); got != pal.gray {
+			t.Errorf("%s, can't be opened: %v, want gray", tt.state, got)
+		}
+	}
+}
+
+func TestRoundedBox(t *testing.T) {
+	pal := colors(false)
+	for _, percent := range []int{100, 125, 150, 200, 500} {
+		w, h, r := 200*percent/100, listRowMin*percent/100, listRound*percent/100
+		pix := roundedBox(w, h, r, pal.mark, pal.back)
+		if len(pix) != w*h*4 {
+			t.Fatalf("%d%%: %d bytes for %d×%d", percent, len(pix), w, h)
+		}
+		at := func(x, y int) color.NRGBA {
+			p := pix[(y*w+x)*4:]
+			return color.NRGBA{R: p[2], G: p[1], B: p[0], A: p[3]}
+		}
+		if at(0, 0) != pal.back {
+			t.Errorf("%d%%: the corner is %v, want the background", percent, at(0, 0))
+		}
+		if at(w/2, h/2) != pal.mark || at(w/2, 0) != pal.mark || at(0, h/2) != pal.mark {
+			t.Errorf("%d%%: the middle or a side isn't all the highlight's color", percent)
+		}
+		smooth := false
+		for y := range h {
+			for x := range w {
+				c := at(x, y)
+				smooth = smooth || c != pal.back && c != pal.mark
+				if c != at(w-1-x, y) || c != at(x, h-1-y) {
+					t.Fatalf("%d%%: not the same on every side at %d,%d", percent, x, y)
+				}
+			}
+		}
+		if !smooth {
+			t.Errorf("%d%%: the corners are jagged", percent)
 		}
 	}
 }
@@ -181,9 +279,9 @@ func TestListFitsScreen(t *testing.T) {
 		{"right", rect(1880, 60, 1912, 84), rightBar},
 		{"second screen", rect(-100, 1040, -76, 1072), secondBar},
 	} {
-		for _, rowHeight := range []int{24, 48, 72, 120} { // 100% to 500%
+		for _, rowHeight := range []int{32, 64, 96, 160} { // 100% to 500%
 			for _, n := range []int{1, 9, 15, 40} {
-				extra := rowHeight * 3 / 2 // headings and padding
+				extra := rowHeight / 4 // above and below the rows
 				fit := rowsThatFit(n, listSpace(tt.icon, tt.work, gap), rowHeight, extra)
 				h := extra + fit*rowHeight
 				if fit < n {
