@@ -39,11 +39,11 @@ type Entry struct {
 // What the session list, the hover text and the menu say with nothing open.
 const (
 	NoSessions = "No sessions open"
-	Sleeping   = "SLEEPING"
+	Sleeping   = "Sleeping"
 )
 
 // Closed is the status of a session that closed while a list shows it.
-const Closed = "CLOSED"
+const Closed = "Closed"
 
 // Statuses is every status a list can show, so that it can make room for the
 // widest.
@@ -55,13 +55,13 @@ func Statuses() []string {
 	return all
 }
 
-// Status is how a session's state reads, e.g. "NEEDS YOUR INPUT".
+// Status is how a session's state reads, e.g. "Needs your input".
 func (e Entry) Status() string {
 	return label(e.State)
 }
 
 // line is how a session reads in the plain hover text, e.g.
-// "[blip]: NEEDS YOUR INPUT".
+// "[blip]: Needs your input".
 func (e Entry) line() string {
 	return e.Title + ": " + e.Status()
 }
@@ -104,17 +104,17 @@ func iconFor(s session.State) art.State {
 func label(s session.State) string {
 	switch s {
 	case session.Needs:
-		return "NEEDS YOUR INPUT"
+		return "Needs your input"
 	case session.Failed:
-		return "API ERROR"
+		return "API error"
 	case session.Working:
-		return "THINKING..."
+		return "Thinking"
 	case session.Done:
-		return "DONE"
+		return "Done"
 	case session.Stopped:
-		return "STOPPED"
+		return "Stopped"
 	}
-	return "READY"
+	return "Ready"
 }
 
 // Sort puts the most urgent sessions first; among equals, the most recently

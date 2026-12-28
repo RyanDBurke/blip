@@ -16,9 +16,9 @@ import (
 
 // The session list's window (list.go has the logic). It shows while the mouse
 // is over an icon, and after a click on one that stands for several sessions.
-// Blip draws it: grayed Session and Status headings, then a row per session
-// with its dot. The rows are a standard list box, so that screen readers can
-// read them.
+// Blip draws it: a row per session, with its dot, its title and, on the right,
+// its status in the dot's color. The rows are a standard list box, so that
+// screen readers can read them.
 //
 // Opened by hovering, it never takes the focus. Opened with a click or the
 // keyboard, it does, and closes when it loses it.
@@ -35,11 +35,15 @@ const (
 	reclick = 500 * time.Millisecond
 
 	// Sizes at 100% scaling.
-	listPad     = 12 // around everything
-	listGap     = 8  // between a dot and its title, and list and taskbar
-	listColGap  = 28 // between the two columns
-	listRowPad  = 8  // added to a row's height
+	listGap     = 8  // between the list and the taskbar
+	listTop     = 4  // above and below the rows
+	listPad     = 16 // left of the dots and right of the statuses
+	listDotGap  = 10 // between a dot and its title
+	listColGap  = 20 // between the titles and the widest status
+	listRowMin  = 32 // a row's height, unless the dot or text needs more
+	listRowPad  = 8  // the least a row is higher than its dot and text
 	listMarkPad = 4  // between the highlight and the list's sides
+	listRound   = 5  // the radius of the highlight's corners
 )
 
 // Issue #55: shared package state, wired straight to the registry and Windows
@@ -67,8 +71,9 @@ var list struct {
 	light bool
 	font  windows.Handle
 	dots  map[art.State]windows.Handle
+	mark  []byte // the highlight, as pixels
 
-	rowHeight, textHeight, titleWidth, statusX, statusWidth int
+	rowHeight, textHeight, titleWidth int
 
 	lostSlot int       // the icon of the last list that closed by losing the focus
 	lostAt   time.Time // when it did
@@ -158,7 +163,7 @@ func openList(i int, focus bool) error {
 // showList fills the list with entries and shows it by the icon, without the
 // focus.
 func showList(icon, work windows.Rect, entries []overview.Entry) error {
-	font, err := win.MenuFont()
+	font, err := win.ListFont()
 	if err != nil {
 		return err
 	}
@@ -171,6 +176,8 @@ func showList(icon, work windows.Rect, entries []overview.Entry) error {
 	list.mouse, _ = win.GetCursorPos()
 
 	w, h := layoutList(work, entries)
+	pal := colors(list.light)
+	list.mark = roundedBox(w-2*scaled(listMarkPad), list.rowHeight, scaled(listRound), pal.mark, pal.back)
 	texts := make([]string, len(list.rows))
 	for i, r := range list.rows {
 		texts[i] = r.text()
@@ -187,7 +194,7 @@ func showList(icon, work windows.Rect, entries []overview.Entry) error {
 
 	x, y := placeList(icon, work, w, h, scaled(listGap))
 	list.rect = windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: int32(y + h)}
-	list.box.Move(0, rowsTop(), w, len(list.rows)*list.rowHeight)
+	list.box.Move(0, scaled(listTop), w, len(list.rows)*list.rowHeight)
 	if err := win.ShowAt(list.hwnd, x, y, w, h); err != nil {
 		return err
 	}
@@ -198,30 +205,29 @@ func showList(icon, work windows.Rect, entries []overview.Entry) error {
 }
 
 // layoutList makes the rows that fit and works out the sizes of everything,
-// returning the window's. They hold for as long as the list is open, so the
-// Status column has room for every status.
+// returning the window's. They hold for as long as the list is open, so there's
+// room for the widest status, whatever they are now.
 func layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
 	dot := win.SmallIconSize()
 	rows, _ := newRows(entries, maxSessions)
-	list.titleWidth, list.statusWidth, list.textHeight = 0, 0, 0
+	list.titleWidth, list.textHeight = 0, 0
+	statusWidth := 0
 	win.Measure(list.hwnd, list.font, func(c win.Canvas) {
-		list.titleWidth, list.textHeight = c.TextSize(headSession)
 		for _, r := range rows {
 			tw, _ := c.TextSize(r.title)
 			list.titleWidth = max(list.titleWidth, tw)
 		}
-		for _, s := range append(overview.Statuses(), headStatus) {
-			sw, _ := c.TextSize(s)
-			list.statusWidth = max(list.statusWidth, sw)
+		for _, s := range overview.Statuses() {
+			sw, sh := c.TextSize(s)
+			statusWidth, list.textHeight = max(statusWidth, sw), max(list.textHeight, sh)
 		}
 	})
-	rest := scaled(listPad) + dot + scaled(listGap) + scaled(listColGap) + list.statusWidth + scaled(listPad)
+	rest := titleX() + scaled(listColGap) + statusWidth + scaled(listPad)
 	room := int(work.Right-work.Left) - 2*scaled(listGap)
 	list.titleWidth = max(0, min(list.titleWidth, room-rest)) // a longer title ends in "…"
-	list.statusX = scaled(listPad) + dot + scaled(listGap) + list.titleWidth + scaled(listColGap)
-	list.rowHeight = max(dot, list.textHeight) + scaled(listRowPad)
+	list.rowHeight = max(scaled(listRowMin), max(dot, list.textHeight)+scaled(listRowPad))
 
-	extra := list.rowHeight + scaled(listPad) // the headings, and above and below everything
+	extra := 2 * scaled(listTop)
 	fit := rowsThatFit(len(entries), listSpace(list.icon, work, scaled(listGap)), list.rowHeight, extra)
 	list.rows, list.more = newRows(entries, fit)
 	h = extra + len(list.rows)*list.rowHeight
@@ -295,7 +301,7 @@ func closeList() {
 	for _, h := range list.dots {
 		win.DestroyIcon(h)
 	}
-	list.dots = nil
+	list.dots, list.mark = nil, nil
 }
 
 // closedByClick reports whether this click on icon i is the one that has just
@@ -353,17 +359,6 @@ func scaled(n int) int {
 	return n * win.SystemDPI() / 96
 }
 
-// The headings.
-const (
-	headSession = "Session"
-	headStatus  = "Status"
-)
-
-// rowsTop is where the rows start, below the headings.
-func rowsTop() int {
-	return scaled(listPad)/2 + list.rowHeight
-}
-
 // listDot is the icon for a state, made the first time it's needed: the dot
 // the taskbar shows, in its bright frame, as the list's don't blink.
 func listDot(s art.State) windows.Handle {
@@ -378,39 +373,39 @@ func listDot(s art.State) windows.Handle {
 	return h
 }
 
-// listColors is what the list draws with, close to the menus' colors.
-type listColors struct {
-	back, mark, text, gray color.NRGBA
+// listWidth is how wide the open list is.
+func listWidth() int {
+	return int(list.rect.Right - list.rect.Left)
 }
 
-func colors(light bool) listColors {
-	if light {
-		return listColors{
-			back: color.NRGBA{0xF9, 0xF9, 0xF9, 0xFF}, mark: color.NRGBA{0xE6, 0xE6, 0xE6, 0xFF},
-			text: color.NRGBA{0x1A, 0x1A, 0x1A, 0xFF}, gray: color.NRGBA{0x6E, 0x6E, 0x6E, 0xFF},
-		}
-	}
-	return listColors{
-		back: color.NRGBA{0x2C, 0x2C, 0x2C, 0xFF}, mark: color.NRGBA{0x40, 0x40, 0x40, 0xFF},
-		text: color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}, gray: color.NRGBA{0x9A, 0x9A, 0x9A, 0xFF},
-	}
+// titleX is where the titles start.
+func titleX() int {
+	return scaled(listPad) + win.SmallIconSize() + scaled(listDotGap)
 }
 
-// drawLine writes a title and status in their columns, in a row that starts at
-// top.
-func drawLine(c win.Canvas, top int, title, status string, col color.NRGBA) {
-	y := top + (list.rowHeight-list.textHeight)/2
-	c.Text(scaled(listPad)+win.SmallIconSize()+scaled(listGap), y, list.titleWidth, title, col)
-	c.Text(list.statusX, y, list.statusWidth, status, col)
+// moreWidth is the room for "+N more". It has no status beside it, so that's
+// the rest of the row: the titles may all be shorter than it is.
+func moreWidth() int {
+	return listWidth() - titleX() - scaled(listPad)
+}
+
+// drawStatus writes a status at the right of a row that starts at top.
+func drawStatus(c win.Canvas, top int, status string, col color.NRGBA) {
+	w, _ := c.TextSize(status)
+	c.Text(listWidth()-scaled(listPad)-w, textTop(top), w, status, col)
+}
+
+// textTop is where the text goes in a row that starts at top.
+func textTop(top int) int {
+	return top + (list.rowHeight-list.textHeight)/2
 }
 
 // paintList draws everything but the rows.
 func paintList(c win.Canvas) {
 	pal := colors(list.light)
-	c.Fill(0, 0, int(list.rect.Right-list.rect.Left), int(list.rect.Bottom-list.rect.Top), pal.back)
-	drawLine(c, scaled(listPad)/2, headSession, headStatus, pal.gray)
+	c.Fill(0, 0, listWidth(), int(list.rect.Bottom-list.rect.Top), pal.back)
 	if list.more > 0 {
-		drawLine(c, rowsTop()+len(list.rows)*list.rowHeight, overview.More(list.more), "", pal.gray)
+		c.Text(titleX(), textTop(scaled(listTop)+len(list.rows)*list.rowHeight), moreWidth(), overview.More(list.more), pal.gray)
 	}
 }
 
@@ -419,10 +414,10 @@ func drawRow(c win.Canvas, i, top int, chosen bool) {
 	if i >= len(list.rows) {
 		return
 	}
-	pal, r, width := colors(list.light), list.rows[i], int(list.rect.Right-list.rect.Left)
+	pal, r, width := colors(list.light), list.rows[i], listWidth()
 	c.Fill(0, top, width, list.rowHeight, pal.back)
 	if chosen {
-		c.Fill(scaled(listMarkPad), top, width-2*scaled(listMarkPad), list.rowHeight, pal.mark)
+		c.Picture(scaled(listMarkPad), top, width-2*scaled(listMarkPad), list.rowHeight, list.mark)
 	}
 	dot := win.SmallIconSize()
 	c.Icon(scaled(listPad), top+(list.rowHeight-dot)/2, dot, listDot(r.state))
@@ -430,7 +425,8 @@ func drawRow(c win.Canvas, i, top int, chosen bool) {
 	if r.gray {
 		col = pal.gray
 	}
-	drawLine(c, top, r.title, r.status, col)
+	c.Text(titleX(), textTop(top), list.titleWidth, r.title, col)
+	drawStatus(c, top, r.status, pal.status(r))
 }
 
 // listProc handles the list window's messages.

@@ -1,6 +1,9 @@
 package tray
 
 import (
+	"image/color"
+	"math"
+
 	"golang.org/x/sys/windows"
 
 	"github.com/RyanDBurke/blip/internal/art"
@@ -8,7 +11,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// What the session list says and where it goes, apart from Windows so that it
+// What the session list says, its colors and where it goes, apart from Windows so that it
 // can be tested.
 
 // maxSessions is how many sessions a list or menu shows before "+N more", so
@@ -76,6 +79,69 @@ func updateRows(rows []listRow, all []overview.Entry) []listRow {
 		updated[i] = r
 	}
 	return updated
+}
+
+// listColors is what the list draws with. The background and highlight are
+// close to the menus'. The dots' own colors are too faint for text, so the
+// statuses use shades of them that are easy to read, highlighted or not.
+type listColors struct {
+	back, mark, text         color.NRGBA
+	gray, red, yellow, green color.NRGBA
+}
+
+func colors(light bool) listColors {
+	if light {
+		return listColors{
+			back: color.NRGBA{0xF9, 0xF9, 0xF9, 0xFF}, mark: color.NRGBA{0xE6, 0xE6, 0xE6, 0xFF},
+			text: color.NRGBA{0x1A, 0x1A, 0x1A, 0xFF}, gray: color.NRGBA{0x66, 0x66, 0x66, 0xFF},
+			red: color.NRGBA{0xB3, 0x26, 0x1E, 0xFF}, yellow: color.NRGBA{0x7A, 0x52, 0x00, 0xFF},
+			green: color.NRGBA{0x0B, 0x6B, 0x35, 0xFF},
+		}
+	}
+	return listColors{
+		back: color.NRGBA{0x2C, 0x2C, 0x2C, 0xFF}, mark: color.NRGBA{0x40, 0x40, 0x40, 0xFF},
+		text: color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}, gray: color.NRGBA{0xB0, 0xB0, 0xB0, 0xFF},
+		red: color.NRGBA{0xFF, 0x8A, 0x80, 0xFF}, yellow: color.NRGBA{0xFF, 0xCF, 0x4D, 0xFF},
+		green: color.NRGBA{0x6F, 0xDC, 0x9A, 0xFF},
+	}
+}
+
+// status is the color of a row's status: its dot's, or gray if the row is
+// grayed.
+func (p listColors) status(r listRow) color.NRGBA {
+	if r.gray {
+		return p.gray
+	}
+	switch r.state {
+	case art.Needs:
+		return p.red
+	case art.Working:
+		return p.yellow
+	case art.Done, art.Stopped:
+		return p.green
+	}
+	return p.gray
+}
+
+// roundedBox is a w×h box with rounded corners, as pixels for win.Canvas's
+// Picture. The pixels its edge crosses are a mix of both colors, which makes
+// the corners smooth; Windows' own RoundRect leaves them jagged.
+func roundedBox(w, h, radius int, box, back color.NRGBA) []byte {
+	r := float64(radius)
+	// How far a pixel's middle is into a corner, along one side.
+	into := func(i, size int) float64 {
+		mid := float64(i) + 0.5
+		return max(0, r-mid, mid-(float64(size)-r))
+	}
+	pix := make([]byte, 0, w*h*4)
+	for y := range h {
+		for x := range w {
+			inside := max(0, min(1, r+0.5-math.Hypot(into(x, w), into(y, h)))) // how much of the pixel the box covers
+			mix := func(a, b uint8) byte { return byte(math.Round(float64(a)*inside + float64(b)*(1-inside))) }
+			pix = append(pix, mix(box.B, back.B), mix(box.G, back.G), mix(box.R, back.R), 0xFF)
+		}
+	}
+	return pix
 }
 
 // rowsThatFit is how many of a number of sessions a list has room for in space

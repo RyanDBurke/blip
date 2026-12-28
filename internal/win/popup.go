@@ -2,6 +2,7 @@ package win
 
 import (
 	"image/color"
+	"math"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -30,6 +31,7 @@ var (
 	procSetBkMode                  = gdi32.NewProc("SetBkMode")
 	procSetTextColor               = gdi32.NewProc("SetTextColor")
 	procGetTextExtentPoint32W      = gdi32.NewProc("GetTextExtentPoint32W")
+	procSetDIBitsToDevice          = gdi32.NewProc("SetDIBitsToDevice")
 )
 
 const (
@@ -129,8 +131,10 @@ func SystemDPI() int {
 	return int(dpi)
 }
 
-// MenuFont makes the font Windows uses in menus. Free it with DeleteObject.
-func MenuFont() (windows.Handle, error) {
+// ListFont makes the session list's font: the one Windows uses in menus, a
+// little bigger (13 px instead of 12 at 100% scaling). Free it with
+// DeleteObject.
+func ListFont() (windows.Handle, error) {
 	m := NONCLIENTMETRICSW{}
 	m.CbSize = uint32(unsafe.Sizeof(m))
 	ok, _, err := procSystemParametersInfoForDpi.Call(spiGetNonClientMetrics, uintptr(m.CbSize),
@@ -138,6 +142,7 @@ func MenuFont() (windows.Handle, error) {
 	if ok == 0 {
 		return 0, callErr("SystemParametersInfoForDpi", err)
 	}
+	m.MenuFont.Height = int32(math.Round(float64(m.MenuFont.Height) * 13 / 12))
 	f, _, err := procCreateFontIndirectW.Call(uintptr(unsafe.Pointer(&m.MenuFont)))
 	if f == 0 {
 		return 0, callErr("CreateFontIndirectW", err)
@@ -239,6 +244,20 @@ func (c Canvas) Fill(x, y, w, h int, col color.NRGBA) {
 	r := windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: int32(y + h)}
 	procFillRect.Call(uintptr(c.hdc), uintptr(unsafe.Pointer(&r)), brush)
 	procDeleteObject.Call(brush)
+}
+
+// Picture draws w×h pixels with their top left corner at x, y. They're given
+// top row first as 4 bytes each, in blue, green, red order; the fourth is
+// ignored, so none are see-through.
+func (c Canvas) Picture(x, y, w, h int, pixels []byte) {
+	if w <= 0 || h <= 0 || len(pixels) != w*h*4 {
+		return
+	}
+	// A negative height means rows run top to bottom.
+	bi := BITMAPINFOHEADER{Width: int32(w), Height: -int32(h), Planes: 1, BitCount: 32, Compression: BI_RGB}
+	bi.Size = uint32(unsafe.Sizeof(bi))
+	procSetDIBitsToDevice.Call(uintptr(c.hdc), uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, 0, uintptr(h),
+		uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bi)), DIB_RGB_COLORS)
 }
 
 // Icon draws a size×size icon with its top left corner at x, y.
