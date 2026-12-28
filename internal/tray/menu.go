@@ -65,7 +65,7 @@ func leftClick(i int) {
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
 		win.SetForegroundWindow(state.hwnd)
-		focusSession(entries[0].ClaudePID)
+		focusSession(entries[0])
 	default:
 		dots := newMenuDots()
 		defer dots.destroy() // runs after DestroyMenu
@@ -250,15 +250,20 @@ func pick(menu windows.Handle, entries []overview.Entry) uint32 {
 	win.PostMessage(state.hwnd, win.WM_NULL, 0, 0)
 
 	if i := int(cmd) - menuSession; i >= 0 && i < len(entries) {
-		focusSession(entries[i].ClaudePID)
+		focusSession(entries[i])
 	}
 	return cmd
 }
 
-// focusSession brings a session's window forward, logging why if it can't.
-func focusSession(pid uint32) {
-	if err := focus.Session(pid, Crash); err != nil {
-		logfile.Printf("focus process %d: %v", pid, err)
+// focusSession brings a session's window forward, logging why if it can't. One
+// in the Claude desktop app is then opened there. The app's window may be hidden,
+// or its session in WSL, so not finding a window is no error for those.
+func focusSession(e overview.Entry) {
+	err := focus.Session(e.ClaudePID, Crash)
+	if e.AppSession != "" {
+		focus.AppSession(e.AppSession, Crash)
+	} else if err != nil {
+		logfile.Printf("focus process %d: %v", e.ClaudePID, err)
 	}
 }
 

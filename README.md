@@ -81,7 +81,8 @@ After you approve a permission prompt, the dot stays red until that command or t
 
 - Windows 11, x64 or ARM64 (e.g. Snapdragon PCs). Windows 10 may work but isn't tested.
 - **Windows only:** Blip doesn't run on macOS or Linux, including Apple Silicon Macs.
-- Claude Code 2.1.335 or later (`claude --version` shows yours, `claude update` updates it), run in Windows Terminal, the classic console, Git Bash or VS Code's terminal.
+- Claude Code 2.1.335 or later (`claude --version` shows yours, `claude update` updates it), run in Windows Terminal, the classic console, Git Bash, VS Code's terminal or the Claude desktop app.
+- **Claude desktop app:** sessions in its **Code** tab get dots if they run on this PC, in Windows or WSL, and clicking a dot opens that session. Cloud and SSH sessions don't get one, since they run on other machines.
 - **WSL:** Claude Code sessions in a WSL 2 terminal get dots too. In tmux, clicking a dot may open the wrong tab, or nothing if you've detached. VS Code's WSL extension isn't tested yet.
 
 There's nothing else to install: Blip is two small programs with no runtime.

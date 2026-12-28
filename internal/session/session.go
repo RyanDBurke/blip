@@ -45,6 +45,9 @@ type Status struct {
 	ClaudeAt       time.Time `json:"claudeAt,omitzero"` // when the event that tied the session to this claude.exe started
 	Updated        time.Time `json:"updated"`           // when the event's blip.exe started, which orders events
 	WSL            string    `json:"wsl,omitempty"`     // the WSL distro it runs in; "" if it's not in WSL
+	// AppSession is the Claude desktop app's own ID for the session, which its
+	// links use; "" if the session isn't in the app.
+	AppSession string `json:"appSession,omitempty"`
 
 	// Waiting is every prompt still open; State is Needs while there are any.
 	Waiting []Prompt `json:"waiting,omitempty"`
@@ -87,6 +90,14 @@ func ValidID(id string) bool {
 		}
 	}
 	return true
+}
+
+// ValidAppSession reports whether id can be the Claude desktop app's ID for a
+// session: "local_" and a UUID. It goes into a link that Windows opens, so
+// nothing else is accepted.
+func ValidAppSession(id string) bool {
+	uuid, ok := strings.CutPrefix(id, "local_")
+	return ok && ValidID(uuid) && !strings.Contains(uuid, "_")
 }
 
 // ValidDistro reports whether name can be a WSL distro's. It becomes a folder

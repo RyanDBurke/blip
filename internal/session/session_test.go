@@ -150,6 +150,19 @@ func TestDirIsNeverRelative(t *testing.T) {
 	}
 }
 
+// The app's ID goes into a link, so it can't add anything to it.
+func TestValidAppSession(t *testing.T) {
+	const uuid = "5b9b88e1-c5c7-4e3a-b80b-b7c48e869f6c"
+	if !ValidAppSession("local_" + uuid) {
+		t.Error("the app's own ID: want valid")
+	}
+	for _, id := range []string{"", "local_", uuid, "cse_" + uuid, "local_a_b", "local_a&x=1", "local_a/b", "local_a b", "local_" + strings.Repeat("a", 200)} {
+		if ValidAppSession(id) {
+			t.Errorf("%q: want invalid", id)
+		}
+	}
+}
+
 // A distro's name goes into a path, so it can't be one itself.
 func TestValidDistro(t *testing.T) {
 	for _, name := range []string{"Ubuntu", "Ubuntu-24.04", "my distro", "Debian_2"} {
