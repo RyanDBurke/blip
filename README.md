@@ -65,8 +65,8 @@ After you approve a permission prompt, the dot stays red until that command or t
 
 ## Using Blip
 
-- **Hover** over a dot to see its session and status. Two overlapping dots list their sessions, most urgent first (up to 9).
-- **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. For two overlapping dots, pick a session from the menu.
+- **Hover** over a dot to see its session and status, and click the session to open it. Two overlapping dots list their sessions, most urgent first (up to 15).
+- **Left-click** a dot to bring its session's window to the front, switching to its tab in Windows Terminal. For two overlapping dots, pick a session from the list, with the mouse or the arrow keys and `Enter`.
 - **Right-click** any dot for all your sessions (up to 15, most urgent first) and Blip's settings:
 
 | Setting | What it does | &nbsp;&nbsp;&nbsp;&nbsp;Default&nbsp;&nbsp;&nbsp;&nbsp; |

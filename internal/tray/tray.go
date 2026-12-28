@@ -138,7 +138,7 @@ func Run(src Source) error {
 	// after Explorer restarts.
 	state.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
 
-	makeHover(inst)
+	makeList(inst)
 
 	// Adds the icons. If that fails (say, Blip started at sign-in before the
 	// taskbar was ready), each later refresh tries again.
@@ -177,7 +177,8 @@ func refresh() {
 		n = maxIcons
 	}
 	// Issue #54: reads files on the thread that runs the menus, for every change
-	views := overview.Layout(state.src.Entries(), n)
+	entries := state.src.Entries()
+	views := overview.Layout(entries, n)
 	for i := range state.slots {
 		var v overview.Icon // an icon past n isn't shown
 		if i < len(views) {
@@ -187,7 +188,7 @@ func refresh() {
 	}
 	pulse()
 	pinOnce()
-	updateHover()
+	refreshList(entries)
 }
 
 // setSlot makes icon i show v, changing the tray only if something changed.
@@ -318,7 +319,7 @@ func removeIcon(i int) {
 
 // removeIcons takes every icon out of the tray, as Blip closes.
 func removeIcons() {
-	closeHover()
+	closeList()
 	win.KillTimer(state.hwnd, pulseTimer)
 	state.pulsing = false
 	for i := range state.slots {
@@ -359,16 +360,22 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		// word which icon.
 		i := int(lParam>>16&0xFFFF) - 1
 		switch uint32(lParam & 0xFFFF) {
-		case win.NIN_SELECT, win.NIN_KEYSELECT: // left-click, or Enter/Space
-			closeHover()
+		case win.NIN_SELECT: // left-click
+			if !closedByClick(i) {
+				leftClick(i)
+			}
+		case win.NIN_KEYSELECT: // Enter/Space
 			leftClick(i)
 		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
-			closeHover()
+			closeList()
 			fullMenu()
 		case win.NIN_POPUPOPEN: // the mouse rests on the icon
-			openHover(i)
+			hoverList(i)
 		case win.NIN_POPUPCLOSE:
-			closeHover()
+			// The mouse may be on its way to the list: checkMouse closes that.
+			if !list.focused && !list.byMouse {
+				closeList()
+			}
 		}
 		return 0
 	case wmRefresh:
@@ -418,7 +425,8 @@ func Crash() {
 // handling them as usual could panic again and take the box down with it.
 func Abandon() {
 	state.crashed = true
-	hover.open = false
+	list.open = false
+	win.ShowWindow(list.hwnd, windows.SW_HIDE)
 	for i := range state.slots {
 		if state.slots[i].added {
 			removeIcon(i)

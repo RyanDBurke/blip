@@ -36,11 +36,24 @@ type Entry struct {
 	AppSession string
 }
 
-// What the hover popup, the hover text and the menu say with nothing open.
+// What the session list, the hover text and the menu say with nothing open.
 const (
 	NoSessions = "No sessions open"
 	Sleeping   = "SLEEPING"
 )
+
+// Closed is the status of a session that closed while a list shows it.
+const Closed = "CLOSED"
+
+// Statuses is every status a list can show, so that it can make room for the
+// widest.
+func Statuses() []string {
+	all := []string{Sleeping, Closed}
+	for _, s := range []session.State{session.Ready, session.Working, session.Needs, session.Failed, session.Done, session.Stopped} {
+		all = append(all, label(s))
+	}
+	return all
+}
 
 // Status is how a session's state reads, e.g. "NEEDS YOUR INPUT".
 func (e Entry) Status() string {
@@ -129,7 +142,7 @@ func Overall(entries []Entry) art.State {
 }
 
 // Tip is the plain hover text, which screen readers read (the tray draws its
-// own popup, internal/tray/hover.go): one line per session, most urgent first, cut to
+// own list, internal/tray/listwindow.go): one line per session, most urgent first, cut to
 // what Windows can show with "+N more" for the rest. Entries must be sorted.
 func Tip(entries []Entry) string {
 	if len(entries) == 0 {
