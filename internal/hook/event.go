@@ -188,17 +188,21 @@ func (e Event) agentsRunning() bool {
 	return e.running("subagent", "workflow", "teammate")
 }
 
-// vscodeEntrypoint is CLAUDE_CODE_ENTRYPOINT in a claude.exe started by the
-// VS Code extension. One started in VS Code's terminal has "cli".
-const vscodeEntrypoint = "claude-vscode"
+// CLAUDE_CODE_ENTRYPOINT in a Claude Code started by another program. One
+// started in a terminal, VS Code's included, has "cli".
+const (
+	vscodeEntrypoint  = "claude-vscode"  // the VS Code extension
+	desktopEntrypoint = "claude-desktop" // the Claude desktop app
+)
 
-// blankChat reports whether e is the VS Code extension starting a new chat.
-// It does so as soon as its panel opens, before the user types or picks a
-// recent chat, and picking one leaves the blank chat running. So it's no
-// session of the user's until its first prompt. /clear starts one too.
+// blankChat reports whether e is the VS Code extension or the desktop app
+// starting a new chat. The extension does so as soon as its panel opens, before
+// the user types or picks a recent chat, and picking one leaves the blank chat
+// running. The app may start one early too. So it's no session of the user's
+// until its first prompt. /clear starts one too.
 func blankChat(e Event, entrypoint string) bool {
-	return entrypoint == vscodeEntrypoint && e.HookEventName == "SessionStart" &&
-		(e.Source == "startup" || e.Source == "clear")
+	return (entrypoint == vscodeEntrypoint || entrypoint == desktopEntrypoint) &&
+		e.HookEventName == "SessionStart" && (e.Source == "startup" || e.Source == "clear")
 }
 
 // needsUser reports whether a Notification asks the user for something now,

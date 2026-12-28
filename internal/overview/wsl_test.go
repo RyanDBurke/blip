@@ -80,6 +80,32 @@ func TestWSLTitlesInBackground(t *testing.T) {
 	want("aaaa1111", "late title")
 }
 
+// The desktop app's sessions in WSL have no process to check, so their files are
+// read only just after an event: later, reading could keep the distro running.
+func TestDistroInUse(t *testing.T) {
+	const app = "local_5b9b88e1-c5c7-4e3a-b80b-b7c48e869f6c"
+	tests := []struct {
+		name  string
+		pid   uint32
+		app   string
+		after time.Duration // since the last event
+		want  bool
+	}{
+		{"app, just now", 0, app, time.Second, true},
+		{"app, a while ago", 0, app, appTitleTime, false},
+		{"app, clock set back since", 0, app, -time.Hour, false},
+		{"not the app, no wsl.exe", 0, "", time.Second, false},
+		{"terminal, quiet for long", uint32(os.Getpid()), "", time.Hour, true},
+	}
+	for _, tt := range tests {
+		s := wslSession("aaaa1111", tt.pid)
+		s.AppSession = tt.app
+		if got := distroInUse(s, t0.Add(tt.after)); got != tt.want {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 // Reading a file in WSL starts its distro, so once a session's wsl.exe has gone,
 // or if it was never found, Blip shows what it knows and doesn't touch the file.
 func TestWSLTitleOnlyWhileRunning(t *testing.T) {

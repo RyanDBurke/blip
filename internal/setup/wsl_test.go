@@ -127,6 +127,8 @@ func TestIsWSLHook(t *testing.T) {
 	}{
 		{"Blip's", wslEnv, wslHookArgs(blip, "Ubuntu"), true},
 		{"another folder and distro", wslEnv, wslHookArgs("/c/x/blip.exe", "Debian"), true},
+		{"before #131", wslEnv, []string{"WSLENV=CLAUDE_CODE_ENTRYPOINT", blip, "hook", "--wsl", "Ubuntu"}, true},
+		{"another variable list", wslEnv, []string{"WSLENV=PATH", blip, "hook", "--wsl", "Ubuntu"}, false},
 		{"another program", wslEnv, wslHookArgs("/mnt/c/x/other.exe", "Ubuntu"), false},
 		{"the user's own env hook", wslEnv, []string{"node", "check.js"}, false},
 		{"no arguments", wslEnv, nil, false},
@@ -135,6 +137,40 @@ func TestIsWSLHook(t *testing.T) {
 	for _, tt := range tests {
 		if got := isBlipHook(tt.command, tt.args); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// Hooks from before #131 pass on one variable less. Install replaces them, rather
+// than run Blip twice for each event, and uninstall removes them.
+func TestOldWSLHooks(t *testing.T) {
+	original := mustNormalize(t, `{"model":"opus"}`)
+	for _, uninstall := range []bool{false, true} {
+		ubuntu := distroWith(original)
+		o, out := testOptions(t, "y\n")
+		o.WSL = fakeWSL(map[string]*fakeDistro{"Ubuntu": ubuntu})
+		if err := Install(o); err != nil {
+			t.Fatal(err)
+		}
+		current := ubuntu.files[wslSettings]
+		old := strings.ReplaceAll(current, wslPassOn, wslPassOnOld)
+		if old == current {
+			t.Fatal("the hooks don't pass on any variables")
+		}
+		ubuntu.files[wslSettings] = old
+
+		out.Reset()
+		o.In = strings.NewReader("y\n")
+		o.Now = o.Now.Add(time.Minute)
+		run, want := Install, current
+		if uninstall {
+			run, want = Uninstall, original
+		}
+		if err := run(o); err != nil {
+			t.Fatalf("uninstall %v: %v\n%s", uninstall, err, out)
+		}
+		if got := ubuntu.files[wslSettings]; got != want {
+			t.Errorf("uninstall %v: got\n%s\nwant\n%s", uninstall, got, want)
 		}
 	}
 }
@@ -172,7 +208,7 @@ func TestWSLRoundTrip(t *testing.T) {
 	added := ubuntu.files[wslSettings]
 	checkHooks(t, "WSL", added, true)
 	blip := "/mnt/c" + filepath.ToSlash(o.BlipExe[2:])
-	for _, want := range []string{`"command": "/usr/bin/env"`, `"WSLENV=CLAUDE_CODE_ENTRYPOINT"`, `"` + blip + `"`, `"--wsl"`, `"Ubuntu"`} {
+	for _, want := range []string{`"command": "/usr/bin/env"`, `"WSLENV=CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_HOST_SESSION_ID"`, `"` + blip + `"`, `"--wsl"`, `"Ubuntu"`} {
 		if strings.Count(added, want) < len(Hooks) {
 			t.Errorf("hooks without %s:\n%s", want, added)
 		}

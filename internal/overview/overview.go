@@ -30,6 +30,10 @@ type Entry struct {
 	Updated   time.Time
 	Started   time.Time // when the session's claude.exe started; zero if unknown
 	ClaudePID uint32    // the session's claude.exe (in WSL, its wsl.exe), or 0 if unknown
+
+	// AppSession is the Claude desktop app's ID for the session, or "" if it
+	// isn't in the app.
+	AppSession string
 }
 
 // What the hover popup, the hover text and the menu say with nothing open.
@@ -205,7 +209,7 @@ func (r *Reader) Entries() []Entry {
 	entries := make([]Entry, 0, len(statuses))
 	for _, s := range statuses {
 		entries = append(entries, Entry{ID: s.SessionID, Title: r.title(s), State: state(s),
-			Updated: s.Updated, Started: s.ClaudeStarted, ClaudePID: s.ClaudePID})
+			Updated: s.Updated, Started: s.ClaudeStarted, ClaudePID: s.ClaudePID, AppSession: s.AppSession})
 	}
 	Sort(entries)
 	return entries

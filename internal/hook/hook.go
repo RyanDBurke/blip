@@ -31,6 +31,7 @@ type Deps struct {
 	Entrypoint string                                 // what started Claude Code, e.g. "cli" or "claude-vscode"
 	InWSL      bool                                   // Claude Code is running in WSL
 	Distro     string                                 // the WSL distro's name; "" if unknown
+	AppSession string                                 // the Claude desktop app's ID for the session; "" if it isn't the app's
 }
 
 // DefaultDeps are the real ones, given the arguments after `blip hook`. It
@@ -48,10 +49,21 @@ func DefaultDeps(args []string) (Deps, error) {
 		EnsureTray: EnsureTray,
 		Entrypoint: os.Getenv("CLAUDE_CODE_ENTRYPOINT"),
 	}
+	d.AppSession = appSession(d.Entrypoint, os.Getenv("CLAUDE_CODE_HOST_SESSION_ID"))
 	if d.InWSL, d.Distro = parseArgs(args); d.InWSL {
 		d.FindClaude = FindWSL
 	}
 	return d, nil
+}
+
+// appSession is the desktop app's ID for the session, given what started Claude
+// Code and the ID in its environment. A claude started inside one of the app's
+// sessions may inherit the ID, but isn't that session.
+func appSession(entrypoint, id string) string {
+	if entrypoint != desktopEntrypoint || !session.ValidAppSession(id) {
+		return ""
+	}
+	return id
 }
 
 // parseArgs reads the arguments after `blip hook`: the hooks in a WSL distro
@@ -143,6 +155,7 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 	unknown := prevErr != nil || prev.ClaudePID == 0
 	if action != Delete && (unknown || usesWindow(e) && started.After(prev.ClaudeAt)) {
 		tied = tie(&prev, started, d)
+		prev.AppSession = d.AppSession // even if not tied: in WSL, the app's sessions never are
 	}
 
 	if sameTurn(prev, e) {
@@ -186,6 +199,7 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		ClaudeStarted:  prev.ClaudeStarted,
 		ClaudeAt:       prev.ClaudeAt,
 		WSL:            d.Distro,
+		AppSession:     prev.AppSession,
 		Updated:        started.UTC(),
 		Waiting:        prev.Waiting,
 		Closed:         prev.Closed,

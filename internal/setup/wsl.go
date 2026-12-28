@@ -273,13 +273,15 @@ func (c *wslClaude) sharesFile(settings string) bool {
 }
 
 // wslEnv runs blip.exe for the hooks in WSL. A Windows program only gets the
-// Linux environment variables that WSLENV names; blip hook needs this one, to
-// tell a blank chat in VS Code's panel.
+// Linux environment variables that WSLENV names. blip hook needs the first to
+// tell a blank chat in VS Code's panel or the Claude desktop app, and the second
+// to open the app's session when its dot is clicked.
 //
 // Issue #132: not tested with VS Code's WSL extension
 const (
-	wslEnv    = "/usr/bin/env"
-	wslPassOn = "WSLENV=CLAUDE_CODE_ENTRYPOINT"
+	wslEnv       = "/usr/bin/env"
+	wslPassOnOld = "WSLENV=CLAUDE_CODE_ENTRYPOINT" // before #131
+	wslPassOn    = wslPassOnOld + ":CLAUDE_CODE_HOST_SESSION_ID"
 )
 
 // wslHookArgs are the arguments wslEnv gets in a distro's hooks, given
@@ -291,8 +293,8 @@ func wslHookArgs(blip, distro string) []string {
 // isWSLHook reports whether a hook is one of Blip's in WSL, from any folder and
 // for any distro (one that was renamed or copied has its old name in it).
 func isWSLHook(command string, args []string) bool {
-	return command == wslEnv && len(args) == 5 && args[0] == wslPassOn && isBlipExe(args[1]) &&
-		args[2] == "hook" && args[3] == "--wsl"
+	return command == wslEnv && len(args) == 5 && (args[0] == wslPassOn || args[0] == wslPassOnOld) &&
+		isBlipExe(args[1]) && args[2] == "hook" && args[3] == "--wsl"
 }
 
 // wslChange is a change to a distro's settings file, worked out before the
