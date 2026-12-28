@@ -3,6 +3,7 @@ package overview
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +136,18 @@ func TestReaderStopped(t *testing.T) {
 	icon, tip := r.Current()
 	if icon != art.Stopped || tip != "api: STOPPED\nweb: DONE" {
 		t.Errorf("got %v %q", icon, tip)
+	}
+}
+
+// A list makes its Status column wide enough for these, so none may be missing.
+func TestStatuses(t *testing.T) {
+	all := Statuses()
+	for _, s := range []session.State{session.Ready, session.Working, session.Needs, session.Failed, session.Done, session.Stopped, "unknown"} {
+		if got := (Entry{State: s}).Status(); !slices.Contains(all, got) {
+			t.Errorf("%q (%s) isn't in %q", got, s, all)
+		}
+	}
+	if !slices.Contains(all, Sleeping) || !slices.Contains(all, Closed) {
+		t.Errorf("no %s or %s in %q", Sleeping, Closed, all)
 	}
 }

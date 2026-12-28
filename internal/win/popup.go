@@ -7,8 +7,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// What Blip's own hover popup needs: a small window that never takes the
-// focus, and drawing text, boxes and icons in it.
+// What the session list's window needs: a small window on top of the others, and
+// drawing text, boxes and icons in it.
 
 var (
 	procShellNotifyIconGetRect     = shell32.NewProc("Shell_NotifyIconGetRect")
@@ -23,12 +23,12 @@ var (
 	procReleaseDC                  = user32.NewProc("ReleaseDC")
 	procFillRect                   = user32.NewProc("FillRect")
 	procDrawIconEx                 = user32.NewProc("DrawIconEx")
+	procDrawTextW                  = user32.NewProc("DrawTextW")
 	procCreateFontIndirectW        = gdi32.NewProc("CreateFontIndirectW")
 	procCreateSolidBrush           = gdi32.NewProc("CreateSolidBrush")
 	procSelectObject               = gdi32.NewProc("SelectObject")
 	procSetBkMode                  = gdi32.NewProc("SetBkMode")
 	procSetTextColor               = gdi32.NewProc("SetTextColor")
-	procTextOutW                   = gdi32.NewProc("TextOutW")
 	procGetTextExtentPoint32W      = gdi32.NewProc("GetTextExtentPoint32W")
 )
 
@@ -41,11 +41,14 @@ const (
 	diNormal               = 3
 	hwndTopmost            = ^uintptr(0) // -1
 	dwmCornerRoundSmall    = 3
+	dtSingleLine           = 0x0020
+	dtNoPrefix             = 0x0800 // "&" is just a character
+	dtEndEllipsis          = 0x8000
 
 	wsPopup        = 0x80000000
 	wsExTopmost    = 0x00000008
 	wsExToolWindow = 0x00000080 // not in Alt+Tab or the taskbar
-	wsExNoActivate = 0x08000000
+	wsClipChildren = 0x02000000 // drawing it leaves its list box alone
 )
 
 // LOGFONTW describes a font.
@@ -142,12 +145,11 @@ func MenuFont() (windows.Handle, error) {
 	return windows.Handle(f), nil
 }
 
-// CreateHoverWindow makes a hidden window of a registered class for a popup:
-// on top of everything, with small rounded corners (Windows 11), and never
-// taking the focus.
-func CreateHoverWindow(className *uint16, instance windows.Handle) (windows.HWND, error) {
-	hwnd, err := CreateWindowEx(wsExTopmost|wsExToolWindow|wsExNoActivate, className, nil,
-		wsPopup, 0, 0, 0, 0, 0, 0, instance)
+// CreateListWindow makes a hidden window of a registered class for a popup: on
+// top of everything, with small rounded corners (Windows 11).
+func CreateListWindow(className *uint16, instance windows.Handle) (windows.HWND, error) {
+	hwnd, err := CreateWindowEx(wsExTopmost|wsExToolWindow, className, nil,
+		wsPopup|wsClipChildren, 0, 0, 0, 0, 0, 0, instance)
 	if err != nil {
 		return 0, err
 	}
@@ -215,23 +217,26 @@ func (c Canvas) TextSize(s string) (w, h int) {
 	return int(size.W), int(size.H)
 }
 
-// Text writes s with its top left corner at x, y.
-func (c Canvas) Text(x, y int, s string, col color.NRGBA) {
+// Text writes s with its top left corner at x, y, cut short with "…" if it's
+// more than w wide.
+func (c Canvas) Text(x, y, w int, s string, col color.NRGBA) {
 	u := utf16Of(s)
 	if len(u) == 0 {
 		return
 	}
 	procSetTextColor.Call(uintptr(c.hdc), colorRef(col))
-	procTextOutW.Call(uintptr(c.hdc), uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)))
+	r := windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: 1 << 15} // one line; the height doesn't matter
+	procDrawTextW.Call(uintptr(c.hdc), uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)), uintptr(unsafe.Pointer(&r)),
+		dtSingleLine|dtNoPrefix|dtEndEllipsis)
 }
 
-// Fill paints a w×h box from the window's top left corner.
-func (c Canvas) Fill(w, h int, col color.NRGBA) {
+// Fill paints a w×h box with its top left corner at x, y.
+func (c Canvas) Fill(x, y, w, h int, col color.NRGBA) {
 	brush, _, _ := procCreateSolidBrush.Call(colorRef(col))
 	if brush == 0 {
 		return
 	}
-	r := windows.Rect{Right: int32(w), Bottom: int32(h)}
+	r := windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: int32(y + h)}
 	procFillRect.Call(uintptr(c.hdc), uintptr(unsafe.Pointer(&r)), brush)
 	procDeleteObject.Call(brush)
 }

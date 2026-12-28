@@ -40,18 +40,14 @@ var blinkDots = map[setup.Color]art.State{
 	setup.Green:  art.Done,
 }
 
-// maxMenuSessions is how many sessions a menu lists before "+N more", so that it
-// fits the screen with Blip's settings below them.
-const maxMenuSessions = 15
-
-// maxMenuTitle is how many characters of a title a menu or the popup shows.
+// maxMenuTitle is how many characters of a title a menu or the session list shows.
 const maxMenuTitle = 60
 
 // Issue #57: important and untested
 
 // leftClick opens what icon i shows: if it's one session, its window comes to
-// the front; if several, a menu asks which. If none (Blip is asleep), the full
-// menu shows.
+// the front; if several, the session list asks which. If none (Blip is asleep),
+// the full menu shows.
 func leftClick(i int) {
 	refresh() // so the icon's sessions are current
 	if i < 0 || i >= len(state.slots) || !state.slots[i].view.Shown {
@@ -60,23 +56,34 @@ func leftClick(i int) {
 	entries := state.slots[i].view.Entries
 	switch len(entries) {
 	case 0:
+		closeList()
 		fullMenu()
 	case 1:
+		closeList()
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
 		win.SetForegroundWindow(state.hwnd)
 		focusSession(entries[0])
 	default:
-		dots := newMenuDots()
-		defer dots.destroy() // runs after DestroyMenu
-		menu, err := win.CreatePopupMenu()
-		if err != nil {
-			return
+		if err := openList(i, true); err != nil {
+			logfile.Printf("session list: %v; using a menu", err)
+			sessionMenu(entries)
 		}
-		defer win.DestroyMenu(menu)
-		addSessions(menu, entries, dots)
-		pick(menu, entries)
 	}
+}
+
+// sessionMenu asks which session to open with a Windows menu, for when the
+// session list can't be shown.
+func sessionMenu(entries []overview.Entry) {
+	dots := newMenuDots()
+	defer dots.destroy() // runs after DestroyMenu
+	menu, err := win.CreatePopupMenu()
+	if err != nil {
+		return
+	}
+	defer win.DestroyMenu(menu)
+	addSessions(menu, entries, dots)
+	pick(menu, entries)
 }
 
 // fullMenu is the right-click menu: every session, then Blip's commands.
@@ -206,8 +213,7 @@ func setIconPerSession(on bool) {
 }
 
 // addSessions lists the sessions under Sessions and Status headings, each with
-// its dot, up to maxMenuSessions. A session whose claude.exe isn't known can't be
-// opened, so it's shown grayed out.
+// its dot, up to maxSessions. One that can't be opened is grayed out.
 func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) {
 	// Windows menus have no real headings: a grayed item stands in. Text after a
 	// tab goes in a second column.
@@ -218,7 +224,7 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 	entries, more := listed(entries)
 	for i, e := range entries {
 		flags := uint32(win.MF_STRING)
-		if e.ClaudePID == 0 {
+		if !canOpen(e) {
 			flags |= win.MF_GRAYED
 		}
 		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(shortTitle(e))+"\t"+e.Status())
@@ -232,7 +238,7 @@ func addSessions(menu windows.Handle, entries []overview.Entry, dots *menuDots) 
 // listed is the sessions a menu has room for, the most urgent, and how many
 // more there are.
 func listed(entries []overview.Entry) (shown []overview.Entry, more int) {
-	n := min(len(entries), maxMenuSessions)
+	n := min(len(entries), maxSessions)
 	return entries[:n], len(entries) - n
 }
 
@@ -267,7 +273,7 @@ func focusSession(e overview.Entry) {
 	}
 }
 
-// shortTitle is a session's title, cut to fit a menu or the hover popup.
+// shortTitle is a session's title, cut to fit a menu or the session list.
 func shortTitle(e overview.Entry) string {
 	if r := []rune(e.Title); len(r) > maxMenuTitle {
 		return string(r[:maxMenuTitle-1]) + "…"

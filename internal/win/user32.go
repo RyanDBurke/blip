@@ -59,7 +59,7 @@ func RegisterClassEx(wc *WNDCLASSEXW) (uint16, error) {
 	return uint16(r), nil
 }
 
-// CreateWindowEx creates a window: the hidden one, and the hover popup.
+// CreateWindowEx creates a window: the hidden one, and the session list's.
 func CreateWindowEx(exStyle uint32, className, title *uint16, style uint32,
 	x, y, w, h int32, parent windows.HWND, menu, instance windows.Handle) (windows.HWND, error) {
 	r, _, err := procCreateWindowExW.Call(

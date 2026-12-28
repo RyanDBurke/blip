@@ -26,6 +26,23 @@ const (
 	WM_COMMAND       = 0x0111
 	WM_TIMER         = 0x0113
 	WM_APP           = 0x8000
+
+	// What the session list handles.
+	WM_ACTIVATE      = 0x0006
+	WM_MOUSEACTIVATE = 0x0021
+	WM_DRAWITEM      = 0x002B
+	WM_KEYDOWN       = 0x0100
+	WM_MOUSEMOVE     = 0x0200
+	WM_LBUTTONDOWN   = 0x0201
+	WM_LBUTTONUP     = 0x0202
+	WM_LBUTTONDBLCLK = 0x0203
+	WM_MOUSELEAVE    = 0x02A3
+
+	WA_INACTIVE   = 0 // WM_ACTIVATE: another window is active now
+	MA_NOACTIVATE = 3 // answers WM_MOUSEACTIVATE: take the click, not the focus
+	VK_RETURN     = 0x0D
+	VK_ESCAPE     = 0x1B
+	KF_REPEAT     = 1 << 30 // WM_KEYDOWN's lParam: the key was already down
 )
 
 // Shell_NotifyIcon messages and flags.
