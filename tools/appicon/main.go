@@ -8,8 +8,12 @@
 // built into blip-tray, which draws nothing itself. The README's dots are the
 // 48 px ones.
 //
-// The program icon is Blip's art with no dot, at every size Windows asks for,
-// enlarged by whole pixels so pixel art stays sharp instead of blurring.
+// The program icon is Blip with a white outline and no dot, so his black coat
+// shows on dark backgrounds. It's made at every size Windows asks for, enlarged
+// by whole pixels so pixel art stays sharp instead of blurring. There are two
+// pieces of art, because one can't fill every size that way: a small one for
+// 16, 32, 48 and 64 px (assets/icons/16/blip-outline.png), and one with more
+// detail for the rest (assets/icons/24/blip-outline.png).
 //
 // The README's animated Blip (docs/readme-images/blip-*.gif) is
 // assets/icons/24/blip-outline.png (Blip with a 1 px white outline) with a
@@ -53,19 +57,19 @@ import (
 
 // sizes are the icon sizes Explorer, the taskbar and Task Manager use from
 // 100% to 300% scaling.
-var sizes = []int{16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
+var sizes = []int{16, 20, 24, 28, 32, 40, 48, 64, 96, 128, 256}
 
 var (
 	// dotsDir holds the dots and ticks built into blip-tray (package assets).
 	dotsDir = filepath.Join("assets", "icons", "dot")
 
-	// blip is Blip's 24×24 art, with no dot.
-	//
-	// Issue #63: use the outlined art for the program icon
-	blip = filepath.Join("assets", "icons", "24", "blip.png")
-
-	// outlined is Blip with a 1 px white outline, drawn for the README.
+	// outlined is Blip with a 1 px white outline, 18×18 in a 24×24 picture. The
+	// README's animated Blip and most sizes of the program icon use it.
 	outlined = filepath.Join("assets", "icons", "24", "blip-outline.png")
+
+	// outlinedSmall is Blip with a 1 px white outline, 16×16 in all: his face
+	// has two fewer rows and columns, to make room.
+	outlinedSmall = filepath.Join("assets", "icons", "16", "blip-outline.png")
 
 	// readmeDir holds the README's own pictures, committed with the repo.
 	readmeDir = filepath.Join("docs", "readme-images")
@@ -116,23 +120,46 @@ func writeDots() error {
 	return nil
 }
 
-// writeIcon writes the program icon: Blip at each of sizes.
-func writeIcon(out string) error {
-	src, err := os.ReadFile(blip)
+// iconPicture draws the program icon at one size, from Blip's two pieces of art.
+func iconPicture(full, small *image.NRGBA, size int) *image.NRGBA {
+	switch size {
+	case 16, 32, 48, 64:
+		// The full art is 18 px wide, so here it would blur (at 16 px) or leave
+		// Blip much smaller than the icon: 18 px wide at 32, and 36 at 48.
+		return fit(trim(small), size)
+	}
+	return fit(trim(full), size)
+}
+
+// readArt reads a picture of Blip.
+func readArt(path string) (*image.NRGBA, error) {
+	src, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	img, err := art.Decode(src)
 	if err != nil {
-		return fmt.Errorf("%s: %w", blip, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	img = trim(img)
+	return img, nil
+}
+
+// writeIcon writes the program icon: Blip at each of sizes.
+func writeIcon(out string) error {
+	full, err := readArt(outlined)
+	if err != nil {
+		return err
+	}
+	small, err := readArt(outlinedSmall)
+	if err != nil {
+		return err
+	}
 
 	// One PNG per size.
 	var images [][]byte
 	for _, size := range sizes {
 		var b bytes.Buffer
-		if err := png.Encode(&b, fit(img, size)); err != nil {
+		if err := png.Encode(&b, iconPicture(full, small, size)); err != nil {
 			return fmt.Errorf("encode %d px: %w", size, err)
 		}
 		images = append(images, b.Bytes())

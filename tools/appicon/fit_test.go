@@ -9,9 +9,11 @@ import (
 	"github.com/RyanDBurke/blip/internal/art"
 )
 
+// blipArt is Blip without an outline: the original that both outlined pictures
+// come from.
 func blipArt(t *testing.T) *image.NRGBA {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("..", "..", blip))
+	src, err := os.ReadFile(filepath.Join("..", "..", "assets", "icons", "24", "blip.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
