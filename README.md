@@ -20,6 +20,15 @@
   See what every agent is doing, right from your Windows taskbar.
 </p>
 
+<p align="center">
+  <img src="docs/readme-images/app-powershell.png" width="70" alt="Works in PowerShell" title="PowerShell">
+  <img src="docs/readme-images/app-command-prompt.png" width="70" alt="Works in Command Prompt" title="Command Prompt">
+  <img src="docs/readme-images/app-git-bash.png" width="70" alt="Works in Git Bash" title="Git Bash">
+  <img src="docs/readme-images/app-wsl.png" width="70" alt="Works in WSL" title="WSL">
+  <img src="docs/readme-images/app-vscode.png" width="70" alt="Works in VS Code" title="VS Code">
+  <img src="docs/readme-images/app-claude-desktop.png" width="70" alt="Works in the Claude desktop app" title="Claude desktop app">
+</p>
+
 <br>
 
 <table align="center">
@@ -33,17 +42,6 @@
 <p align="center">
   <img src="docs/readme-images/showcase.gif" width="800" alt="Someone reads a web page while two Claude Code sessions work, each with its own yellow dot in the taskbar. A legend explains the colors: red needs your input, yellow is thinking, green is done. One dot turns red: hovering over it shows the session's name and that it needs your input, and clicking it opens that session's tab in the terminal. It ends with Blip, his tagline and the apps he works in: PowerShell, Command Prompt, Git Bash, WSL, VS Code and the Claude desktop app.">
 </p>
-
-<table align="center">
-  <tr>
-    <td align="center"><img src="docs/readme-images/app-powershell.png" width="56" alt="PowerShell icon"><br>PowerShell</td>
-    <td align="center"><img src="docs/readme-images/app-command-prompt.png" width="56" alt="Command Prompt icon"><br>Command Prompt</td>
-    <td align="center"><img src="docs/readme-images/app-git-bash.png" width="56" alt="Git Bash icon"><br>Git Bash</td>
-    <td align="center"><img src="docs/readme-images/app-wsl.png" width="56" alt="WSL icon"><br>WSL</td>
-    <td align="center"><img src="docs/readme-images/app-vscode.png" width="56" alt="VS Code icon"><br>VS Code</td>
-    <td align="center"><img src="docs/readme-images/app-claude-desktop.png" width="56" alt="Claude desktop icon"><br>Claude desktop</td>
-  </tr>
-</table>
 
 ## Table of contents
 
