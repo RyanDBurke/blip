@@ -20,6 +20,15 @@
   See what every agent is doing, right from your Windows taskbar.
 </p>
 
+<p align="center">
+  <img src="docs/readme-images/works-in-powershell.png" width="104" alt="Works in PowerShell">
+  <img src="docs/readme-images/works-in-command-prompt.png" width="104" alt="Works in Command Prompt">
+  <img src="docs/readme-images/works-in-git-bash.png" width="104" alt="Works in Git Bash">
+  <img src="docs/readme-images/works-in-wsl.png" width="104" alt="Works in WSL">
+  <img src="docs/readme-images/works-in-vscode.png" width="104" alt="Works in VS Code">
+  <img src="docs/readme-images/works-in-claude-desktop.png" width="104" alt="Works in the Claude desktop app">
+</p>
+
 <br>
 
 <table align="center">
@@ -31,7 +40,7 @@
 </table>
 
 <p align="center">
-  <img src="docs/readme-images/showcase.gif" width="800" alt="Someone reads a web page while two Claude Code sessions work, each with its own yellow dot in the taskbar. A legend explains the colors: red needs your input, yellow is thinking, green is done. One dot turns red, and clicking it opens that session's tab in the terminal. It ends with Blip, his tagline and the apps he works in: PowerShell, Command Prompt, Git Bash and VS Code.">
+  <img src="docs/readme-images/showcase.gif" width="800" alt="Someone reads a web page while two Claude Code sessions work, each with its own yellow dot in the taskbar. A legend explains the colors: red needs your input, yellow is thinking, green is done. One dot turns red: hovering over it shows the session's name and that it needs your input, and clicking it opens that session's tab in the terminal. It ends with Blip, his tagline and the apps he works in: PowerShell, Command Prompt, Git Bash, WSL, VS Code and the Claude desktop app.">
 </p>
 
 ## Table of contents
