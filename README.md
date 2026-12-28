@@ -21,12 +21,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme-images/app-powershell.png" width="70" alt="Works in PowerShell" title="PowerShell">
-  <img src="docs/readme-images/app-command-prompt.png" width="70" alt="Works in Command Prompt" title="Command Prompt">
-  <img src="docs/readme-images/app-git-bash.png" width="70" alt="Works in Git Bash" title="Git Bash">
-  <img src="docs/readme-images/app-wsl.png" width="70" alt="Works in WSL" title="WSL">
-  <img src="docs/readme-images/app-vscode.png" width="70" alt="Works in VS Code" title="VS Code">
-  <img src="docs/readme-images/app-claude-desktop.png" width="70" alt="Works in the Claude desktop app" title="Claude desktop app">
+  <img src="docs/readme-images/works-in-powershell.png" width="104" alt="Works in PowerShell">
+  <img src="docs/readme-images/works-in-command-prompt.png" width="104" alt="Works in Command Prompt">
+  <img src="docs/readme-images/works-in-git-bash.png" width="104" alt="Works in Git Bash">
+  <img src="docs/readme-images/works-in-wsl.png" width="104" alt="Works in WSL">
+  <img src="docs/readme-images/works-in-vscode.png" width="104" alt="Works in VS Code">
+  <img src="docs/readme-images/works-in-claude-desktop.png" width="104" alt="Works in the Claude desktop app">
 </p>
 
 <br>
