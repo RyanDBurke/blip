@@ -59,7 +59,8 @@ blip/
 │   └── win/             Windows API declarations missing from x/sys/windows
 ├── assets/              package assets: embeds icons/dot/ for any package to use
 │   ├── icons/dot/       the tray's and menus' dots and ticks, a folder per size (see Making the art)
-│   └── icons/24/        blip.png (program icon); blip-outline.png (README)
+│   ├── icons/16/        blip-outline.png: a small outlined Blip, for the program icon
+│   └── icons/24/        blip-outline.png (program icon and README); blip.png, the original without an outline, which both outlined ones come from
 ├── tools/appicon/        developer tool: draws the dots and ticks in assets/icons/dot/, the program icon → .syso files in cmd/*/, and the README's animated Blip (see Making the art)
 ├── docs/
 ├── build.ps1            local build and install
@@ -272,7 +273,9 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
 - `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). These are the same checks CI runs.
 - Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
-- **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (the art at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`.
+- **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (outlined Blip at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`.
+  - **The white outline** is there because his coat is nearly the color of a dark window, so without it only his markings show (#63).
+  - **Two pieces of art:** pixel art stays sharp only when it's enlarged by whole numbers, and the 18 px wide Blip in `icons/24/blip-outline.png` would blur at 16 px and fill little more than half of 32 px. So 16, 32, 48 and 64 px use `icons/16/blip-outline.png`, 16 px wide with a slightly smaller face, and the other sizes use the first, which has more detail.
 - The version is `git describe --tags --always --dirty`, stamped into both programs with `-X main.version=...`.
 - Releases are built by GitHub Actions, not by hand.
 
@@ -281,9 +284,9 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 Blip draws no art while it runs: every dot and tick is a committed PNG in `assets/icons/dot/<size>/`, 102 at each of 12 sizes (`art.Sizes`).
 
 - **Names:** the color (`gray`, `green`, `yellow`, `red`), `-dim` for the frame it blinks with, then what it's shown on: `-on-dark` has a light ring, `-on-light` a near-black one. `tick-on-*` is the tick in the menus. Two dots are named front first, such as `green-over-yellow-dim-on-dark`: 43 pairs, every one but a bright and a dim dot of the same color, which never show together.
-- **To change them,** change `tools/appicon` (the colors are at the top of `dot.go`), run the commands in its `main.go`, and commit the results: `assets/icons/dot/`, `docs/readme-images/` and the `.syso` files. A test compares the committed dots with what the tool draws, so CI fails if they don't match.
+- **To change them,** change `tools/appicon` (the colors are at the top of `dot.go`), run the commands in its `main.go`, and commit the results: `assets/icons/dot/`, `docs/readme-images/` and the `.syso` files. Tests compare the committed dots and the icon in the `.syso` files with what the tool draws, so CI fails if they don't match.
 - **The README's dots** are the 48 px ones, shown smaller. It picks with `<picture>`: `-on-dark` for GitHub's dark mode, `-on-light` for light mode. Any new README picture with an outline needs both.
-- **The README's animated Blip** (`docs/readme-images/blip-*.gif`) is also made by the tool: `assets/icons/24/blip-outline.png` (Blip with a 1 px white outline; README only) enlarged by whole pixels, with a green dot in his corner switching between bright and dim, 560 ms each, looping. `blip-light.gif` has the outline recolored near-black. It's written with the standard library's `image/gif`, and fails rather than change the art if the art ever has partly transparent pixels or more than 255 colors, which a GIF can't show.
+- **The README's animated Blip** (`docs/readme-images/blip-*.gif`) is also made by the tool: `assets/icons/24/blip-outline.png` (Blip with a 1 px white outline) enlarged by whole pixels, with a green dot in his corner switching between bright and dim, 560 ms each, looping. `blip-light.gif` has the outline recolored near-black. It's written with the standard library's `image/gif`, and fails rather than change the art if the art ever has partly transparent pixels or more than 255 colors, which a GIF can't show.
 - **`showcase.gif`** isn't made by the tool, so it doesn't change with the art.
 - #111 will decide whether to keep `tools/appicon`.
 
