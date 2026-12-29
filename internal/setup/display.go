@@ -4,6 +4,7 @@ package setup
 
 import (
 	"errors"
+	"image/color"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -127,6 +128,38 @@ func LightTaskbar() bool {
 // and the menu follow. If it can't be read they're light, as Windows assumes.
 func LightApps() bool {
 	return themeSetting("AppsUseLightTheme", true)
+}
+
+// Accent is the user's Windows accent color, in the shade that Windows' own
+// switches have in light or dark apps. If it can't be read, it's the one Windows
+// comes with.
+func Accent(light bool) color.NRGBA {
+	var palette []byte
+	k, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\CurrentVersion\Explorer\Accent`, registry.QUERY_VALUE)
+	if err == nil {
+		defer k.Close()
+		palette, _, _ = k.GetBinaryValue("AccentPalette")
+	}
+	return accentFrom(palette, light)
+}
+
+// accentFrom takes the shade from AccentPalette: 8 colors of 4 bytes (red,
+// green, blue and one that isn't used), from the lightest to the darkest, with
+// the accent color itself fourth. The last one is something else.
+func accentFrom(palette []byte, light bool) color.NRGBA {
+	shade := 1 // two lighter
+	if light {
+		shade = 4 // one darker
+	}
+	if len(palette) != 32 {
+		if light {
+			return color.NRGBA{0x00, 0x67, 0xC0, 0xFF}
+		}
+		return color.NRGBA{0x4C, 0xC2, 0xFF, 0xFF}
+	}
+	c := palette[shade*4:]
+	return color.NRGBA{c[0], c[1], c[2], 0xFF}
 }
 
 // themeSetting reads one of Windows' light or dark settings, or returns

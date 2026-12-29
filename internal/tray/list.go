@@ -161,6 +161,32 @@ func colors(light bool) listColors {
 	}
 }
 
+// contrast is how well two colors stand out from each other, from 1 to 21, as
+// the web's accessibility guidelines (WCAG) work it out.
+func contrast(a, b color.NRGBA) float64 {
+	light := func(c color.NRGBA) float64 {
+		part := func(v uint8) float64 {
+			f := float64(v) / 255
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		return 0.2126*part(c.R) + 0.7152*part(c.G) + 0.0722*part(c.B)
+	}
+	x, y := light(a), light(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+
+// switchOn is the color of a switch that's on: the accent color, unless it
+// would hardly show on a row. Then it's the text's.
+func (p listColors) switchOn(accent color.NRGBA) color.NRGBA {
+	if min(contrast(accent, p.back), contrast(accent, p.mark)) < 3 {
+		return p.text
+	}
+	return accent
+}
+
 // status is the color of a row's status: its dot's, or gray if the row is
 // grayed.
 func (p listColors) status(r listRow) color.NRGBA {

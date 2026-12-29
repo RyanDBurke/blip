@@ -3,7 +3,6 @@ package tray
 import (
 	"fmt"
 	"image/color"
-	"math"
 	"slices"
 	"testing"
 
@@ -138,23 +137,6 @@ func TestListFits1080p(t *testing.T) {
 	if got := rowsThatFit(maxSessions, space, at150(listRowMin), 2*at150(listTop)); got != maxSessions {
 		t.Errorf("%d rows, want %d", got, maxSessions)
 	}
-}
-
-// contrast is how well two colors stand out from each other, from 1 to 21, as
-// the web's accessibility guidelines (WCAG) work it out.
-func contrast(a, b color.NRGBA) float64 {
-	light := func(c color.NRGBA) float64 {
-		part := func(v uint8) float64 {
-			f := float64(v) / 255
-			if f <= 0.04045 {
-				return f / 12.92
-			}
-			return math.Pow((f+0.055)/1.055, 2.4)
-		}
-		return 0.2126*part(c.R) + 0.7152*part(c.G) + 0.0722*part(c.B)
-	}
-	x, y := light(a), light(b)
-	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
 func TestListColorsReadable(t *testing.T) {
@@ -367,6 +349,24 @@ func TestKeepOpen(t *testing.T) {
 	} {
 		if got := keepOpen(tt.mouse, tt.icon, tt.list); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A switch that's on has the accent color, if that shows up on every row.
+func TestSwitchOn(t *testing.T) {
+	blue, paleBlue := color.NRGBA{0x00, 0x67, 0xC0, 0xFF}, color.NRGBA{0x4C, 0xC2, 0xFF, 0xFF}
+	for _, tt := range []struct {
+		light        bool
+		accent, want color.NRGBA
+	}{
+		{false, paleBlue, paleBlue},
+		{true, blue, blue},
+		{false, blue, colors(false).text},
+		{true, paleBlue, colors(true).text},
+	} {
+		if got := colors(tt.light).switchOn(tt.accent); got != tt.want {
+			t.Errorf("light %v, accent %v: %v, want %v", tt.light, tt.accent, got, tt.want)
 		}
 	}
 }

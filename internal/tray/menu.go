@@ -387,7 +387,7 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 		x, y, margin := width-scaled(listPad)-w, top+(list.rowHeight-h)/2, (h-knob)/2
 		fill, edge, knobColor, knobX := back, pal.control, pal.control, x+margin
 		if r.on {
-			fill, edge, knobColor, knobX = pal.text, pal.text, back, x+w-margin-knob
+			fill, edge, knobColor, knobX = list.on, list.on, back, x+w-margin-knob
 		}
 		drawBox(c, x, y, w, h, h/2, fill, edge, back)
 		drawBox(c, knobX, y+margin, knob, knob, knob/2, knobColor, knobColor, fill)

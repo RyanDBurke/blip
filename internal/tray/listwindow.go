@@ -88,6 +88,7 @@ var list struct {
 	zoom   zooming
 	dpi    int // the scaling it's drawn at: both together
 	light  bool
+	on     color.NRGBA // switches that are on
 	font   windows.Handle
 	dots   map[art.State]windows.Handle
 	mark   []byte // the highlight, as pixels
@@ -200,6 +201,7 @@ func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) erro
 	list.mouse, _ = win.GetCursorPos()
 	list.stuck = 0
 	list.light = setup.LightApps()
+	list.on = colors(list.light).switchOn(setup.Accent(list.light))
 	list.screen = screenDPI()
 	if err := fitList(); err != nil {
 		return err
