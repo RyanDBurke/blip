@@ -18,7 +18,8 @@ import (
 // settings below them, in the same window (listwindow.go). This file has its
 // settings, and what clicking an icon does.
 
-// blinkLabels names each color under Blinking dots by the states it stands for.
+// blinkLabels names each color under Blinking dots by the states it stands for,
+// for screen readers and the log.
 var blinkLabels = map[setup.Color]string{
 	setup.Red:    "Needs your input or API error",
 	setup.Yellow: "Thinking",
@@ -368,12 +369,6 @@ func settingWidth(c win.Canvas, r listRow) int {
 	case exitRow:
 		return needed + title
 	case blinkRow, zoomRow:
-		if r.kind == blinkRow {
-			for _, l := range blinkLabels {
-				w, _ := c.TextSize(l)
-				title = max(title, w)
-			}
-		}
 		first := controls(r.kind, 0)[0] // left of 0 by the controls and the margin
 		return scaled(listPad) + title + scaled(listColGap) - first.x
 	}
@@ -384,11 +379,7 @@ func settingWidth(c win.Canvas, r listRow) int {
 // at top and has the color back.
 func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 	pal, width := colors(list.light), listWidth()
-	title := r.title
-	if r.kind == blinkRow && r.part > 0 {
-		title = blinkLabels[setup.Colors[r.part-1]] // says what the dot stands for
-	}
-	c.Text(scaled(listPad), textTop(top), width-2*scaled(listPad), title, pal.text)
+	c.Text(scaled(listPad), textTop(top), width-2*scaled(listPad), r.title, pal.text)
 
 	switch r.kind {
 	case perSessionRow, startupRow:
