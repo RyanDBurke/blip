@@ -17,6 +17,51 @@ const (
 	singleIconValue = "SingleIcon"
 )
 
+// zoomValue is the zoom in percent, or missing at 100%.
+const zoomValue = "Zoom"
+
+// Zooms are the sizes the user can pick for the session list and the menu, in
+// percent, on top of Windows' own scaling.
+var Zooms = []int{100, 125, 150, 175, 200}
+
+// Zoom is the one the user picked.
+func Zoom() int {
+	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
+	if err != nil {
+		return 100
+	}
+	defer k.Close()
+	v, _, err := k.GetIntegerValue(zoomValue)
+	if err != nil {
+		return 100
+	}
+	return realZoom(v)
+}
+
+// realZoom is v if it's one of Zooms, or else 100: the registry could say
+// anything.
+func realZoom(v uint64) int {
+	for _, z := range Zooms {
+		if uint64(z) == v {
+			return z
+		}
+	}
+	return 100
+}
+
+// SetZoom remembers one of Zooms.
+func SetZoom(percent int) error {
+	if percent == 100 {
+		return setFlag(zoomValue, false)
+	}
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, blipKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetDWordValue(zoomValue, uint32(percent))
+}
+
 // IconPerSession reports whether the tray shows an icon for each session
 // (the default) rather than one for all of them.
 func IconPerSession() bool {

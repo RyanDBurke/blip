@@ -70,6 +70,7 @@ var state struct {
 	dpi        int                  // and for this display scaling: 96 is 100%
 	perSession bool                 // an icon per session, not one for all
 	blink      map[setup.Color]bool // which dot colors blink
+	zoom       int                  // the zoom the user picked, in percent
 	slots      [maxIcons]slot
 	frame      int  // which frame blinking dots show; shared, so they blink together
 	pulsing    bool // the pulse timer is running
@@ -130,6 +131,7 @@ func Run(src Source) error {
 	state.hwnd, state.src = hwnd, src
 	state.exe, _ = os.Executable()
 	state.perSession = setup.IconPerSession()
+	state.zoom = setup.Zoom()
 	state.blink = map[setup.Color]bool{}
 	for _, c := range setup.Colors {
 		state.blink[c] = setup.Blinks(c)

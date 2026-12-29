@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"strings"
@@ -39,6 +40,7 @@ type settings struct {
 	perSession bool
 	startup    bool
 	blink      blinking
+	zoom       zooming
 }
 
 // blinking says which dot colors blink, by setup.Color.
@@ -50,13 +52,14 @@ func settingRows(s settings) []listRow {
 		{kind: perSessionRow, title: "One icon per session", on: s.perSession, line: true},
 		{kind: startupRow, title: "Start with Windows", on: s.startup},
 		{kind: blinkRow, title: "Blinking dots", blink: s.blink},
+		{kind: zoomRow, title: "Zoom", zoom: s.zoom},
 		{kind: exitRow, title: "Exit", line: true},
 	}
 }
 
 // currentSettings is the settings as they are now.
 func currentSettings() settings {
-	s := settings{perSession: state.perSession, startup: setup.StartsWithWindows(state.exe)}
+	s := settings{perSession: state.perSession, startup: setup.StartsWithWindows(state.exe), zoom: list.zoom}
 	for _, c := range setup.Colors {
 		s.blink[c] = state.blink[c]
 	}
@@ -132,6 +135,13 @@ func activate(i int) {
 		if r.part > 0 {
 			c := setup.Colors[r.part-1]
 			setBlinks(c, !state.blink[c])
+		}
+	case zoomRow:
+		switch r.part {
+		case zoomOut:
+			changeZoom(-1)
+		case zoomIn:
+			changeZoom(1)
 		}
 	case exitRow:
 		closeList()
@@ -311,10 +321,17 @@ func pinOnce() {
 // controls is where the things to click are in a row that has several, from
 // left to right, in a list of the given width.
 func controls(k rowKind, width int) []span {
-	if k != blinkRow {
+	gap := scaled(controlGap)
+	switch k {
+	case blinkRow:
+	case zoomRow: // − and +, with the zoom between them
+		w := scaled(buttonWidth)
+		in := width - scaled(listPad) - w
+		return []span{{in - 2*gap - scaled(zoomTextWidth) - w, w}, {in, w}}
+	default:
 		return nil
 	}
-	w, gap := scaled(chipWidth), scaled(controlGap)
+	w := scaled(chipWidth)
 	spans := make([]span, len(setup.Colors))
 	x := width - scaled(listPad) - len(spans)*w - (len(spans)-1)*gap
 	for i := range spans {
@@ -323,6 +340,12 @@ func controls(k rowKind, width int) []span {
 	}
 	return spans
 }
+
+// The Zoom row's controls, as controlAt numbers them.
+const (
+	zoomOut = 1
+	zoomIn  = 2
+)
 
 // span is a stretch of a row.
 type span struct{ x, w int }
@@ -344,10 +367,12 @@ func settingWidth(c win.Canvas, r listRow) int {
 	switch r.kind {
 	case exitRow:
 		return needed + title
-	case blinkRow:
-		for _, l := range blinkLabels {
-			w, _ := c.TextSize(l)
-			title = max(title, w)
+	case blinkRow, zoomRow:
+		if r.kind == blinkRow {
+			for _, l := range blinkLabels {
+				w, _ := c.TextSize(l)
+				title = max(title, w)
+			}
 		}
 		first := controls(r.kind, 0)[0] // left of 0 by the controls and the margin
 		return scaled(listPad) + title + scaled(listColGap) - first.x
@@ -389,6 +414,35 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 			drawBox(c, s.x, y, s.w, h, scaled(listRound), fill, edge, back)
 			c.Icon(s.x+(s.w-dot)/2, top+(list.rowHeight-dot)/2, dot, listDot(blinkDots[setup.Colors[i]]))
 		}
+	case zoomRow:
+		h := scaled(controlHeight)
+		y := top + (list.rowHeight-h)/2
+		buttons := controls(r.kind, width)
+		for i, s := range buttons {
+			fill, edge, sign := back, pal.control, pal.text
+			switch by := 2*i - 1; { // -1 for −, 1 for +
+			case r.zoom.step(by) == r.zoom.now:
+				edge, sign = pal.line, pal.control // can't go further
+			case r.part == i+1:
+				fill = pal.hot
+			}
+			drawBox(c, s.x, y, s.w, h, scaled(listRound), fill, edge, back)
+			drawSign(c, s.x+s.w/2, y+h/2, i+1 == zoomIn, sign)
+		}
+		now := fmt.Sprintf("%d%%", r.zoom.now)
+		w, _ := c.TextSize(now)
+		left, right := buttons[0].x+buttons[0].w, buttons[1].x
+		c.Text((left+right-w)/2, textTop(top), w, now, pal.text)
+	}
+}
+
+// drawSign draws a − or a + with its middle at x, y.
+func drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
+	arm, line := scaled(5), max(1, scaled(1)) // the line is the same on both sides of the middle
+	x, y = x-line/2, y-line/2
+	c.Fill(x-arm, y, 2*arm+line, line, col)
+	if plus {
+		c.Fill(x, y-arm, line, 2*arm+line, col)
 	}
 }
 

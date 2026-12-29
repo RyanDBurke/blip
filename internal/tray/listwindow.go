@@ -55,6 +55,8 @@ const (
 	switchHeight  = 16
 	switchKnob    = 8
 	chipWidth     = 28 // a dot to click
+	buttonWidth   = 26 // − or +
+	zoomTextWidth = 42 // between them
 	controlHeight = 24
 	controlGap    = 4
 )
@@ -73,6 +75,7 @@ var list struct {
 	byMouse bool // opened by hovering with the mouse
 	slot    int  // the icon it's for
 	icon    windows.Rect
+	work    windows.Rect // its screen, less the taskbar
 	rect    windows.Rect
 
 	rows    []listRow
@@ -81,13 +84,22 @@ var list struct {
 	pressed bool             // the mouse button went down in the list
 	away    time.Time        // when the mouse left; zero while it's here
 
-	dpi   int // the display scaling it's drawn at: 96 is 100%
-	light bool
-	font  windows.Handle
-	dots  map[art.State]windows.Handle
-	mark  []byte // the highlight, as pixels
+	screen int // the display scaling: 96 is 100%
+	zoom   zooming
+	dpi    int // the scaling it's drawn at: both together
+	light  bool
+	font   windows.Handle
+	dots   map[art.State]windows.Handle
+	mark   []byte // the highlight, as pixels
 
 	rowHeight, textHeight, titleWidth int
+
+	// stuck is the button of the Zoom row that was just clicked. The menu moves
+	// as it changes size, so until the mouse leaves the place it was clicked at,
+	// it still counts as on that button: another quick click mustn't hit
+	// something else.
+	stuck   int
+	stuckAt win.POINT
 
 	lostSlot int       // the icon of the last list that closed by losing the focus
 	lostAt   time.Time // when it did
@@ -182,20 +194,37 @@ func openList(i int, menu, focus bool) error {
 // showList fills the list with entries, and the settings if it's the menu, and
 // shows it by the icon, without the focus.
 func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) error {
-	list.dpi = screenDPI()
+	list.open, list.menu, list.focused = true, menu, false
+	list.icon, list.work, list.all = icon, work, entries
+	list.byMouse, list.pressed, list.away = mouseIn(icon), false, time.Time{}
+	list.mouse, _ = win.GetCursorPos()
+	list.stuck = 0
+	list.light = setup.LightApps()
+	list.screen = screenDPI()
+	if err := fitList(); err != nil {
+		return err
+	}
+	if list.byMouse {
+		win.SetTimer(list.hwnd, hoverTimer, hoverMs)
+	}
+	return nil
+}
+
+// fitList draws the open list at the zoom the user picked, or the biggest that
+// fits the screen, with a row for each session there's room for.
+func fitList() error {
+	gap := listMargin()
+	list.zoom = chooseZoom(state.zoom, list.screen,
+		int(list.work.Right-list.work.Left)-2*gap, listSpace(list.icon, list.work, gap))
+	list.dpi = list.screen * list.zoom.now / 100
+	freeDrawing()
 	font, err := win.ListFont(list.dpi)
 	if err != nil {
 		return err
 	}
-	// From here on, closeList has something to free.
-	list.open, list.menu, list.focused, list.font = true, menu, false, font
-	list.dots = map[art.State]windows.Handle{}
-	list.light = setup.LightApps()
-	list.icon, list.all = icon, entries
-	list.byMouse, list.pressed, list.away = mouseIn(icon), false, time.Time{}
-	list.mouse, _ = win.GetCursorPos()
+	list.font, list.dots = font, map[art.State]windows.Handle{}
 
-	w, h := layoutList(work, entries)
+	w, h := layoutList(list.work, list.all)
 	pal := colors(list.light)
 	list.mark = roundedBox(w-2*scaled(listMarkPad), list.rowHeight, scaled(listRound), pal.mark, pal.back)
 	rows := make([]win.Row, len(list.rows))
@@ -206,22 +235,23 @@ func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) erro
 		return err
 	}
 	name := "Sessions"
-	if menu {
+	if list.menu {
 		name = "Blip"
 	}
 	win.SetWindowText(list.hwnd, name)
 	win.SetWindowText(windows.HWND(list.box), name)
 
-	x, y := placeList(icon, work, w, h, scaled(listGap))
+	x, y := placeList(list.icon, list.work, w, h, gap)
 	list.rect = windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: int32(y + h)}
 	list.box.Move(0, scaled(listTop), w, h-2*scaled(listTop))
-	if err := win.ShowAt(list.hwnd, x, y, w, h); err != nil {
-		return err
-	}
-	if list.byMouse {
-		win.SetTimer(list.hwnd, hoverTimer, hoverMs)
-	}
-	return nil
+	list.box.Redraw() // moving it doesn't
+	return win.ShowAt(list.hwnd, x, y, w, h)
+}
+
+// listMargin is the space between the list and the taskbar. It doesn't zoom, so
+// the edge of the menu by the taskbar stays put.
+func listMargin() int {
+	return atDPI(listGap, list.screen)
 }
 
 // layoutList makes the rows that fit and works out the sizes of everything,
@@ -250,7 +280,7 @@ func layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
 		}
 	})
 	rest := titleX() + scaled(listColGap) + statusWidth + scaled(listPad)
-	room := int(work.Right-work.Left) - 2*scaled(listGap)
+	room := int(work.Right-work.Left) - 2*listMargin()
 	list.titleWidth = max(list.titleWidth, settingsWidth-rest)
 	list.titleWidth = max(0, min(list.titleWidth, room-rest)) // a longer title ends in "…"
 	list.rowHeight = max(scaled(listRowMin), max(dot, list.textHeight)+scaled(listRowPad))
@@ -259,7 +289,7 @@ func layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
 	for _, r := range below {
 		extra += r.height()
 	}
-	fit := rowsThatFit(len(entries), listSpace(list.icon, work, scaled(listGap)), list.rowHeight, extra)
+	fit := rowsThatFit(len(entries), listSpace(list.icon, work, listMargin()), list.rowHeight, extra)
 	rows, more := newRows(entries, fit)
 	if more > 0 {
 		rows = append(rows, listRow{kind: moreRow, title: overview.More(more), gray: true})
@@ -384,20 +414,46 @@ func rowAt(lParam uintptr) (i, part int) {
 // keyboardMoved highlights the first dot of Blinking dots once the keyboard has
 // moved to that row from row before, as Left and Right go from dot to dot.
 func keyboardMoved(before int) {
-	if i := list.box.Chosen(); i >= 0 && i != before {
-		highlight(i, min(1, len(controls(list.rows[i].kind, listWidth()))))
+	i := list.box.Chosen()
+	if i < 0 || i == before {
+		return
 	}
+	part := 0
+	if list.rows[i].kind == blinkRow {
+		part = 1
+	}
+	highlight(i, part)
 }
 
-// moveAcross moves the keyboard to the control before or after the one it's on.
+// moveAcross answers Left (-1) and Right (1): on Blinking dots they go from dot
+// to dot, and on Zoom they change it.
 func moveAcross(by int) {
 	i := list.box.Chosen()
 	if i < 0 {
 		return
 	}
-	if n := len(controls(list.rows[i].kind, listWidth())); n > 0 {
-		highlight(i, max(1, min(n, list.rows[i].part+by)))
+	switch r := list.rows[i]; r.kind {
+	case blinkRow:
+		highlight(i, max(1, min(len(setup.Colors), r.part+by)))
+	case zoomRow:
+		highlight(i, 0)
+		changeZoom(by)
 	}
+}
+
+// mouseTarget is rowAt, except that it stays on a button of the Zoom row that
+// was just clicked (see list.stuck).
+func mouseTarget(lParam uintptr) (i, part int) {
+	if list.stuck == 0 {
+		return rowAt(lParam)
+	}
+	p, err := win.GetCursorPos()
+	near := int32(atDPI(stuckNear, list.screen))
+	if err != nil || max(p.X-list.stuckAt.X, list.stuckAt.X-p.X) > near || max(p.Y-list.stuckAt.Y, list.stuckAt.Y-p.Y) > near {
+		list.stuck = 0
+		return rowAt(lParam)
+	}
+	return slices.IndexFunc(list.rows, func(r listRow) bool { return r.kind == zoomRow }), list.stuck
 }
 
 // closeList hides the list and frees what it drew with.
@@ -408,11 +464,19 @@ func closeList() {
 	list.open, list.focused = false, false // first: hiding it sends messages here
 	win.KillTimer(list.hwnd, hoverTimer)
 	win.ShowWindow(list.hwnd, windows.SW_HIDE)
-	win.DeleteObject(list.font)
+	freeDrawing()
+	list.menu = false
+}
+
+// freeDrawing frees what the list is drawn with.
+func freeDrawing() {
+	if list.font != 0 {
+		win.DeleteObject(list.font)
+	}
 	for _, h := range list.dots {
 		win.DestroyIcon(h)
 	}
-	list.dots, list.mark, list.menu = nil, nil, false
+	list.font, list.dots, list.mark = 0, nil, nil
 }
 
 // closedByClick reports whether this click on icon i is the one that has just
@@ -467,7 +531,7 @@ func mouseIn(r windows.Rect) bool {
 
 // scaled is a size at 100% scaling in real pixels.
 func scaled(n int) int {
-	return n * list.dpi / 96
+	return atDPI(n, list.dpi)
 }
 
 // listDot is the icon for a state, made the first time it's needed: the dot
@@ -603,7 +667,7 @@ func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 			// list opens under it. That mustn't undo a choice made with the keys.
 			if p, err := win.GetCursorPos(); err == nil && p != list.mouse {
 				list.mouse = p
-				highlight(rowAt(lParam))
+				highlight(mouseTarget(lParam))
 			}
 			win.NotifyMouseLeave(hwnd)
 			return 0
@@ -618,8 +682,12 @@ func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		case win.WM_LBUTTONUP:
 			if list.pressed {
 				list.pressed = false
-				i, part := rowAt(lParam)
+				i, part := mouseTarget(lParam)
 				highlight(i, part)
+				if i >= 0 && list.rows[i].kind == zoomRow && part != list.stuck {
+					list.stuck = part
+					list.stuckAt, _ = win.GetCursorPos()
+				}
 				activate(i)
 			}
 			return 0

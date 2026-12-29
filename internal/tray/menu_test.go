@@ -7,8 +7,9 @@ import (
 )
 
 func TestSettingText(t *testing.T) {
-	s := settings{perSession: true, blink: blinking{setup.Red: true}}
-	want := []string{"One icon per session, on", "Start with Windows, off", "Blinking dots", "Exit"}
+	s := settings{perSession: true, blink: blinking{setup.Red: true}, zoom: zooming{now: 150, most: 200}}
+	want := []string{"One icon per session, on", "Start with Windows, off", "Blinking dots",
+		"Zoom, 150%, Left and Right change it", "Exit"}
 	rows := settingRows(s)
 	for i, r := range rows {
 		if got := r.text(); got != want[i] {

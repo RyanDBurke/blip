@@ -18,3 +18,11 @@ func TestBlinks(t *testing.T) {
 		}
 	}
 }
+
+func TestRealZoom(t *testing.T) {
+	for v, want := range map[uint64]int{0: 100, 80: 100, 100: 100, 125: 125, 130: 100, 200: 200, 400: 100, 1 << 40: 100} {
+		if got := realZoom(v); got != want {
+			t.Errorf("%d in the registry is %d%%, want %d%%", v, got, want)
+		}
+	}
+}

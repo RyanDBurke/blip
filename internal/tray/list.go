@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 
@@ -30,6 +31,7 @@ const (
 	perSessionRow
 	startupRow
 	blinkRow
+	zoomRow
 	exitRow
 )
 
@@ -49,7 +51,8 @@ type listRow struct {
 	// A setting's.
 	on    bool     // the switch is on
 	blink blinking // the dots with an outline
-	part  int      // which of its controls the mouse or keyboard is on, from 1; 0 is none
+	zoom  zooming
+	part  int // which of its controls the mouse or keyboard is on, from 1; 0 is none
 }
 
 // text is the row as screen readers read it.
@@ -70,6 +73,8 @@ func (r listRow) text() string {
 			return r.title
 		}
 		return r.title + ", " + blinkLabels[setup.Colors[r.part-1]] + onOff(r.blink[r.part-1])
+	case zoomRow:
+		return fmt.Sprintf("%s, %d%%, Left and Right change it", r.title, r.zoom.now)
 	}
 	s := r.title + ", " + r.status
 	if r.gray && r.id != "" {
