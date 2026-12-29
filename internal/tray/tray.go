@@ -1,6 +1,6 @@
 // Package tray runs Blip's tray icons: a hidden window, its message loop, the
 // icons themselves (one per session, or one for all of them), their clicks
-// and menus.
+// and the menu.
 package tray
 
 import (
@@ -26,7 +26,7 @@ const ClassName = "BlipTrayWindow"
 
 const (
 	// maxIcons is how many tray icons Blip shows with One icon per session
-	// ticked: one per session up to this, and the last one
+	// on: one per session up to this, and the last one
 	// shows the rest when there are more. Raised from 3 to 5.
 	maxIcons   = 5
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
@@ -67,8 +67,10 @@ var state struct {
 	icons      *art.Icons
 	src        Source
 	lightBar   bool                 // icons are drawn for a light taskbar
+	dpi        int                  // and for this display scaling: 96 is 100%
 	perSession bool                 // an icon per session, not one for all
 	blink      map[setup.Color]bool // which dot colors blink
+	zoom       int                  // the zoom the user picked, in percent
 	slots      [maxIcons]slot
 	frame      int  // which frame blinking dots show; shared, so they blink together
 	pulsing    bool // the pulse timer is running
@@ -82,9 +84,9 @@ var state struct {
 	crashed bool // Abandon was called: only closing still works
 }
 
-// makeIcons builds the icons for the taskbar's color.
+// makeIcons builds the icons for the taskbar's color and scaling.
 func makeIcons() (*art.Icons, error) {
-	return art.NewIcons(win.SmallIconSize(), state.lightBar)
+	return art.NewIcons(win.SmallIconSize(state.dpi), state.lightBar)
 }
 
 // Run shows Blip in the tray, keeps him in step with src, and blocks until the
@@ -96,7 +98,7 @@ func Run(src Source) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	state.lightBar = setup.LightTaskbar()
+	state.lightBar, state.dpi = setup.LightTaskbar(), screenDPI()
 	icons, err := makeIcons()
 	if err != nil {
 		return err
@@ -129,6 +131,7 @@ func Run(src Source) error {
 	state.hwnd, state.src = hwnd, src
 	state.exe, _ = os.Executable()
 	state.perSession = setup.IconPerSession()
+	state.zoom = setup.Zoom()
 	state.blink = map[setup.Color]bool{}
 	for _, c := range setup.Colors {
 		state.blink[c] = setup.Blinks(c)
@@ -170,8 +173,11 @@ func Run(src Source) error {
 }
 
 // refresh asks the source again and brings every icon up to date: which
-// sessions each one shows, and whether it's in the tray at all.
+// sessions each one shows, and whether it's in the tray at all. It runs at least
+// once a second, so it also catches a change to the taskbar that no message
+// told us about.
 func refresh() {
+	followTaskbar()
 	n := 1
 	if state.perSession {
 		n = maxIcons
@@ -346,7 +352,6 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	}
 	// Explorer restarted, and its new tray doesn't have our icons.
 	// (Registered message numbers aren't constants, so this can't be a case.)
-	// Issue #45: redraws for light or dark, but not for a new icon size
 	if state.taskbarCreated != 0 && msg == state.taskbarCreated {
 		for i := range state.slots {
 			state.slots[i].added = false
@@ -367,8 +372,7 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		case win.NIN_KEYSELECT: // Enter/Space
 			leftClick(i)
 		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
-			closeList()
-			fullMenu()
+			openMenu(i)
 		case win.NIN_POPUPOPEN: // the mouse rests on the icon
 			hoverList(i)
 		case win.NIN_POPUPCLOSE:
@@ -391,10 +395,14 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 		}
 		return 0
-	// Issue #45: redraws for light or dark, but not for a new icon size
 	case win.WM_SETTINGCHANGE:
-		// Windows broadcasts this for many settings, among them light or dark.
-		taskbarChanged()
+		// Windows broadcasts this for many settings, among them light or dark
+		// and the display scaling.
+		followTaskbar()
+		return 0
+	case win.WM_DISPLAYCHANGE:
+		closeList() // its icon may be somewhere else now
+		followTaskbar()
 		return 0
 	case win.WM_CLOSE:
 		removeIcons()

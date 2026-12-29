@@ -3,7 +3,6 @@ package tray
 import (
 	"fmt"
 	"image/color"
-	"math"
 	"slices"
 	"testing"
 
@@ -140,26 +139,14 @@ func TestListFits1080p(t *testing.T) {
 	}
 }
 
-// contrast is how well two colors stand out from each other, from 1 to 21, as
-// the web's accessibility guidelines (WCAG) work it out.
-func contrast(a, b color.NRGBA) float64 {
-	light := func(c color.NRGBA) float64 {
-		part := func(v uint8) float64 {
-			f := float64(v) / 255
-			if f <= 0.04045 {
-				return f / 12.92
-			}
-			return math.Pow((f+0.055)/1.055, 2.4)
-		}
-		return 0.2126*part(c.R) + 0.7152*part(c.G) + 0.0722*part(c.B)
-	}
-	x, y := light(a), light(b)
-	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-}
-
 func TestListColorsReadable(t *testing.T) {
 	for _, light := range []bool{false, true} {
 		pal := colors(light)
+		for where, back := range map[string]color.NRGBA{"a row": pal.back, "a highlighted row": pal.mark} {
+			if got := contrast(pal.control, back); got < 3 { // enough for shapes
+				t.Errorf("light %v: a control on %s has a contrast of %.2f, want at least 3", light, where, got)
+			}
+		}
 		for name, col := range map[string]color.NRGBA{
 			"text": pal.text, "gray": pal.gray, "red": pal.red, "yellow": pal.yellow, "green": pal.green,
 		} {
@@ -222,6 +209,29 @@ func TestRoundedBox(t *testing.T) {
 		}
 		if !smooth {
 			t.Errorf("%d%%: the corners are jagged", percent)
+		}
+	}
+}
+
+// A box with an edge has three colors: the background's at the corners, the
+// edge's along the sides and its own in the middle.
+func TestOutlinedBox(t *testing.T) {
+	pal := colors(false)
+	for _, line := range []int{1, 2, 5} {
+		w, h := 28*line, 24*line
+		pix := outlinedBox(w, h, 5*line, line, pal.hot, pal.control, pal.back)
+		at := func(x, y int) color.NRGBA {
+			p := pix[(y*w+x)*4:]
+			return color.NRGBA{R: p[2], G: p[1], B: p[0], A: p[3]}
+		}
+		if at(0, 0) != pal.back || at(w-1, h-1) != pal.back {
+			t.Errorf("%d px edge: the corner is %v, want the background", line, at(0, 0))
+		}
+		if at(w/2, 0) != pal.control || at(w/2, line-1) != pal.control || at(0, h/2) != pal.control {
+			t.Errorf("%d px edge: a side isn't the edge's color", line)
+		}
+		if at(w/2, line) != pal.hot || at(w/2, h/2) != pal.hot {
+			t.Errorf("%d px edge: the inside isn't the box's color", line)
 		}
 	}
 }
@@ -339,6 +349,24 @@ func TestKeepOpen(t *testing.T) {
 	} {
 		if got := keepOpen(tt.mouse, tt.icon, tt.list); got != tt.want {
 			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A switch that's on has the accent color, if that shows up on every row.
+func TestSwitchOn(t *testing.T) {
+	blue, paleBlue := color.NRGBA{0x00, 0x67, 0xC0, 0xFF}, color.NRGBA{0x4C, 0xC2, 0xFF, 0xFF}
+	for _, tt := range []struct {
+		light        bool
+		accent, want color.NRGBA
+	}{
+		{false, paleBlue, paleBlue},
+		{true, blue, blue},
+		{false, blue, colors(false).text},
+		{true, paleBlue, colors(true).text},
+	} {
+		if got := colors(tt.light).switchOn(tt.accent); got != tt.want {
+			t.Errorf("light %v, accent %v: %v, want %v", tt.light, tt.accent, got, tt.want)
 		}
 	}
 }

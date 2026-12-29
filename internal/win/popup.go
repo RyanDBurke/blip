@@ -1,6 +1,7 @@
 package win
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"unsafe"
@@ -8,14 +9,15 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// What the session list's window needs: a small window on top of the others, and
-// drawing text, boxes and icons in it.
+// What the session list's window, which is also the menu's, needs: a small
+// window on top of the others, and drawing text, boxes and icons in it.
 
 var (
 	procShellNotifyIconGetRect     = shell32.NewProc("Shell_NotifyIconGetRect")
 	procSystemParametersInfoForDpi = user32.NewProc("SystemParametersInfoForDpi")
 	procMonitorFromRect            = user32.NewProc("MonitorFromRect")
 	procGetMonitorInfoW            = user32.NewProc("GetMonitorInfoW")
+	procGetDpiForMonitor           = shcore.NewProc("GetDpiForMonitor")
 	procSetWindowPos               = user32.NewProc("SetWindowPos")
 	procInvalidateRect             = user32.NewProc("InvalidateRect")
 	procBeginPaint                 = user32.NewProc("BeginPaint")
@@ -37,6 +39,7 @@ var (
 const (
 	spiGetNonClientMetrics = 0x0029
 	monitorDefaultNearest  = 2
+	mdtEffectiveDPI        = 0
 	swpNoActivate          = 0x0010
 	swpShowWindow          = 0x0040
 	bkTransparent          = 1
@@ -122,23 +125,28 @@ func WorkArea(r windows.Rect) (windows.Rect, error) {
 	return mi.Work, nil
 }
 
-// SystemDPI is the main screen's scaling: 96 at 100%, 144 at 150%.
-func SystemDPI() int {
-	dpi, _, _ := procGetDpiForSystem.Call()
-	if dpi == 0 {
-		return 96
+// ScreenDPI is the main screen's scaling right now: 96 at 100%, 144 at 150%.
+// GetDpiForSystem never changes while a program runs, and neither does
+// GetDpiForWindow for a hidden window, so they'd miss a change.
+func ScreenDPI() (int, error) {
+	corner := windows.Rect{Right: 1, Bottom: 1} // always on the main screen
+	mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&corner)), monitorDefaultNearest)
+	var x, y uint32 // always the same
+	hr, _, _ := procGetDpiForMonitor.Call(mon, mdtEffectiveDPI, uintptr(unsafe.Pointer(&x)), uintptr(unsafe.Pointer(&y)))
+	if hr != 0 {
+		return 0, fmt.Errorf("GetDpiForMonitor: %w", windows.Errno(hr))
 	}
-	return int(dpi)
+	return int(x), nil
 }
 
-// ListFont makes the session list's font: the one Windows uses in menus, a
-// little bigger (13 px instead of 12 at 100% scaling). Free it with
+// ListFont makes the session list's font at a scaling: the one Windows uses in
+// menus, a little bigger (13 px instead of 12 at 100%). Free it with
 // DeleteObject.
-func ListFont() (windows.Handle, error) {
+func ListFont(dpi int) (windows.Handle, error) {
 	m := NONCLIENTMETRICSW{}
 	m.CbSize = uint32(unsafe.Sizeof(m))
 	ok, _, err := procSystemParametersInfoForDpi.Call(spiGetNonClientMetrics, uintptr(m.CbSize),
-		uintptr(unsafe.Pointer(&m)), 0, uintptr(SystemDPI()))
+		uintptr(unsafe.Pointer(&m)), 0, uintptr(dpi))
 	if ok == 0 {
 		return 0, callErr("SystemParametersInfoForDpi", err)
 	}

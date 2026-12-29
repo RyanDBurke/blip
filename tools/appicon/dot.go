@@ -20,8 +20,7 @@ var fills = map[string]color.NRGBA{
 	"red-dim":    {0x7A, 0x1C, 0x1C, 0xFF},
 }
 
-// Ring colors around a dot, which separate it from what's behind it. The menus'
-// ticks use them too.
+// Ring colors around a dot, which separate it from what's behind it.
 var (
 	lightRing = color.NRGBA{0xF5, 0xF5, 0xF5, 0xFF}
 	darkRing  = color.NRGBA{0x10, 0x10, 0x10, 0xFF}
@@ -50,7 +49,6 @@ func dotPictures(size int) map[string]*image.NRGBA {
 				pictures[name+"-over-"+behind+"-on-"+bg.name+".png"] = drawPair(size, fill, back, bg.ring)
 			}
 		}
-		pictures["tick-on-"+bg.name+".png"] = drawTick(size, bg.ring)
 	}
 	return pictures
 }
@@ -159,46 +157,6 @@ func mix(total int, colors ...seen) color.NRGBA {
 		return uint8((sum + covered/2) / covered)
 	}
 	return color.NRGBA{R: ch(r), G: ch(g), B: ch(b), A: uint8((255*covered + total/2) / total)}
-}
-
-// drawTick draws the tick shown beside a menu item that's on.
-func drawTick(size int, c color.NRGBA) *image.NRGBA {
-	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	paintShape(img, size, c, func(x, y float64) bool {
-		const ax, ay, bx, by, cx, cy, half = 3.0, 8.5, 6.0, 11.5, 12.0, 5.0, 0.6
-		return min(distance(x, y, ax, ay, bx, by), distance(x, y, bx, by, cx, cy)) <= half
-	})
-	return img
-}
-
-// paintShape fills the points inside a shape, with smooth edges, in a
-// size×size img. inside takes coordinates in 16ths of the square.
-func paintShape(img *image.NRGBA, size int, c color.NRGBA, inside func(x, y float64) bool) {
-	unit := 16 / float64(size)
-	n := samples
-	for y := range size {
-		for x := range size {
-			hits := 0
-			for sy := range n {
-				for sx := range n {
-					if inside((float64(x)+(float64(sx)+0.5)/float64(n))*unit, (float64(y)+(float64(sy)+0.5)/float64(n))*unit) {
-						hits++
-					}
-				}
-			}
-			if hits > 0 {
-				img.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, uint8(255 * hits / (n * n))})
-			}
-		}
-	}
-}
-
-// distance is how far point p is from the line segment a–b.
-func distance(px, py, ax, ay, bx, by float64) float64 {
-	dx, dy := bx-ax, by-ay
-	t := ((px-ax)*dx + (py-ay)*dy) / (dx*dx + dy*dy)
-	t = max(0, min(1, t))
-	return math.Hypot(px-(ax+t*dx), py-(ay+t*dy))
 }
 
 // cornerSize returns the corner dot's width (it's square) and its ring

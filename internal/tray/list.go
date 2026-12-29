@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 
@@ -8,27 +9,73 @@ import (
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/overview"
+	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// What the session list says, its colors and where it goes, apart from Windows so that it
-// can be tested.
+// What the session list and the menu say, their colors and where they go, apart
+// from Windows so that it can be tested.
 
 // maxSessions is how many sessions a list or menu shows before "+N more", so
 // that it fits the screen, with Blip's settings below them in the menu.
 const maxSessions = 15
 
-// listRow is one session in the list. It stays the same session for as long as
-// the list is open.
+// rowKind is what a row is for.
+type rowKind int
+
+const (
+	sessionRow rowKind = iota
+	moreRow            // "+N more"
+
+	// The menu's settings.
+	perSessionRow
+	startupRow
+	blinkRow
+	zoomRow
+	exitRow
+)
+
+// listRow is a row of the list or the menu: one session, or one of the menu's
+// settings. It stays the same one for as long as the list is open.
 type listRow struct {
-	id            string // session ID, or "" for the row that says there are none
-	title, status string
-	state         art.State // its dot
-	gray          bool      // can't be opened
+	kind  rowKind
+	title string
+	line  bool // there's a line above it
+
+	// A session's.
+	id     string // session ID, or "" for the row that says there are none
+	status string
+	state  art.State // its dot
+	gray   bool      // can't be opened
+
+	// A setting's.
+	on    bool     // the switch is on
+	blink blinking // the dots with an outline
+	zoom  zooming
+	part  int // which of its controls the mouse or keyboard is on, from 1; 0 is none
 }
 
 // text is the row as screen readers read it.
 func (r listRow) text() string {
+	onOff := func(on bool) string {
+		if on {
+			return ", on"
+		}
+		return ", off"
+	}
+	switch r.kind {
+	case moreRow, exitRow:
+		return r.title
+	case perSessionRow, startupRow:
+		return r.title + onOff(r.on)
+	case blinkRow:
+		if r.part == 0 {
+			return r.title
+		}
+		return r.title + ", " + blinkLabels[setup.Colors[r.part-1]] + onOff(r.blink[r.part-1])
+	case zoomRow:
+		return fmt.Sprintf("%s, %d%%, Left and Right change it", r.title, r.zoom.now)
+	}
 	s := r.title + ", " + r.status
 	if r.gray && r.id != "" {
 		s += ", can't be opened"
@@ -48,7 +95,7 @@ func rowFor(e overview.Entry) listRow {
 		state: overview.Overall([]overview.Entry{e}), gray: !canOpen(e)}
 }
 
-// newRows is the rows of a list that's opening, at most limit of them, and how
+// newRows is the session rows of a list that's opening, at most limit of them, and how
 // many more sessions there are.
 func newRows(entries []overview.Entry, limit int) (rows []listRow, more int) {
 	if len(entries) == 0 {
@@ -73,7 +120,7 @@ func updateRows(rows []listRow, all []overview.Entry) []listRow {
 	for i, r := range rows {
 		if e, ok := byID[r.id]; ok {
 			r = rowFor(e)
-		} else if r.id != "" {
+		} else if r.id != "" { // a session, so not a setting
 			r.status, r.state, r.gray = overview.Closed, art.Sleeping, true
 		}
 		updated[i] = r
@@ -82,11 +129,15 @@ func updateRows(rows []listRow, all []overview.Entry) []listRow {
 }
 
 // listColors is what the list draws with. The background and highlight are
-// close to the menus'. The dots' own colors are too faint for text, so the
+// close to those of Windows' menus. The dots' own colors are too faint for text, so the
 // statuses use shades of them that are easy to read, highlighted or not.
 type listColors struct {
 	back, mark, text         color.NRGBA
 	gray, red, yellow, green color.NRGBA
+
+	line    color.NRGBA // between groups of rows
+	control color.NRGBA // outlines, and switches that are off
+	hot     color.NRGBA // the control the mouse or keyboard is on
 }
 
 func colors(light bool) listColors {
@@ -96,6 +147,8 @@ func colors(light bool) listColors {
 			text: color.NRGBA{0x1A, 0x1A, 0x1A, 0xFF}, gray: color.NRGBA{0x66, 0x66, 0x66, 0xFF},
 			red: color.NRGBA{0xB3, 0x26, 0x1E, 0xFF}, yellow: color.NRGBA{0x7A, 0x52, 0x00, 0xFF},
 			green: color.NRGBA{0x0B, 0x6B, 0x35, 0xFF},
+			line:  color.NRGBA{0xDD, 0xDD, 0xDD, 0xFF}, control: color.NRGBA{0x77, 0x77, 0x77, 0xFF},
+			hot: color.NRGBA{0xCC, 0xCC, 0xCC, 0xFF},
 		}
 	}
 	return listColors{
@@ -103,7 +156,35 @@ func colors(light bool) listColors {
 		text: color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}, gray: color.NRGBA{0xB0, 0xB0, 0xB0, 0xFF},
 		red: color.NRGBA{0xFF, 0x8A, 0x80, 0xFF}, yellow: color.NRGBA{0xFF, 0xCF, 0x4D, 0xFF},
 		green: color.NRGBA{0x6F, 0xDC, 0x9A, 0xFF},
+		line:  color.NRGBA{0x44, 0x44, 0x44, 0xFF}, control: color.NRGBA{0x9A, 0x9A, 0x9A, 0xFF},
+		hot: color.NRGBA{0x5E, 0x5E, 0x5E, 0xFF},
 	}
+}
+
+// contrast is how well two colors stand out from each other, from 1 to 21, as
+// the web's accessibility guidelines (WCAG) work it out.
+func contrast(a, b color.NRGBA) float64 {
+	light := func(c color.NRGBA) float64 {
+		part := func(v uint8) float64 {
+			f := float64(v) / 255
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		return 0.2126*part(c.R) + 0.7152*part(c.G) + 0.0722*part(c.B)
+	}
+	x, y := light(a), light(b)
+	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+
+// switchOn is the color of a switch that's on: the accent color, unless it
+// would hardly show on a row. Then it's the text's.
+func (p listColors) switchOn(accent color.NRGBA) color.NRGBA {
+	if min(contrast(accent, p.back), contrast(accent, p.mark)) < 3 {
+		return p.text
+	}
+	return accent
 }
 
 // status is the color of a row's status: its dot's, or gray if the row is
@@ -127,18 +208,30 @@ func (p listColors) status(r listRow) color.NRGBA {
 // Picture. The pixels its edge crosses are a mix of both colors, which makes
 // the corners smooth; Windows' own RoundRect leaves them jagged.
 func roundedBox(w, h, radius int, box, back color.NRGBA) []byte {
-	r := float64(radius)
-	// How far a pixel's middle is into a corner, along one side.
-	into := func(i, size int) float64 {
-		mid := float64(i) + 0.5
-		return max(0, r-mid, mid-(float64(size)-r))
+	return outlinedBox(w, h, radius, 0, box, box, back)
+}
+
+// outlinedBox is roundedBox with an edge of another color, line pixels thick,
+// inside its w×h.
+func outlinedBox(w, h, radius, line int, box, edge, back color.NRGBA) []byte {
+	// covers is how much of a pixel is in the box, less a margin on every side.
+	covers := func(x, y, margin int) float64 {
+		r := float64(radius - margin)
+		// How far the pixel's middle is into a corner, along one side.
+		into := func(i, size int) float64 {
+			mid := float64(i-margin) + 0.5
+			return max(0, r-mid, mid-(float64(size-2*margin)-r))
+		}
+		return max(0, min(1, r+0.5-math.Hypot(into(x, w), into(y, h))))
 	}
 	pix := make([]byte, 0, w*h*4)
 	for y := range h {
 		for x := range w {
-			inside := max(0, min(1, r+0.5-math.Hypot(into(x, w), into(y, h)))) // how much of the pixel the box covers
-			mix := func(a, b uint8) byte { return byte(math.Round(float64(a)*inside + float64(b)*(1-inside))) }
-			pix = append(pix, mix(box.B, back.B), mix(box.G, back.G), mix(box.R, back.R), 0xFF)
+			outer, inner := covers(x, y, 0), covers(x, y, line)
+			mix := func(box, edge, back uint8) byte {
+				return byte(math.Round(float64(box)*inner + float64(edge)*(outer-inner) + float64(back)*(1-outer)))
+			}
+			pix = append(pix, mix(box.B, edge.B, back.B), mix(box.G, edge.G, back.G), mix(box.R, edge.R, back.R), 0xFF)
 		}
 	}
 	return pix

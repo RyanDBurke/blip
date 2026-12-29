@@ -70,24 +70,6 @@ func (d Dots) name(frontDim, backDim bool) string {
 	return name(d.Front, frontDim) + "-over-" + name(d.Back, backDim)
 }
 
-// WithTick is dot with a tick before it, or an empty space if on is false, so
-// it's twice as wide. Windows draws a menu item's picture in place of the item's
-// own tick, so the picture has to include it.
-func WithTick(dot *image.NRGBA, on, light bool) *image.NRGBA {
-	size := dot.Bounds().Dy()
-	img := image.NewNRGBA(image.Rect(0, 0, 2*size, size))
-	if on {
-		paste(img, 0, picture("tick", light, size))
-	}
-	paste(img, size, dot)
-	return img
-}
-
-// paste copies src into dst, x pixels from its left.
-func paste(dst *image.NRGBA, x int, src *image.NRGBA) {
-	draw.Draw(dst, src.Bounds().Add(image.Pt(x, 0)), src, image.Point{}, draw.Src)
-}
-
 // picture loads one ready-made picture. Only a broken build can be missing one
 // (a test checks), so that panics.
 func picture(name string, light bool, size int) *image.NRGBA {

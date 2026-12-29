@@ -22,6 +22,18 @@ var offScreen = rect(-9000, -9000, -7080, -7968)
 // sessions: s0, s1, s2 (which can't be opened) and s3.
 func openTestList(t *testing.T) {
 	t.Helper()
+	openTestWindow(t, false)
+}
+
+// openTestMenu is openTestList for the menu. The settings are below the
+// sessions. Clicking a switch or a dot would change the real ones.
+func openTestMenu(t *testing.T) {
+	t.Helper()
+	openTestWindow(t, true)
+}
+
+func openTestWindow(t *testing.T, menu bool) {
+	t.Helper()
 	// A session that can't be found is logged: not in the real log.
 	t.Setenv("LOCALAPPDATA", t.TempDir())
 
@@ -51,7 +63,7 @@ func openTestList(t *testing.T) {
 	}
 	entries[2].ClaudePID = 0
 	icon := rect(-8000, -7960, -7976, -7928)
-	if err := showList(icon, offScreen, entries); err != nil {
+	if err := showList(icon, offScreen, entries, menu); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -214,17 +226,144 @@ func TestListMoreFits(t *testing.T) {
 	for i := range entries {
 		entries[i].Title = "a"
 	}
-	if err := showList(rect(-8000, -7960, -7976, -7928), offScreen, entries); err != nil {
+	if err := showList(rect(-8000, -7960, -7976, -7928), offScreen, entries, false); err != nil {
 		t.Fatal(err)
 	}
-	if list.more == 0 {
-		t.Fatal("all 40 sessions fit")
+	last := list.rows[len(list.rows)-1]
+	if last.kind != moreRow {
+		t.Fatalf("the last of %d rows is %q", len(list.rows), last.text())
 	}
 	win.Measure(list.hwnd, list.font, func(c win.Canvas) {
-		if w, _ := c.TextSize(overview.More(list.more)); w > moreWidth() {
-			t.Errorf("%q takes %d px and has %d", overview.More(list.more), w, moreWidth())
+		if w, _ := c.TextSize(last.title); w > moreWidth() {
+			t.Errorf("%q takes %d px and has %d", last.title, w, moreWidth())
 		}
 	})
+}
+
+// rowOf is the menu's row of a kind.
+func rowOf(t *testing.T, k rowKind) int {
+	t.Helper()
+	i := slices.IndexFunc(list.rows, func(r listRow) bool { return r.kind == k })
+	if i < 0 {
+		t.Fatalf("no row of kind %d", k)
+	}
+	return i
+}
+
+// at is a mouse message's lParam for x in row i, a number of pixels above its
+// bottom.
+func at(x, i, above int) uintptr {
+	bottom := 0
+	for _, r := range list.rows[:i+1] {
+		bottom += r.height()
+	}
+	return uintptr((bottom-above)<<16 | x)
+}
+
+func TestMenuMouse(t *testing.T) {
+	openTestMenu(t)
+	if n := len(list.rows); n != 4+len(settingRows(settings{})) {
+		t.Fatalf("%d rows", n)
+	}
+	dots := rowOf(t, blinkRow)
+	for i, s := range controls(blinkRow, listWidth()) {
+		send(win.WM_MOUSEMOVE, 0, at(s.x+s.w/2, dots, 5))
+		if list.box.Chosen() != dots || list.rows[dots].part != i+1 {
+			t.Errorf("on dot %d: row %d, dot %d", i+1, list.box.Chosen(), list.rows[dots].part)
+		}
+	}
+	send(win.WM_MOUSEMOVE, 0, at(20, dots, 5))
+	if list.rows[dots].part != 0 {
+		t.Error("a dot is highlighted with the mouse on the title")
+	}
+	if send(win.WM_LBUTTONDOWN, 0, at(20, dots, 5)); !list.open {
+		t.Error("closed as the button went down")
+	}
+	if send(win.WM_LBUTTONUP, 0, at(20, dots, 5)); !list.open {
+		t.Error("clicking a setting's title closed the menu")
+	}
+
+	// The line above Exit isn't part of it.
+	exit := rowOf(t, exitRow)
+	send(win.WM_MOUSEMOVE, 0, at(20, exit, list.rowHeight+1))
+	if got := list.box.Chosen(); got != -1 {
+		t.Errorf("row %d is highlighted with the mouse on a line", got)
+	}
+	send(win.WM_LBUTTONDOWN, 0, at(20, exit, list.rowHeight+1))
+	if send(win.WM_LBUTTONUP, 0, at(20, exit, list.rowHeight+1)); !list.open {
+		t.Error("clicking a line closed the menu")
+	}
+	click(1)
+	if list.open {
+		t.Error("clicking a session left the menu open")
+	}
+}
+
+func TestMenuKeys(t *testing.T) {
+	openTestMenu(t)
+	list.focused = true
+	const vkEnd, vkUp, vkDown = 0x23, 0x26, 0x28
+	down := func(key uintptr) { send(win.WM_KEYDOWN, key, 0) }
+	dots := rowOf(t, blinkRow)
+	list.box.Choose(dots - 1)
+	for _, tt := range []struct {
+		name string
+		key  uintptr
+		part int
+	}{
+		{"Down", vkDown, 1}, {"Left at the first", win.VK_LEFT, 1}, {"Right", win.VK_RIGHT, 2},
+		{"Right", win.VK_RIGHT, 3}, {"Right at the last", win.VK_RIGHT, 3}, {"Left", win.VK_LEFT, 2},
+	} {
+		if down(tt.key); list.box.Chosen() != dots || list.rows[dots].part != tt.part {
+			t.Errorf("%s: row %d, dot %d, want row %d, dot %d", tt.name, list.box.Chosen(), list.rows[dots].part, dots, tt.part)
+		}
+	}
+	if down(vkUp); list.box.Chosen() != dots-1 || list.rows[dots].part != 0 {
+		t.Errorf("Up: row %d, dot %d", list.box.Chosen(), list.rows[dots].part)
+	}
+	if down(win.VK_RIGHT); list.box.Chosen() != dots-1 {
+		t.Errorf("Right on a switch went to row %d", list.box.Chosen())
+	}
+	if down(vkEnd); list.box.Chosen() != rowOf(t, exitRow) {
+		t.Errorf("End: row %d", list.box.Chosen())
+	}
+	if down(win.VK_ESCAPE); list.open {
+		t.Error("Esc left the menu open")
+	}
+}
+
+// The menu stays open, with its settings, while sessions come and go.
+func TestMenuUpdates(t *testing.T) {
+	openTestMenu(t)
+	list.focused = true
+	n := len(list.rows)
+	refreshList(sessions(6)[1:])
+	if len(list.rows) != n || list.rows[0].status != overview.Closed || list.rows[n-1].kind != exitRow {
+		t.Errorf("%d rows, was %d: %+v", len(list.rows), n, list.rows)
+	}
+	closeList()
+	if err := showList(list.icon, offScreen, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	list.focused = true
+	if refreshList(sessions(1)); !list.open {
+		t.Error("the menu closed when a session started")
+	}
+}
+
+// With any number of sessions, the menu fits the screen with all its settings.
+func TestMenuFits(t *testing.T) {
+	openTestMenu(t)
+	for _, n := range []int{0, 1, 15, 40} {
+		closeList()
+		if err := showList(list.icon, offScreen, sessions(n), true); err != nil {
+			t.Fatal(err)
+		}
+		if list.rect.Top < offScreen.Top || list.rect.Bottom > offScreen.Bottom {
+			t.Errorf("%d sessions: %+v is outside %+v", n, list.rect, offScreen)
+		}
+		rowOf(t, exitRow)
+	}
 }
 
 // Moving away from a list opened by hovering closes it, but not at once.

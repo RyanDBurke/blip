@@ -19,7 +19,6 @@ var (
 	procPostQuitMessage               = user32.NewProc("PostQuitMessage")
 	procCreatePopupMenu               = user32.NewProc("CreatePopupMenu")
 	procAppendMenuW                   = user32.NewProc("AppendMenuW")
-	procSetMenuItemInfoW              = user32.NewProc("SetMenuItemInfoW")
 	procTrackPopupMenu                = user32.NewProc("TrackPopupMenu")
 	procDestroyMenu                   = user32.NewProc("DestroyMenu")
 	procSetForegroundWindow           = user32.NewProc("SetForegroundWindow")
@@ -27,7 +26,6 @@ var (
 	procCreateIconIndirect            = user32.NewProc("CreateIconIndirect")
 	procDestroyIcon                   = user32.NewProc("DestroyIcon")
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
-	procGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
 	procGetSystemMetricsForDpi        = user32.NewProc("GetSystemMetricsForDpi")
 	procSetTimer                      = user32.NewProc("SetTimer")
 	procKillTimer                     = user32.NewProc("KillTimer")
@@ -155,18 +153,6 @@ func AppendMenu(menu windows.Handle, flags uint32, id uintptr, text string) erro
 	return nil
 }
 
-// SetMenuBitmap puts a picture (from CreateMenuBitmap) beside the menu item
-// with the given ID. The menu doesn't own it: free it after the menu.
-func SetMenuBitmap(menu windows.Handle, id uint32, bmp windows.Handle) error {
-	mi := MENUITEMINFOW{FMask: MIIM_BITMAP, HbmpItem: bmp}
-	mi.CbSize = uint32(unsafe.Sizeof(mi))
-	r, _, err := procSetMenuItemInfoW.Call(uintptr(menu), uintptr(id), 0, uintptr(unsafe.Pointer(&mi)))
-	if r == 0 {
-		return callErr("SetMenuItemInfoW", err)
-	}
-	return nil
-}
-
 // TrackPopupMenu shows a menu and, with TPM_RETURNCMD, returns the chosen
 // item's ID, or 0 if the menu was dismissed.
 func TrackPopupMenu(menu windows.Handle, flags uint32, x, y int32, hwnd windows.HWND) uint32 {
@@ -211,11 +197,10 @@ func SetPerMonitorDPIAware() error {
 	return nil
 }
 
-// SmallIconSize returns the tray icon size in pixels for the system DPI:
-// 16 at 100% scaling, 24 at 150%, 32 at 200%.
-func SmallIconSize() int {
-	dpi, _, _ := procGetDpiForSystem.Call()
-	r, _, _ := procGetSystemMetricsForDpi.Call(SM_CXSMICON, dpi)
+// SmallIconSize returns the tray icon size in pixels at a scaling: 16 at 96
+// (100%), 24 at 144 (150%), 32 at 192 (200%).
+func SmallIconSize(dpi int) int {
+	r, _, _ := procGetSystemMetricsForDpi.Call(SM_CXSMICON, uintptr(dpi))
 	if r == 0 {
 		return 16
 	}
