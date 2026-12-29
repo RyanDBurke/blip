@@ -1,6 +1,6 @@
 // Package tray runs Blip's tray icons: a hidden window, its message loop, the
 // icons themselves (one per session, or one for all of them), their clicks
-// and menus.
+// and the menu.
 package tray
 
 import (
@@ -26,7 +26,7 @@ const ClassName = "BlipTrayWindow"
 
 const (
 	// maxIcons is how many tray icons Blip shows with One icon per session
-	// ticked: one per session up to this, and the last one
+	// on: one per session up to this, and the last one
 	// shows the rest when there are more. Raised from 3 to 5.
 	maxIcons   = 5
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
@@ -367,8 +367,7 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		case win.NIN_KEYSELECT: // Enter/Space
 			leftClick(i)
 		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
-			closeList()
-			fullMenu()
+			openMenu(i)
 		case win.NIN_POPUPOPEN: // the mouse rests on the icon
 			hoverList(i)
 		case win.NIN_POPUPCLOSE:

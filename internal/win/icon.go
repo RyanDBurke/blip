@@ -65,26 +65,6 @@ func CreateIconFromBGRA(w, h int, bgra []byte) (windows.Handle, error) {
 	return windows.Handle(icon), nil
 }
 
-// CreateMenuBitmap makes a picture for SetMenuBitmap from the same pixels
-// CreateIconFromBGRA takes. Free it with DeleteObject once the menu is gone.
-func CreateMenuBitmap(w, h int, bgra []byte) (windows.Handle, error) {
-	return createBitmap(w, h, premultiply(bgra))
-}
-
-// premultiply scales each pixel's color by its alpha, which menu pictures
-// need and icons don't.
-func premultiply(bgra []byte) []byte {
-	out := make([]byte, len(bgra))
-	for i := 0; i+3 < len(bgra); i += 4 {
-		a := int(bgra[i+3])
-		for c := range 3 {
-			out[i+c] = byte((int(bgra[i+c])*a + 127) / 255)
-		}
-		out[i+3] = bgra[i+3]
-	}
-	return out
-}
-
 // DeleteObject frees a bitmap.
 func DeleteObject(h windows.Handle) {
 	procDeleteObject.Call(uintptr(h))

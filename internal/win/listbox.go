@@ -6,8 +6,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// What the session list needs besides popup.go: a standard list box that its
-// parent draws. Screen readers know the control, so they read its rows, and it
+// What the session list and the menu need besides popup.go: a standard list box
+// that its parent draws. Screen readers know the control, so they read its rows, and it
 // handles the arrow keys.
 
 var (
@@ -23,7 +23,7 @@ var (
 const (
 	wsChild             = 0x40000000
 	wsVisible           = 0x10000000
-	lbsOwnerDrawFixed   = 0x0010
+	lbsOwnerDrawVar     = 0x0020 // LBS_OWNERDRAWVARIABLE: each row has its own height
 	lbsHasStrings       = 0x0040 // it keeps the rows' text, which screen readers get
 	lbsNoIntegralHeight = 0x0100
 
@@ -35,12 +35,10 @@ const (
 	lbSetCurSel       = 0x0186
 	lbGetCurSel       = 0x0188
 	lbSetItemHeight   = 0x01A0
-	lbItemFromPoint   = 0x01A9
 	odsSelected       = 0x0001
 	tmeLeave          = 0x0002
 	gwlpWndProc       = ^uintptr(3) // -4
 	noRow             = ^uintptr(0) // -1
-	outsideListBox    = 1           // LB_ITEMFROMPOINT's high word
 	listBoxClass      = "LISTBOX"
 	listBoxFirstError = -2 // LB_ERRSPACE; LB_ERR is -1
 )
@@ -67,7 +65,7 @@ type ListBox windows.HWND
 // CreateListBox makes an empty list box in parent. Until Move, it has no size.
 func CreateListBox(parent windows.HWND, instance windows.Handle) (ListBox, error) {
 	hwnd, err := CreateWindowEx(0, windows.StringToUTF16Ptr(listBoxClass), nil,
-		wsChild|wsVisible|lbsOwnerDrawFixed|lbsHasStrings|lbsNoIntegralHeight,
+		wsChild|wsVisible|lbsOwnerDrawVar|lbsHasStrings|lbsNoIntegralHeight,
 		0, 0, 0, 0, parent, 0, instance)
 	return ListBox(hwnd), err
 }
@@ -90,30 +88,46 @@ func (l ListBox) sendText(msg uint32, wParam uintptr, text string) error {
 	return nil
 }
 
+// Row is a list box row: what screen readers read, and its height in pixels, at
+// most MaxRowHeight.
+type Row struct {
+	Text   string
+	Height int
+}
+
+// MaxRowHeight is the highest a list box lets a row be.
+const MaxRowHeight = 255
+
 // SetRows replaces all rows, leaving none chosen.
-func (l ListBox) SetRows(texts []string, rowHeight int) error {
+func (l ListBox) SetRows(rows []Row) error {
 	l.send(lbResetContent, 0, 0)
-	l.send(lbSetItemHeight, 0, uintptr(rowHeight))
-	for _, t := range texts {
-		if err := l.sendText(lbAddString, 0, t); err != nil {
+	for i, r := range rows {
+		if err := l.sendText(lbAddString, 0, r.Text); err != nil {
 			return err
 		}
+		l.send(lbSetItemHeight, uintptr(i), uintptr(r.Height))
 	}
 	return nil
 }
 
-// SetRow changes row i's text and draws it again. It stays chosen if it was.
-func (l ListBox) SetRow(i int, text string) error {
+// SetRow changes row i and draws it again. It stays chosen if it was.
+func (l ListBox) SetRow(i int, r Row) error {
 	// A list box can't change a row, only replace it. Drawing waits until
 	// that's done, so the rows below don't jump.
 	chosen := l.Chosen()
 	l.send(wmSetRedraw, 0, 0)
 	l.send(lbDeleteString, uintptr(i), 0)
-	err := l.sendText(lbInsertString, uintptr(i), text)
+	err := l.sendText(lbInsertString, uintptr(i), r.Text)
+	l.send(lbSetItemHeight, uintptr(i), uintptr(r.Height))
 	l.Choose(chosen)
 	l.send(wmSetRedraw, 1, 0)
-	procInvalidateRect.Call(uintptr(l), 0, 0)
+	l.Redraw()
 	return err
+}
+
+// Redraw draws every row again.
+func (l ListBox) Redraw() {
+	procInvalidateRect.Call(uintptr(l), 0, 0)
 }
 
 // Chosen is the chosen row, or -1.
@@ -128,15 +142,6 @@ func (l ListBox) Choose(i int) {
 		row = uintptr(i)
 	}
 	l.send(lbSetCurSel, row, 0)
-}
-
-// RowAt is the row at a point given as a mouse message's lParam, or -1.
-func (l ListBox) RowAt(lParam uintptr) int {
-	r := l.send(lbItemFromPoint, 0, lParam)
-	if r>>16&0xFFFF == outsideListBox {
-		return -1
-	}
-	return int(r & 0xFFFF)
 }
 
 // Move places the list box in its parent.

@@ -78,8 +78,8 @@ func LightTaskbar() bool {
 	return themeSetting("SystemUsesLightTheme", false)
 }
 
-// LightApps reports whether the user's apps are light, which menus follow. If
-// it can't be read they're light, as Windows assumes.
+// LightApps reports whether the user's apps are light, which the session list
+// and the menu follow. If it can't be read they're light, as Windows assumes.
 func LightApps() bool {
 	return themeSetting("AppsUseLightTheme", true)
 }

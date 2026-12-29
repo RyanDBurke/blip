@@ -8,8 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// What the session list's window needs: a small window on top of the others, and
-// drawing text, boxes and icons in it.
+// What the session list's window, which is also the menu's, needs: a small
+// window on top of the others, and drawing text, boxes and icons in it.
 
 var (
 	procShellNotifyIconGetRect     = shell32.NewProc("Shell_NotifyIconGetRect")

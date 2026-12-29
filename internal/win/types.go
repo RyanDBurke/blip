@@ -27,7 +27,7 @@ const (
 	WM_TIMER         = 0x0113
 	WM_APP           = 0x8000
 
-	// What the session list handles.
+	// What the session list and the menu handle.
 	WM_ACTIVATE      = 0x0006
 	WM_MOUSEACTIVATE = 0x0021
 	WM_DRAWITEM      = 0x002B
@@ -42,6 +42,9 @@ const (
 	MA_NOACTIVATE = 3 // answers WM_MOUSEACTIVATE: take the click, not the focus
 	VK_RETURN     = 0x0D
 	VK_ESCAPE     = 0x1B
+	VK_SPACE      = 0x20
+	VK_LEFT       = 0x25
+	VK_RIGHT      = 0x27
 	KF_REPEAT     = 1 << 30 // WM_KEYDOWN's lParam: the key was already down
 )
 
@@ -73,8 +76,6 @@ const (
 const (
 	MF_STRING       = 0x0000
 	MF_GRAYED       = 0x0001
-	MF_CHECKED      = 0x0008
-	MF_POPUP        = 0x0010
 	MF_SEPARATOR    = 0x0800
 	TPM_RIGHTBUTTON = 0x0002
 	TPM_BOTTOMALIGN = 0x0020
@@ -184,23 +185,4 @@ type ICONINFO struct {
 	YHotspot uint32
 	HbmMask  windows.Handle
 	HbmColor windows.Handle
-}
-
-// MIIM_BITMAP says a MENUITEMINFOW sets HbmpItem.
-const MIIM_BITMAP = 0x0080
-
-// MENUITEMINFOW describes a menu item for SetMenuItemInfoW.
-type MENUITEMINFOW struct {
-	CbSize        uint32
-	FMask         uint32
-	FType         uint32
-	FState        uint32
-	WID           uint32
-	HSubMenu      windows.Handle
-	HbmpChecked   windows.Handle
-	HbmpUnchecked windows.Handle
-	DwItemData    uintptr
-	DwTypeData    *uint16
-	Cch           uint32
-	HbmpItem      windows.Handle
 }
