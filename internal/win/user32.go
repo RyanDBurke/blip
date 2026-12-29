@@ -26,7 +26,6 @@ var (
 	procCreateIconIndirect            = user32.NewProc("CreateIconIndirect")
 	procDestroyIcon                   = user32.NewProc("DestroyIcon")
 	procSetProcessDpiAwarenessContext = user32.NewProc("SetProcessDpiAwarenessContext")
-	procGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
 	procGetSystemMetricsForDpi        = user32.NewProc("GetSystemMetricsForDpi")
 	procSetTimer                      = user32.NewProc("SetTimer")
 	procKillTimer                     = user32.NewProc("KillTimer")
@@ -198,11 +197,10 @@ func SetPerMonitorDPIAware() error {
 	return nil
 }
 
-// SmallIconSize returns the tray icon size in pixels for the system DPI:
-// 16 at 100% scaling, 24 at 150%, 32 at 200%.
-func SmallIconSize() int {
-	dpi, _, _ := procGetDpiForSystem.Call()
-	r, _, _ := procGetSystemMetricsForDpi.Call(SM_CXSMICON, dpi)
+// SmallIconSize returns the tray icon size in pixels at a scaling: 16 at 96
+// (100%), 24 at 144 (150%), 32 at 192 (200%).
+func SmallIconSize(dpi int) int {
+	r, _, _ := procGetSystemMetricsForDpi.Call(SM_CXSMICON, uintptr(dpi))
 	if r == 0 {
 		return 16
 	}

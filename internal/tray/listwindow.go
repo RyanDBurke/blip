@@ -81,6 +81,7 @@ var list struct {
 	pressed bool             // the mouse button went down in the list
 	away    time.Time        // when the mouse left; zero while it's here
 
+	dpi   int // the display scaling it's drawn at: 96 is 100%
 	light bool
 	font  windows.Handle
 	dots  map[art.State]windows.Handle
@@ -181,7 +182,8 @@ func openList(i int, menu, focus bool) error {
 // showList fills the list with entries, and the settings if it's the menu, and
 // shows it by the icon, without the focus.
 func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) error {
-	font, err := win.ListFont()
+	list.dpi = screenDPI()
+	font, err := win.ListFont(list.dpi)
 	if err != nil {
 		return err
 	}
@@ -226,7 +228,7 @@ func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) erro
 // returning the window's. They hold for as long as the list is open, so there's
 // room for the widest status, whatever they are now.
 func layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
-	dot := win.SmallIconSize()
+	dot := win.SmallIconSize(list.dpi)
 	rows, _ := newRows(entries, maxSessions)
 	var below []listRow // the sessions
 	if list.menu {
@@ -465,7 +467,7 @@ func mouseIn(r windows.Rect) bool {
 
 // scaled is a size at 100% scaling in real pixels.
 func scaled(n int) int {
-	return n * win.SystemDPI() / 96
+	return n * list.dpi / 96
 }
 
 // listDot is the icon for a state, made the first time it's needed: the dot
@@ -474,7 +476,7 @@ func listDot(s art.State) windows.Handle {
 	h, ok := list.dots[s]
 	if !ok {
 		var err error
-		if h, err = art.Icon(art.Dot(s, false, list.light, win.SmallIconSize())); err != nil {
+		if h, err = art.Icon(art.Dot(s, false, list.light, win.SmallIconSize(list.dpi))); err != nil {
 			logfile.Printf("session list, dot for %s: %v", s, err)
 		}
 		list.dots[s] = h
@@ -489,7 +491,7 @@ func listWidth() int {
 
 // titleX is where the titles start.
 func titleX() int {
-	return scaled(listPad) + win.SmallIconSize() + scaled(listDotGap)
+	return scaled(listPad) + win.SmallIconSize(list.dpi) + scaled(listDotGap)
 }
 
 // moreWidth is the room for "+N more". It has no status beside it, so that's
@@ -539,7 +541,7 @@ func drawRow(c win.Canvas, i, top int, chosen bool) {
 		drawSetting(c, r, top, back)
 		return
 	}
-	dot := win.SmallIconSize()
+	dot := win.SmallIconSize(list.dpi)
 	c.Icon(scaled(listPad), top+(list.rowHeight-dot)/2, dot, listDot(r.state))
 	col := pal.text
 	if r.gray {

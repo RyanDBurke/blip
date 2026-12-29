@@ -15,6 +15,7 @@ var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	ole32    = windows.NewLazySystemDLL("ole32.dll")
 	oleaut32 = windows.NewLazySystemDLL("oleaut32.dll")
+	shcore   = windows.NewLazySystemDLL("shcore.dll")
 )
 
 // callErr turns the error from a failed proc.Call into a Go error that names

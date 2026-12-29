@@ -21,6 +21,9 @@ const (
 	WM_CLOSE   = 0x0010
 	// WM_SETTINGCHANGE is broadcast when a Windows setting changes.
 	WM_SETTINGCHANGE = 0x001A
+	// WM_DISPLAYCHANGE is broadcast when a screen's resolution changes, or a
+	// screen is added or removed.
+	WM_DISPLAYCHANGE = 0x007E
 	WM_ERASEBKGND    = 0x0014
 	WM_CONTEXTMENU   = 0x007B
 	WM_COMMAND       = 0x0111

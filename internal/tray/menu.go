@@ -160,19 +160,33 @@ func setBlinks(c setup.Color, on bool) {
 	}
 }
 
-// taskbarChanged swaps the icons if the taskbar went from dark to light or
-// back, so the dot's ring keeps standing out.
-func taskbarChanged() {
-	light := setup.LightTaskbar()
-	if light == state.lightBar {
+// followTaskbar swaps the icons if the taskbar went from dark to light or back,
+// so the dot's ring keeps standing out, or if the display scaling changed, so
+// they stay sharp. An open list has the old scaling's size, so it closes.
+func followTaskbar() {
+	light, dpi := setup.LightTaskbar(), screenDPI()
+	if light == state.lightBar && dpi == state.dpi {
 		return
 	}
-	state.lightBar = light
+	if dpi != state.dpi {
+		closeList()
+	}
+	state.lightBar, state.dpi = light, dpi
 	rebuildIcons()
 }
 
-// rebuildIcons makes the icons again for the taskbar's color and swaps them in
-// at once. If they can't be built, the old ones stay.
+// screenDPI is the display scaling the taskbar has now: 96 is 100%. If Windows
+// won't say, it's what it was.
+func screenDPI() int {
+	dpi, err := win.ScreenDPI()
+	if err != nil {
+		return max(96, state.dpi)
+	}
+	return dpi
+}
+
+// rebuildIcons makes the icons again for the taskbar's color and size, and swaps
+// them in at once. If they can't be built, the old ones stay.
 func rebuildIcons() {
 	icons, err := makeIcons()
 	if err != nil {
@@ -362,7 +376,7 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 		drawBox(c, x, y, w, h, h/2, fill, edge, back)
 		drawBox(c, knobX, y+margin, knob, knob, knob/2, knobColor, knobColor, fill)
 	case blinkRow:
-		h, dot := scaled(controlHeight), win.SmallIconSize()
+		h, dot := scaled(controlHeight), win.SmallIconSize(list.dpi)
 		y := top + (list.rowHeight-h)/2
 		for i, s := range controls(r.kind, width) {
 			fill, edge := back, back
