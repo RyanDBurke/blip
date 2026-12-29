@@ -58,10 +58,10 @@ blip/
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
 │   └── win/             Windows API declarations missing from x/sys/windows
 ├── assets/              package assets: embeds icons/dot/ for any package to use
-│   ├── icons/dot/       the tray's and menus' dots and ticks, a folder per size (see Making the art)
+│   ├── icons/dot/       the tray's and the menu's dots, a folder per size (see Making the art)
 │   ├── icons/16/        blip-outline.png: a small outlined Blip, for the program icon
 │   └── icons/24/        blip-outline.png (program icon and README); blip.png, the original without an outline, which both outlined ones come from
-├── tools/appicon/        developer tool: draws the dots and ticks in assets/icons/dot/, the program icon → .syso files in cmd/*/, and the README's animated Blip (see Making the art)
+├── tools/appicon/        developer tool: draws the dots in assets/icons/dot/, the program icon → .syso files in cmd/*/, and the README's animated Blip (see Making the art)
 ├── docs/
 ├── build.ps1            local build and install
 └── .github/workflows/
@@ -293,9 +293,9 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 
 ### Making the art
 
-Blip draws no art while it runs: every dot and tick is a committed PNG in `assets/icons/dot/<size>/`, 102 at each of 12 sizes (`art.Sizes`).
+Blip draws no art while it runs: every dot is a committed PNG in `assets/icons/dot/<size>/`, 100 at each of 12 sizes (`art.Sizes`).
 
-- **Names:** the color (`gray`, `green`, `yellow`, `red`), `-dim` for the frame it blinks with, then what it's shown on: `-on-dark` has a light ring, `-on-light` a near-black one. `tick-on-*` is the tick in the menus. Two dots are named front first, such as `green-over-yellow-dim-on-dark`: 43 pairs, every one but a bright and a dim dot of the same color, which never show together.
+- **Names:** the color (`gray`, `green`, `yellow`, `red`), `-dim` for the frame it blinks with, then what it's shown on: `-on-dark` has a light ring, `-on-light` a near-black one. Two dots are named front first, such as `green-over-yellow-dim-on-dark`: 43 pairs, every one but a bright and a dim dot of the same color, which never show together.
 - **To change them,** change `tools/appicon` (the colors are at the top of `dot.go`), run the commands in its `main.go`, and commit the results: `assets/icons/dot/`, `docs/readme-images/` and the `.syso` files. Tests compare the committed dots and the icon in the `.syso` files with what the tool draws, so CI fails if they don't match.
 - **The README's dots** are the 48 px ones, shown smaller. It picks with `<picture>`: `-on-dark` for GitHub's dark mode, `-on-light` for light mode. Any new README picture with an outline needs both.
 - **The README's animated Blip** (`docs/readme-images/blip-*.gif`) is also made by the tool: `assets/icons/24/blip-outline.png` (Blip with a 1 px white outline) enlarged by whole pixels, with a green dot in his corner switching between bright and dim, 560 ms each, looping. `blip-light.gif` has the outline recolored near-black. It's written with the standard library's `image/gif`, and fails rather than change the art if the art ever has partly transparent pixels or more than 255 colors, which a GIF can't show.

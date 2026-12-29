@@ -1,5 +1,5 @@
-// Command appicon makes Blip's pictures: the dots and ticks the tray and its
-// menus show, the program icon Explorer and Task Manager show for blip.exe and
+// Command appicon makes Blip's pictures: the dots the tray and its
+// menu show, the program icon Explorer and Task Manager show for blip.exe and
 // blip-tray.exe, and the README's animated Blip. It's a developer tool, not
 // shipped.
 //
@@ -60,7 +60,7 @@ import (
 var sizes = []int{16, 20, 24, 28, 32, 40, 48, 64, 96, 128, 256}
 
 var (
-	// dotsDir holds the dots and ticks built into blip-tray (package assets).
+	// dotsDir holds the dots built into blip-tray (package assets).
 	dotsDir = filepath.Join("assets", "icons", "dot")
 
 	// outlined is Blip with a 1 px white outline, 18×18 in a 24×24 picture. The
@@ -116,7 +116,7 @@ func writeDots() error {
 			}
 		}
 	}
-	fmt.Println("wrote the dots and ticks in", dotsDir)
+	fmt.Println("wrote the dots in", dotsDir)
 	return nil
 }
 

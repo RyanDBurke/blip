@@ -132,33 +132,6 @@ func TestNewIconsAtAnySize(t *testing.T) {
 	}
 }
 
-// The tick shows only when it's on, and the dot beside it is unchanged.
-func TestWithTick(t *testing.T) {
-	for _, size := range Sizes {
-		for _, light := range []bool{false, true} {
-			dot := Dot(Needs, false, light, size)
-			for _, on := range []bool{false, true} {
-				img := WithTick(dot, on, light)
-				if img.Bounds() != image.Rect(0, 0, 2*size, size) {
-					t.Fatalf("size %d: bounds = %v", size, img.Bounds())
-				}
-				ticked := false
-				for y := range size {
-					for x := range size {
-						ticked = ticked || img.NRGBAAt(x, y).A > 0
-						if got, want := img.NRGBAAt(size+x, y), dot.NRGBAAt(x, y); got != want {
-							t.Fatalf("size %d: dot pixel %d,%d = %v, want %v", size, x, y, got, want)
-						}
-					}
-				}
-				if ticked != on {
-					t.Errorf("size %d, on %v: something drawn = %v", size, on, ticked)
-				}
-			}
-		}
-	}
-}
-
 func TestBGRA(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 2, 1))
 	img.SetNRGBA(0, 0, color.NRGBA{R: 1, G: 2, B: 3, A: 255})
