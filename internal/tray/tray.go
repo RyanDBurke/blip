@@ -60,6 +60,10 @@ type slot struct {
 // Tray is Blip's tray: its window, its icons and the settings they follow. Only
 // the thread that called Run touches it.
 type Tray struct {
+	desk  desktop
+	prefs preferences
+	open  func(overview.Entry) // brings a session's window forward
+
 	hwnd       windows.HWND
 	icons      *art.Icons
 	src        Source
@@ -90,7 +94,8 @@ var current *Tray
 
 // New makes a tray that shows the sessions src gives. Run starts it.
 func New(src Source) *Tray {
-	return &Tray{src: src, blink: map[setup.Color]bool{}}
+	return &Tray{desk: realDesktop{}, prefs: realPreferences{}, open: focusSession,
+		src: src, blink: map[setup.Color]bool{}}
 }
 
 // makeIcons builds the icons for the taskbar's color and scaling.
@@ -107,7 +112,7 @@ func (t *Tray) Run() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	t.lightBar, t.dpi = setup.LightTaskbar(), t.screenDPI()
+	t.lightBar, t.dpi = t.prefs.LightTaskbar(), t.screenDPI()
 	icons, err := t.makeIcons()
 	if err != nil {
 		return err
@@ -143,11 +148,7 @@ func (t *Tray) Run() error {
 	}
 	t.hwnd = hwnd
 	t.exe, _ = os.Executable()
-	t.perSession = setup.IconPerSession()
-	t.zoom = setup.Zoom()
-	for _, c := range setup.Colors {
-		t.blink[c] = setup.Blinks(c)
-	}
+	t.loadSettings()
 
 	// If this fails, Blip still works; he just won't come back by himself
 	// after Explorer restarts.
@@ -164,7 +165,7 @@ func (t *Tray) Run() error {
 	// Issue #54: reads files on the thread that runs the menus, for every change
 	go func() {
 		defer logfile.Recover(Crash)
-		t.src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
+		t.src.Watch(func() { t.desk.PostMessage(hwnd, wmRefresh, 0, 0) })
 	}()
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
@@ -181,6 +182,16 @@ func (t *Tray) Run() error {
 		}
 		win.TranslateMessage(&msg)
 		win.DispatchMessage(&msg)
+	}
+}
+
+// loadSettings reads the settings that the menu can change. From then on the
+// Tray's own copies are the current ones.
+func (t *Tray) loadSettings() {
+	t.perSession = t.prefs.IconPerSession()
+	t.zoom = t.prefs.Zoom()
+	for _, c := range setup.Colors {
+		t.blink[c] = t.prefs.Blinks(c)
 	}
 }
 
@@ -240,9 +251,9 @@ func (t *Tray) pulse() {
 	}
 	t.pulsing = blinking
 	if blinking {
-		win.SetTimer(t.hwnd, pulseTimer, pulseMs)
+		t.desk.SetTimer(t.hwnd, pulseTimer, pulseMs)
 	} else {
-		win.KillTimer(t.hwnd, pulseTimer)
+		t.desk.KillTimer(t.hwnd, pulseTimer)
 		t.frame = 0 // the next blink starts on its bright frame
 	}
 }
@@ -306,7 +317,7 @@ func (t *Tray) addIcon(i int) {
 	nid.UCallbackMessage = wmTray
 	nid.HIcon = t.currentIcon(i)
 	nid.SetTip(sl.tip)
-	if err := win.ShellNotifyIcon(win.NIM_ADD, &nid); err != nil {
+	if err := t.desk.NotifyIcon(win.NIM_ADD, &nid); err != nil {
 		// An add also fails if the icon is already there (Windows sends
 		// TaskbarCreated for some display changes too); then updating it works.
 		sl.added = t.updateIcon(i) == nil
@@ -315,7 +326,7 @@ func (t *Tray) addIcon(i int) {
 	// Version 4: clicks arrive as WM_CONTEXTMENU / NIN_SELECT in lParam's low
 	// word, and the icon's ID in its high word.
 	nid.UVersion = win.NOTIFYICON_V4
-	win.ShellNotifyIcon(win.NIM_SETVERSION, &nid)
+	t.desk.NotifyIcon(win.NIM_SETVERSION, &nid)
 	sl.added, sl.pinTries = true, 0
 }
 
@@ -325,20 +336,20 @@ func (t *Tray) updateIcon(i int) error {
 	nid.UFlags = win.NIF_ICON | t.list.tipFlags()
 	nid.HIcon = t.currentIcon(i)
 	nid.SetTip(t.slots[i].tip)
-	return win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
+	return t.desk.NotifyIcon(win.NIM_MODIFY, &nid)
 }
 
 // removeIcon takes icon i out of the tray.
 func (t *Tray) removeIcon(i int) {
 	nid := t.iconData(i)
-	win.ShellNotifyIcon(win.NIM_DELETE, &nid)
+	t.desk.NotifyIcon(win.NIM_DELETE, &nid)
 	t.slots[i].added = false
 }
 
 // removeIcons takes every icon out of the tray, as Blip closes.
 func (t *Tray) removeIcons() {
 	t.list.closeList()
-	win.KillTimer(t.hwnd, pulseTimer)
+	t.desk.KillTimer(t.hwnd, pulseTimer)
 	t.pulsing = false
 	for i := range t.slots {
 		if t.slots[i].added {

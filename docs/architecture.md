@@ -284,6 +284,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **An error while setting up stops the test** with `t.Fatal`, and is never ignored: otherwise the test fails later for a reason that isn't the real one, or passes. Steps used often have a small helper that calls `t.Helper()`, such as `writeFile` and `readFile` in `internal/setup`.
 - Tests give functions a `t.TempDir()` to work in. To point Blip itself at another folder, set `LOCALAPPDATA` and `CLAUDE_CONFIG_DIR` to full paths. With `LOCALAPPDATA` empty or relative, Blip uses the **real** folder, so a test that does that may only look at the path.
 - Code that needs real windows, the tray or the registry is kept thin and checked by hand (Manual tests); the logic around it is pulled out into plain functions that can be unit tested. The session list's window is tested too, off screen and without the focus (`internal/tray/listwindow_test.go`). Each test makes its own window and destroys it, since only the thread that made a window can use it: sending to one whose thread has moved on waits forever.
+- **The tray reaches Windows and the settings through two interfaces** (#54, `internal/tray/desktop.go`): `desktop` for the taskbar, timers, the focus and the plain Windows menu, and `preferences` for Blip's settings and the ones of Windows it follows. The tests give it fakes, so they can click icons and change settings without touching the real ones. Calls about the list's own window, which the tests have too, go straight to `internal/win`.
 
 ## Building
 

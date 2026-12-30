@@ -169,11 +169,11 @@ func (t *Tray) openList(i int, menu, focus bool) error {
 	}
 	if !l.open || l.slot != i || l.menu != menu {
 		l.closeList()
-		icon, err := win.NotifyIconRect(t.hwnd, uint32(i+1))
+		icon, err := t.desk.IconRect(t.hwnd, uint32(i+1))
 		if err != nil {
 			return err
 		}
-		work, err := win.WorkArea(icon)
+		work, err := t.desk.WorkArea(icon)
 		if err != nil {
 			return err
 		}
@@ -188,7 +188,7 @@ func (t *Tray) openList(i int, menu, focus bool) error {
 		}
 	}
 	if focus && !l.focused {
-		l.focusList()
+		t.focusList()
 	}
 	return nil
 }
@@ -202,8 +202,8 @@ func (t *Tray) showList(icon, work windows.Rect, entries []overview.Entry, menu 
 	l.byMouse, l.pressed, l.away = mouseIn(icon), false, time.Time{}
 	l.mouse, _ = win.GetCursorPos()
 	l.stuck = 0
-	l.light = setup.LightApps()
-	l.on = colors(l.light).switchOn(setup.Accent(l.light))
+	l.light = t.prefs.LightApps()
+	l.on = colors(l.light).switchOn(t.prefs.Accent(l.light))
 	l.screen = t.screenDPI()
 	if err := t.fitList(); err != nil {
 		return err
@@ -321,16 +321,16 @@ func (l *sessionList) boxRow(r listRow) win.Row {
 // focusList gives an open list the focus, so that the keyboard works in it and
 // a click elsewhere closes it. If Windows refuses, nothing would say when to
 // close it, so it goes on as if opened by hovering.
-func (l *sessionList) focusList() {
-	win.SetForegroundWindow(l.hwnd)
-	if windows.GetForegroundWindow() != l.hwnd {
+func (t *Tray) focusList() {
+	l := &t.list
+	if !t.desk.TakeForeground(l.hwnd) {
 		l.byMouse = true
 		win.SetTimer(l.hwnd, hoverTimer, hoverMs)
 		return
 	}
 	l.focused = true
 	win.KillTimer(l.hwnd, hoverTimer)
-	win.SetFocus(windows.HWND(l.box))
+	t.desk.SetFocus(windows.HWND(l.box))
 	if l.box.Chosen() < 0 {
 		l.box.Choose(0)
 	}
@@ -349,7 +349,7 @@ func (t *Tray) refreshList(all []overview.Entry) {
 		l.closeList()
 		return
 	}
-	if icon, err := win.NotifyIconRect(t.hwnd, uint32(l.slot+1)); err == nil {
+	if icon, err := t.desk.IconRect(t.hwnd, uint32(l.slot+1)); err == nil {
 		l.icon = icon // it may have moved along the taskbar
 	}
 	l.setListRows(all)
@@ -506,10 +506,10 @@ func (t *Tray) openRow(i int) {
 		if e.ID == id {
 			// The click or key press was ours, which lets us take the
 			// foreground. We need it before we can hand it to another window.
-			win.SetForegroundWindow(t.hwnd)
+			t.desk.TakeForeground(t.hwnd)
 			l.closeList()
 			l.lostAt = time.Time{}
-			focusSession(e)
+			t.open(e)
 			return
 		}
 	}

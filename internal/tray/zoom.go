@@ -83,7 +83,7 @@ func (t *Tray) changeZoom(by int) bool {
 	if to == l.zoom.now {
 		return false
 	}
-	if err := setup.SetZoom(to); err != nil {
+	if err := t.prefs.SetZoom(to); err != nil {
 		logfile.Printf("zoom %d%%: %v", to, err)
 		return false
 	}

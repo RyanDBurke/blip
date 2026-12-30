@@ -18,8 +18,8 @@ import (
 // offScreen is a screen no one has, so that the tests' lists aren't seen.
 var offScreen = rect(-9000, -9000, -7080, -7968)
 
-// testTray is a Tray whose session list is open, with what the tests do to it.
-type testTray struct{ *Tray }
+// testIcon is where every tray icon is, on that screen's taskbar.
+var testIcon = rect(-8000, -7960, -7976, -7928)
 
 // openTestList shows a real list, off screen and without the focus, for four
 // sessions: s0, s1, s2 (which can't be opened) and s3.
@@ -29,7 +29,7 @@ func openTestList(t *testing.T) testTray {
 }
 
 // openTestMenu is openTestList for the menu. The settings are below the
-// sessions. Clicking a switch or a dot would change the real ones.
+// sessions.
 func openTestMenu(t *testing.T) testTray {
 	t.Helper()
 	return openTestWindow(t, true)
@@ -37,14 +37,23 @@ func openTestMenu(t *testing.T) testTray {
 
 func openTestWindow(t *testing.T, menu bool) testTray {
 	t.Helper()
-	// A session that can't be found is logged: not in the real log.
-	t.Setenv("LOCALAPPDATA", t.TempDir())
+	blip := newTestWindow(t)
+	entries := sessions(4)
+	entries[2].ClaudePID = 0
+	if err := blip.showList(testIcon, offScreen, entries, menu); err != nil {
+		t.Fatal(err)
+	}
+	return blip
+}
 
+// newTestWindow is newTestTray with the session list's window, not open yet.
+func newTestWindow(t *testing.T) testTray {
+	t.Helper()
 	// Only the thread that made a window can use it, and the next test may run
 	// on another. So each makes its own window, and destroys it.
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
-	blip := testTray{New(nil)}
+	blip := newTestTray(t)
 	current = blip.Tray
 	blip.list.makeList(0)
 	if blip.list.hwnd == 0 {
@@ -62,21 +71,8 @@ func openTestWindow(t *testing.T, menu bool) testTray {
 			t.Error(err)
 		}
 	})
-	entries := sessions(4)
-	for i := range entries {
-		entries[i].ClaudePID = noProcess
-	}
-	entries[2].ClaudePID = 0
-	icon := rect(-8000, -7960, -7976, -7928)
-	if err := blip.showList(icon, offScreen, entries, menu); err != nil {
-		t.Fatal(err)
-	}
 	return blip
 }
-
-// noProcess is a process ID that Windows never gives out (they're multiples of
-// four), so clicking its session finds no window.
-const noProcess = 0xFFFFFFF1
 
 // point is a mouse message's lParam for the middle of row i.
 func (blip testTray) point(i int) uintptr {
@@ -127,6 +123,9 @@ func TestListMouse(t *testing.T) {
 	if blip.list.open {
 		t.Error("clicking a row left the list open")
 	}
+	if !slices.Equal(*blip.opened, []string{"s1"}) {
+		t.Errorf("clicking row 1 opened %q, want s1", *blip.opened)
+	}
 }
 
 func TestListKeys(t *testing.T) {
@@ -159,6 +158,9 @@ func TestListKeys(t *testing.T) {
 	}
 	if down(win.VK_RETURN); blip.list.open {
 		t.Error("Enter left the list open")
+	}
+	if !slices.Equal(*blip.opened, []string{"s1"}) {
+		t.Errorf("Enter on row 1 opened %q, want s1", *blip.opened)
 	}
 }
 
@@ -232,7 +234,7 @@ func TestListMoreFits(t *testing.T) {
 	for i := range entries {
 		entries[i].Title = "a"
 	}
-	if err := blip.showList(rect(-8000, -7960, -7976, -7928), offScreen, entries, false); err != nil {
+	if err := blip.showList(testIcon, offScreen, entries, false); err != nil {
 		t.Fatal(err)
 	}
 	last := blip.list.rows[len(blip.list.rows)-1]

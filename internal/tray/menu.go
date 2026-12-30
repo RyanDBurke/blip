@@ -60,7 +60,7 @@ func settingRows(s settings) []listRow {
 
 // currentSettings is the settings as they are now.
 func (t *Tray) currentSettings() settings {
-	s := settings{perSession: t.perSession, startup: setup.StartsWithWindows(t.exe), zoom: t.list.zoom}
+	s := settings{perSession: t.perSession, startup: t.prefs.StartsWithWindows(t.exe), zoom: t.list.zoom}
 	for _, c := range setup.Colors {
 		s.blink[c] = t.blink[c]
 	}
@@ -80,8 +80,6 @@ func withSettings(rows []listRow, s settings) []listRow {
 	return updated
 }
 
-// Issue #54: important and untested
-
 // leftClick opens what icon i shows: if it's one session, its window comes to
 // the front; if several, the session list asks which. If none (Blip is asleep),
 // the menu shows.
@@ -98,8 +96,8 @@ func (t *Tray) leftClick(i int) {
 		t.list.closeList()
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
-		win.SetForegroundWindow(t.hwnd)
-		focusSession(entries[0])
+		t.desk.TakeForeground(t.hwnd)
+		t.open(entries[0])
 	default:
 		if err := t.openList(i, false, true); err != nil {
 			logfile.Printf("session list: %v; using a Windows menu", err)
@@ -129,8 +127,8 @@ func (t *Tray) activate(i int) {
 	case perSessionRow:
 		t.setIconPerSession(!t.perSession)
 	case startupRow:
-		on := !setup.StartsWithWindows(t.exe)
-		if err := setup.SetStartWithWindows(t.exe, on); err != nil {
+		on := !t.prefs.StartsWithWindows(t.exe)
+		if err := t.prefs.SetStartWithWindows(t.exe, on); err != nil {
 			logfile.Printf("start with windows (%v): %v", on, err)
 		}
 	case blinkRow:
@@ -147,7 +145,7 @@ func (t *Tray) activate(i int) {
 		}
 	case exitRow:
 		l.closeList()
-		win.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
+		t.desk.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
 	}
 	if l.open && l.menu {
 		l.changeRows(withSettings(l.rows, t.currentSettings()))
@@ -157,7 +155,7 @@ func (t *Tray) activate(i int) {
 // setBlinks turns blinking on or off for one dot color,
 // remembering the choice and applying it at once.
 func (t *Tray) setBlinks(c setup.Color, on bool) {
-	if err := setup.SetBlinks(c, on); err != nil {
+	if err := t.prefs.SetBlinks(c, on); err != nil {
 		logfile.Printf("blink %s (%v): %v", blinkLabels[c], on, err)
 		return
 	}
@@ -176,7 +174,7 @@ func (t *Tray) setBlinks(c setup.Color, on bool) {
 // so the dot's ring keeps standing out, or if the display scaling changed, so
 // they stay sharp. An open list has the old scaling's size, so it closes.
 func (t *Tray) followTaskbar() {
-	light, dpi := setup.LightTaskbar(), t.screenDPI()
+	light, dpi := t.prefs.LightTaskbar(), t.screenDPI()
 	if light == t.lightBar && dpi == t.dpi {
 		return
 	}
@@ -190,7 +188,7 @@ func (t *Tray) followTaskbar() {
 // screenDPI is the display scaling the taskbar has now: 96 is 100%. If Windows
 // won't say, it's what it was.
 func (t *Tray) screenDPI() int {
-	dpi, err := win.ScreenDPI()
+	dpi, err := t.desk.ScreenDPI()
 	if err != nil {
 		return max(96, t.dpi)
 	}
@@ -219,7 +217,7 @@ func (t *Tray) rebuildIcons() {
 // setIconPerSession switches between an icon for each session and one icon
 // for all of them, remembering the choice and applying it at once.
 func (t *Tray) setIconPerSession(on bool) {
-	if err := setup.SetIconPerSession(on); err != nil {
+	if err := t.prefs.SetIconPerSession(on); err != nil {
 		logfile.Printf("icon per session (%v): %v", on, err)
 		return
 	}
@@ -238,40 +236,21 @@ const (
 // pointer, and does what's chosen. It's for when Blip's own window can't be
 // shown, so that he can still be used and closed.
 func (t *Tray) windowsMenu(entries []overview.Entry) {
-	menu, err := win.CreatePopupMenu()
-	if err != nil {
-		return
-	}
-	defer win.DestroyMenu(menu)
+	var items []menuItem
 	rows, more := newRows(entries, maxSessions)
 	for i, r := range rows {
-		flags := uint32(win.MF_STRING)
-		if r.gray {
-			flags |= win.MF_GRAYED
-		}
-		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(r.title)+"\t"+r.status)
+		items = append(items, menuItem{id: menuSession + i, text: menuText(r.title) + "\t" + r.status, gray: r.gray})
 	}
 	if more > 0 {
-		win.AppendMenu(menu, win.MF_GRAYED, 0, overview.More(more))
+		items = append(items, menuItem{text: overview.More(more), gray: true})
 	}
-	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
-	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
+	items = append(items, menuItem{}, menuItem{id: menuExit, text: "Exit"})
 
-	pt, err := win.GetCursorPos()
-	if err != nil {
-		return
-	}
-	// Windows quirk: the menu only closes when you click elsewhere if our
-	// window is in the foreground first, and it needs a message afterward.
-	win.SetForegroundWindow(t.hwnd)
-	cmd := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_NONOTIFY|win.TPM_RIGHTBUTTON|win.TPM_BOTTOMALIGN,
-		pt.X, pt.Y, t.hwnd)
-	win.PostMessage(t.hwnd, win.WM_NULL, 0, 0)
-
-	if cmd == menuExit {
-		win.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
-	} else if i := int(cmd) - menuSession; i >= 0 && i < len(entries) {
-		focusSession(entries[i])
+	chosen := t.desk.PickFromMenu(t.hwnd, items)
+	if chosen == menuExit {
+		t.desk.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
+	} else if i := chosen - menuSession; i >= 0 && i < len(entries) {
+		t.open(entries[i])
 	}
 }
 
@@ -316,7 +295,7 @@ func (t *Tray) pinOnce() {
 			continue
 		}
 		sl.pinTries++
-		sl.pinned = setup.PinOnce(t.exe, uint32(i+1))
+		sl.pinned = t.prefs.PinOnce(t.exe, uint32(i+1))
 	}
 }
 
