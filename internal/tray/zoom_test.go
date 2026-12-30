@@ -49,24 +49,24 @@ func TestZoomFitsScreen(t *testing.T) {
 			for _, menu := range []bool{false, true} {
 				for _, n := range []int{0, 1, 15, 40} {
 					bar := int32(48 * scaling / 100)
-					list.work = rect(-9000, -9000, -7080, -7920-bar)
-					list.icon = rect(-7200, -7920-bar, -7176, -7920)
-					list.screen, blip.zoom, list.menu, list.all = 96*scaling/100, zoom, menu, sessions(n)
+					blip.list.work = rect(-9000, -9000, -7080, -7920-bar)
+					blip.list.icon = rect(-7200, -7920-bar, -7176, -7920)
+					blip.list.screen, blip.zoom, blip.list.menu, blip.list.all = 96*scaling/100, zoom, menu, sessions(n)
 					if err := blip.fitList(); err != nil {
 						t.Fatal(err)
 					}
-					if r := list.rect; r.Top < list.work.Top || r.Bottom > list.work.Bottom || r.Left < list.work.Left || r.Right > list.work.Right {
-						t.Errorf("scaling %d%%, zoom %d%%, menu %v, %d sessions: %+v is outside %+v", scaling, zoom, menu, n, r, list.work)
+					if r := blip.list.rect; r.Top < blip.list.work.Top || r.Bottom > blip.list.work.Bottom || r.Left < blip.list.work.Left || r.Right > blip.list.work.Right {
+						t.Errorf("scaling %d%%, zoom %d%%, menu %v, %d sessions: %+v is outside %+v", scaling, zoom, menu, n, r, blip.list.work)
 					}
-					if n == 15 && menu && len(list.rows)-len(settingRows(settings{})) < zoomSessions && list.zoom.now > 100 {
-						t.Errorf("scaling %d%%, zoom %d%%: only %d rows", scaling, zoom, len(list.rows))
+					if n == 15 && menu && len(blip.list.rows)-len(settingRows(settings{})) < zoomSessions && blip.list.zoom.now > 100 {
+						t.Errorf("scaling %d%%, zoom %d%%: only %d rows", scaling, zoom, len(blip.list.rows))
 					}
 					end := 0
 					for _, k := range []rowKind{blinkRow, zoomRow} {
-						end = listWidth() / 4 // the title is before it
-						for _, s := range controls(k, listWidth()) {
-							if s.x < end || s.x+s.w > listWidth()-scaled(listPad) {
-								t.Errorf("scaling %d%%, zoom %d%%: control %+v in %d px", scaling, zoom, s, listWidth())
+						end = blip.list.listWidth() / 4 // the title is before it
+						for _, s := range blip.list.controls(k, blip.list.listWidth()) {
+							if s.x < end || s.x+s.w > blip.list.listWidth()-blip.list.scaled(listPad) {
+								t.Errorf("scaling %d%%, zoom %d%%: control %+v in %d px", scaling, zoom, s, blip.list.listWidth())
 							}
 							end = s.x + s.w
 						}
@@ -80,21 +80,21 @@ func TestZoomFitsScreen(t *testing.T) {
 // After a click on − or + the menu moves, but the mouse stays on the button
 // until it really moves away.
 func TestZoomButtonStaysUnderMouse(t *testing.T) {
-	openTestMenu(t)
+	blip := openTestMenu(t)
 	mouse, err := win.GetCursorPos()
 	if err != nil {
 		t.Skip(err)
 	}
-	zoom := rowOf(t, zoomRow)
-	list.stuck, list.stuckAt = zoomIn, mouse
-	if i, part := mouseTarget(point(0)); i != zoom || part != zoomIn {
+	zoom := blip.rowOf(t, zoomRow)
+	blip.list.stuck, blip.list.stuckAt = zoomIn, mouse
+	if i, part := blip.list.mouseTarget(blip.point(0)); i != zoom || part != zoomIn {
 		t.Errorf("just after a click: row %d, button %d", i, part)
 	}
-	list.stuckAt.X -= int32(atDPI(stuckNear, list.screen)) + 1
-	if i, part := mouseTarget(point(0)); i != 0 || part != 0 || list.stuck != 0 {
+	blip.list.stuckAt.X -= int32(atDPI(stuckNear, blip.list.screen)) + 1
+	if i, part := blip.list.mouseTarget(blip.point(0)); i != 0 || part != 0 || blip.list.stuck != 0 {
 		t.Errorf("once the mouse has moved: row %d, button %d", i, part)
 	}
-	if i, part := mouseTarget(at(controls(zoomRow, listWidth())[0].x+2, zoom, 5)); i != zoom || part != zoomOut {
+	if i, part := blip.list.mouseTarget(blip.at(blip.list.controls(zoomRow, blip.list.listWidth())[0].x+2, zoom, 5)); i != zoom || part != zoomOut {
 		t.Errorf("on −: row %d, button %d", i, part)
 	}
 }

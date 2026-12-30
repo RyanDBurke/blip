@@ -76,6 +76,8 @@ type Tray struct {
 	// after a crash or restart. Its tray starts empty, so we add the icons again.
 	taskbarCreated uint32
 
+	list sessionList // the session list and the menu
+
 	exe string // this program, for Start with Windows and pinning
 
 	crashed bool // Abandon was called: only closing still works
@@ -151,7 +153,7 @@ func (t *Tray) Run() error {
 	// after Explorer restarts.
 	t.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
 
-	makeList(inst)
+	t.list.makeList(inst)
 
 	// Adds the icons. If that fails (say, Blip started at sign-in before the
 	// taskbar was ready), each later refresh tries again.
@@ -300,7 +302,7 @@ func (t *Tray) currentIcon(i int) windows.Handle {
 func (t *Tray) addIcon(i int) {
 	sl := &t.slots[i]
 	nid := t.iconData(i)
-	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | tipFlags()
+	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | t.list.tipFlags()
 	nid.UCallbackMessage = wmTray
 	nid.HIcon = t.currentIcon(i)
 	nid.SetTip(sl.tip)
@@ -320,7 +322,7 @@ func (t *Tray) addIcon(i int) {
 // updateIcon sends icon i's current frame and hover text to the tray.
 func (t *Tray) updateIcon(i int) error {
 	nid := t.iconData(i)
-	nid.UFlags = win.NIF_ICON | tipFlags()
+	nid.UFlags = win.NIF_ICON | t.list.tipFlags()
 	nid.HIcon = t.currentIcon(i)
 	nid.SetTip(t.slots[i].tip)
 	return win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
@@ -335,7 +337,7 @@ func (t *Tray) removeIcon(i int) {
 
 // removeIcons takes every icon out of the tray, as Blip closes.
 func (t *Tray) removeIcons() {
-	closeList()
+	t.list.closeList()
 	win.KillTimer(t.hwnd, pulseTimer)
 	t.pulsing = false
 	for i := range t.slots {
@@ -355,6 +357,7 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 
 // message handles a message sent to the hidden window.
 func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	l := &t.list
 	if t.crashed {
 		// The crash message is open, and Windows still delivers messages here.
 		// Closing Blip (by --quit, install or uninstall) must still work.
@@ -384,7 +387,7 @@ func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) ui
 		i := int(lParam>>16&0xFFFF) - 1
 		switch uint32(lParam & 0xFFFF) {
 		case win.NIN_SELECT: // left-click
-			if !closedByClick(i) {
+			if !l.closedByClick(i) {
 				t.leftClick(i)
 			}
 		case win.NIN_KEYSELECT: // Enter/Space
@@ -395,8 +398,8 @@ func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) ui
 			t.hoverList(i)
 		case win.NIN_POPUPCLOSE:
 			// The mouse may be on its way to the list: checkMouse closes that.
-			if !list.focused && !list.byMouse {
-				closeList()
+			if !l.focused && !l.byMouse {
+				l.closeList()
 			}
 		}
 		return 0
@@ -419,7 +422,7 @@ func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) ui
 		t.followTaskbar()
 		return 0
 	case win.WM_DISPLAYCHANGE:
-		closeList() // its icon may be somewhere else now
+		l.closeList() // its icon may be somewhere else now
 		t.followTaskbar()
 		return 0
 	case win.WM_CLOSE:
@@ -451,8 +454,8 @@ func Crash() {
 // handling them as usual could panic again and take the box down with it.
 func (t *Tray) Abandon() {
 	t.crashed = true
-	list.open = false
-	win.ShowWindow(list.hwnd, windows.SW_HIDE)
+	t.list.open = false
+	win.ShowWindow(t.list.hwnd, windows.SW_HIDE)
 	for i := range t.slots {
 		if t.slots[i].added {
 			t.removeIcon(i)

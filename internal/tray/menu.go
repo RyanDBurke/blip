@@ -60,7 +60,7 @@ func settingRows(s settings) []listRow {
 
 // currentSettings is the settings as they are now.
 func (t *Tray) currentSettings() settings {
-	s := settings{perSession: t.perSession, startup: setup.StartsWithWindows(t.exe), zoom: list.zoom}
+	s := settings{perSession: t.perSession, startup: setup.StartsWithWindows(t.exe), zoom: t.list.zoom}
 	for _, c := range setup.Colors {
 		s.blink[c] = t.blink[c]
 	}
@@ -95,7 +95,7 @@ func (t *Tray) leftClick(i int) {
 	case 0:
 		t.openMenu(i)
 	case 1:
-		closeList()
+		t.list.closeList()
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
 		win.SetForegroundWindow(t.hwnd)
@@ -119,10 +119,11 @@ func (t *Tray) openMenu(i int) {
 
 // activate does what clicking row i does, or choosing it with the keyboard.
 func (t *Tray) activate(i int) {
-	if i < 0 || i >= len(list.rows) {
+	l := &t.list
+	if i < 0 || i >= len(l.rows) {
 		return
 	}
-	switch r := list.rows[i]; r.kind {
+	switch r := l.rows[i]; r.kind {
 	case sessionRow:
 		t.openRow(i)
 	case perSessionRow:
@@ -145,11 +146,11 @@ func (t *Tray) activate(i int) {
 			t.changeZoom(1)
 		}
 	case exitRow:
-		closeList()
+		l.closeList()
 		win.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
 	}
-	if list.open && list.menu {
-		changeRows(withSettings(list.rows, t.currentSettings()))
+	if l.open && l.menu {
+		l.changeRows(withSettings(l.rows, t.currentSettings()))
 	}
 }
 
@@ -180,7 +181,7 @@ func (t *Tray) followTaskbar() {
 		return
 	}
 	if dpi != t.dpi {
-		closeList()
+		t.list.closeList()
 	}
 	t.lightBar, t.dpi = light, dpi
 	t.rebuildIcons()
@@ -321,20 +322,20 @@ func (t *Tray) pinOnce() {
 
 // controls is where the things to click are in a row that has several, from
 // left to right, in a list of the given width.
-func controls(k rowKind, width int) []span {
-	gap := scaled(controlGap)
+func (l *sessionList) controls(k rowKind, width int) []span {
+	gap := l.scaled(controlGap)
 	switch k {
 	case blinkRow:
 	case zoomRow: // − and +, with the zoom between them
-		w := scaled(buttonWidth)
-		in := width - scaled(listPad) - w
-		return []span{{in - 2*gap - scaled(zoomTextWidth) - w, w}, {in, w}}
+		w := l.scaled(buttonWidth)
+		in := width - l.scaled(listPad) - w
+		return []span{{in - 2*gap - l.scaled(zoomTextWidth) - w, w}, {in, w}}
 	default:
 		return nil
 	}
-	w := scaled(chipWidth)
+	w := l.scaled(chipWidth)
 	spans := make([]span, len(setup.Colors))
-	x := width - scaled(listPad) - len(spans)*w - (len(spans)-1)*gap
+	x := width - l.scaled(listPad) - len(spans)*w - (len(spans)-1)*gap
 	for i := range spans {
 		spans[i] = span{x, w}
 		x += w + gap
@@ -352,8 +353,8 @@ const (
 type span struct{ x, w int }
 
 // controlAt is which of a row's controls is at x, from 1, or 0 for none.
-func controlAt(k rowKind, x, width int) int {
-	for i, s := range controls(k, width) {
+func (l *sessionList) controlAt(k rowKind, x, width int) int {
+	for i, s := range l.controls(k, width) {
 		if x >= s.x && x < s.x+s.w {
 			return i + 1
 		}
@@ -362,39 +363,39 @@ func controlAt(k rowKind, x, width int) int {
 }
 
 // settingWidth is how much room a settings row's title and controls need.
-func settingWidth(c win.Canvas, r listRow) int {
+func (l *sessionList) settingWidth(c win.Canvas, r listRow) int {
 	title, _ := c.TextSize(r.title)
-	needed := 2*scaled(listPad) + scaled(listColGap)
+	needed := 2*l.scaled(listPad) + l.scaled(listColGap)
 	switch r.kind {
 	case exitRow:
 		return needed + title
 	case blinkRow, zoomRow:
-		first := controls(r.kind, 0)[0] // left of 0 by the controls and the margin
-		return scaled(listPad) + title + scaled(listColGap) - first.x
+		first := l.controls(r.kind, 0)[0] // left of 0 by the controls and the margin
+		return l.scaled(listPad) + title + l.scaled(listColGap) - first.x
 	}
-	return needed + title + scaled(switchWidth)
+	return needed + title + l.scaled(switchWidth)
 }
 
 // drawSetting draws a settings row's title and controls, on a row that starts
 // at top and has the color back.
-func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
-	pal, width := colors(list.light), listWidth()
-	c.Text(scaled(listPad), textTop(top), width-2*scaled(listPad), r.title, pal.text)
+func (l *sessionList) drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
+	pal, width := colors(l.light), l.listWidth()
+	c.Text(l.scaled(listPad), l.textTop(top), width-2*l.scaled(listPad), r.title, pal.text)
 
 	switch r.kind {
 	case perSessionRow, startupRow:
-		w, h, knob := scaled(switchWidth), scaled(switchHeight), scaled(switchKnob)
-		x, y, margin := width-scaled(listPad)-w, top+(list.rowHeight-h)/2, (h-knob)/2
+		w, h, knob := l.scaled(switchWidth), l.scaled(switchHeight), l.scaled(switchKnob)
+		x, y, margin := width-l.scaled(listPad)-w, top+(l.rowHeight-h)/2, (h-knob)/2
 		fill, edge, knobColor, knobX := back, pal.control, pal.control, x+margin
 		if r.on {
-			fill, edge, knobColor, knobX = list.on, list.on, back, x+w-margin-knob
+			fill, edge, knobColor, knobX = l.on, l.on, back, x+w-margin-knob
 		}
-		drawBox(c, x, y, w, h, h/2, fill, edge, back)
-		drawBox(c, knobX, y+margin, knob, knob, knob/2, knobColor, knobColor, fill)
+		l.drawBox(c, x, y, w, h, h/2, fill, edge, back)
+		l.drawBox(c, knobX, y+margin, knob, knob, knob/2, knobColor, knobColor, fill)
 	case blinkRow:
-		h, dot := scaled(controlHeight), win.SmallIconSize(list.dpi)
-		y := top + (list.rowHeight-h)/2
-		for i, s := range controls(r.kind, width) {
+		h, dot := l.scaled(controlHeight), win.SmallIconSize(l.dpi)
+		y := top + (l.rowHeight-h)/2
+		for i, s := range l.controls(r.kind, width) {
 			fill, edge := back, back
 			if r.part == i+1 {
 				fill, edge = pal.hot, pal.hot
@@ -402,13 +403,13 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 			if r.blink[i] {
 				edge = pal.control
 			}
-			drawBox(c, s.x, y, s.w, h, scaled(listRound), fill, edge, back)
-			c.Icon(s.x+(s.w-dot)/2, top+(list.rowHeight-dot)/2, dot, listDot(blinkDots[setup.Colors[i]]))
+			l.drawBox(c, s.x, y, s.w, h, l.scaled(listRound), fill, edge, back)
+			c.Icon(s.x+(s.w-dot)/2, top+(l.rowHeight-dot)/2, dot, l.listDot(blinkDots[setup.Colors[i]]))
 		}
 	case zoomRow:
-		h := scaled(controlHeight)
-		y := top + (list.rowHeight-h)/2
-		buttons := controls(r.kind, width)
+		h := l.scaled(controlHeight)
+		y := top + (l.rowHeight-h)/2
+		buttons := l.controls(r.kind, width)
 		for i, s := range buttons {
 			fill, edge, sign := back, pal.control, pal.text
 			switch by := 2*i - 1; { // -1 for −, 1 for +
@@ -417,19 +418,19 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 			case r.part == i+1:
 				fill = pal.hot
 			}
-			drawBox(c, s.x, y, s.w, h, scaled(listRound), fill, edge, back)
-			drawSign(c, s.x+s.w/2, y+h/2, i+1 == zoomIn, sign)
+			l.drawBox(c, s.x, y, s.w, h, l.scaled(listRound), fill, edge, back)
+			l.drawSign(c, s.x+s.w/2, y+h/2, i+1 == zoomIn, sign)
 		}
 		now := fmt.Sprintf("%d%%", r.zoom.now)
 		w, _ := c.TextSize(now)
 		left, right := buttons[0].x+buttons[0].w, buttons[1].x
-		c.Text((left+right-w)/2, textTop(top), w, now, pal.text)
+		c.Text((left+right-w)/2, l.textTop(top), w, now, pal.text)
 	}
 }
 
 // drawSign draws a − or a + with its middle at x, y.
-func drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
-	arm, line := scaled(5), max(1, scaled(1)) // the line is the same on both sides of the middle
+func (l *sessionList) drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
+	arm, line := l.scaled(5), max(1, l.scaled(1)) // the line is the same on both sides of the middle
 	x, y = x-line/2, y-line/2
 	c.Fill(x-arm, y, 2*arm+line, line, col)
 	if plus {
@@ -438,6 +439,6 @@ func drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
 }
 
 // drawBox draws a box with rounded corners and a thin edge around it.
-func drawBox(c win.Canvas, x, y, w, h, radius int, fill, edge, back color.NRGBA) {
-	c.Picture(x, y, w, h, outlinedBox(w, h, radius, max(1, scaled(1)), fill, edge, back))
+func (l *sessionList) drawBox(c win.Canvas, x, y, w, h, radius int, fill, edge, back color.NRGBA) {
+	c.Picture(x, y, w, h, outlinedBox(w, h, radius, max(1, l.scaled(1)), fill, edge, back))
 }

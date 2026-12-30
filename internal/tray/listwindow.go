@@ -61,10 +61,9 @@ const (
 	controlGap    = 4
 )
 
-// Issue #54: shared package state, wired straight to the registry and Windows
-
-// list is the session list. Like the Tray, only its own thread touches it.
-var list struct {
+// sessionList is the session list, or the menu. Like the Tray it's part of, only
+// the Tray's own thread touches it.
+type sessionList struct {
 	hwnd    windows.HWND // 0 if it couldn't be made
 	box     win.ListBox
 	boxProc uintptr // the list box's own window procedure
@@ -110,7 +109,7 @@ var errNoList = errors.New("the list has no window")
 
 // makeList creates the list's window, hidden. If it fails, the icons use
 // Windows' plain hover text and a menu instead.
-func makeList(inst windows.Handle) {
+func (l *sessionList) makeList(inst windows.Handle) {
 	class := windows.StringToUTF16Ptr(listClass)
 	wc := win.WNDCLASSEXW{WndProc: windows.NewCallback(listProc), Instance: inst, ClassName: class}
 	hwnd, err := func() (windows.HWND, error) {
@@ -121,8 +120,8 @@ func makeList(inst windows.Handle) {
 		if err != nil {
 			return 0, err
 		}
-		if list.box, err = win.CreateListBox(hwnd, inst); err == nil {
-			list.boxProc, err = win.Subclass(windows.HWND(list.box), windows.NewCallback(boxProc))
+		if l.box, err = win.CreateListBox(hwnd, inst); err == nil {
+			l.boxProc, err = win.Subclass(windows.HWND(l.box), windows.NewCallback(boxProc))
 		}
 		if err != nil {
 			win.DestroyWindow(hwnd)
@@ -133,12 +132,12 @@ func makeList(inst windows.Handle) {
 	if err != nil {
 		logfile.Printf("session list: %v", err)
 	}
-	list.hwnd = hwnd
+	l.hwnd = hwnd
 }
 
 // tipFlags says which hover text the icons use: Blip's list, or Windows' own.
-func tipFlags() uint32 {
-	if list.hwnd != 0 {
+func (l *sessionList) tipFlags() uint32 {
+	if l.hwnd != 0 {
 		return win.NIF_TIP
 	}
 	return win.NIF_TIP | win.NIF_SHOWTIP
@@ -148,7 +147,8 @@ func tipFlags() uint32 {
 // keyboard has reached it. It leaves alone the menu, and a list the user is busy
 // with.
 func (t *Tray) hoverList(i int) {
-	if list.hwnd == 0 || list.open && (list.menu || list.focused || mouseIn(list.rect)) {
+	l := &t.list
+	if l.hwnd == 0 || l.open && (l.menu || l.focused || mouseIn(l.rect)) {
 		return
 	}
 	if err := t.openList(i, false, false); err != nil {
@@ -160,14 +160,15 @@ func (t *Tray) hoverList(i int) {
 // chosen with the keyboard. If it's open already, it only gets the focus: its
 // rows stay where they are.
 func (t *Tray) openList(i int, menu, focus bool) error {
-	if list.hwnd == 0 {
+	l := &t.list
+	if l.hwnd == 0 {
 		return errNoList
 	}
 	if i < 0 || i >= len(t.slots) || !t.slots[i].added {
 		return nil // the icon was just removed
 	}
-	if !list.open || list.slot != i || list.menu != menu {
-		closeList()
+	if !l.open || l.slot != i || l.menu != menu {
+		l.closeList()
 		icon, err := win.NotifyIconRect(t.hwnd, uint32(i+1))
 		if err != nil {
 			return err
@@ -180,14 +181,14 @@ func (t *Tray) openList(i int, menu, focus bool) error {
 		if menu {
 			entries = t.src.Entries()
 		}
-		list.slot = i
+		l.slot = i
 		if err := t.showList(icon, work, entries, menu); err != nil {
-			closeList()
+			l.closeList()
 			return err
 		}
 	}
-	if focus && !list.focused {
-		focusList()
+	if focus && !l.focused {
+		l.focusList()
 	}
 	return nil
 }
@@ -195,19 +196,20 @@ func (t *Tray) openList(i int, menu, focus bool) error {
 // showList fills the list with entries, and the settings if it's the menu, and
 // shows it by the icon, without the focus.
 func (t *Tray) showList(icon, work windows.Rect, entries []overview.Entry, menu bool) error {
-	list.open, list.menu, list.focused = true, menu, false
-	list.icon, list.work, list.all = icon, work, entries
-	list.byMouse, list.pressed, list.away = mouseIn(icon), false, time.Time{}
-	list.mouse, _ = win.GetCursorPos()
-	list.stuck = 0
-	list.light = setup.LightApps()
-	list.on = colors(list.light).switchOn(setup.Accent(list.light))
-	list.screen = t.screenDPI()
+	l := &t.list
+	l.open, l.menu, l.focused = true, menu, false
+	l.icon, l.work, l.all = icon, work, entries
+	l.byMouse, l.pressed, l.away = mouseIn(icon), false, time.Time{}
+	l.mouse, _ = win.GetCursorPos()
+	l.stuck = 0
+	l.light = setup.LightApps()
+	l.on = colors(l.light).switchOn(setup.Accent(l.light))
+	l.screen = t.screenDPI()
 	if err := t.fitList(); err != nil {
 		return err
 	}
-	if list.byMouse {
-		win.SetTimer(list.hwnd, hoverTimer, hoverMs)
+	if l.byMouse {
+		win.SetTimer(l.hwnd, hoverTimer, hoverMs)
 	}
 	return nil
 }
@@ -215,163 +217,166 @@ func (t *Tray) showList(icon, work windows.Rect, entries []overview.Entry, menu 
 // fitList draws the open list at the zoom the user picked, or the biggest that
 // fits the screen, with a row for each session there's room for.
 func (t *Tray) fitList() error {
-	gap := listMargin()
-	list.zoom = chooseZoom(t.zoom, list.screen,
-		int(list.work.Right-list.work.Left)-2*gap, listSpace(list.icon, list.work, gap))
-	list.dpi = list.screen * list.zoom.now / 100
-	freeDrawing()
-	font, err := win.ListFont(list.dpi)
+	l := &t.list
+	gap := l.listMargin()
+	l.zoom = chooseZoom(t.zoom, l.screen,
+		int(l.work.Right-l.work.Left)-2*gap, listSpace(l.icon, l.work, gap))
+	l.dpi = l.screen * l.zoom.now / 100
+	l.freeDrawing()
+	font, err := win.ListFont(l.dpi)
 	if err != nil {
 		return err
 	}
-	list.font, list.dots = font, map[art.State]windows.Handle{}
+	l.font, l.dots = font, map[art.State]windows.Handle{}
 
-	w, h := t.layoutList(list.work, list.all)
-	pal := colors(list.light)
-	list.mark = roundedBox(w-2*scaled(listMarkPad), list.rowHeight, scaled(listRound), pal.mark, pal.back)
-	rows := make([]win.Row, len(list.rows))
-	for i, r := range list.rows {
-		rows[i] = r.boxRow()
+	w, h := t.layoutList(l.work, l.all)
+	pal := colors(l.light)
+	l.mark = roundedBox(w-2*l.scaled(listMarkPad), l.rowHeight, l.scaled(listRound), pal.mark, pal.back)
+	rows := make([]win.Row, len(l.rows))
+	for i, r := range l.rows {
+		rows[i] = l.boxRow(r)
 	}
-	if err := list.box.SetRows(rows); err != nil {
+	if err := l.box.SetRows(rows); err != nil {
 		return err
 	}
 	name := "Sessions"
-	if list.menu {
+	if l.menu {
 		name = "Blip"
 	}
-	win.SetWindowText(list.hwnd, name)
-	win.SetWindowText(windows.HWND(list.box), name)
+	win.SetWindowText(l.hwnd, name)
+	win.SetWindowText(windows.HWND(l.box), name)
 
-	x, y := placeList(list.icon, list.work, w, h, gap)
-	list.rect = windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: int32(y + h)}
-	list.box.Move(0, scaled(listTop), w, h-2*scaled(listTop))
-	list.box.Redraw() // moving it doesn't
-	return win.ShowAt(list.hwnd, x, y, w, h)
+	x, y := placeList(l.icon, l.work, w, h, gap)
+	l.rect = windows.Rect{Left: int32(x), Top: int32(y), Right: int32(x + w), Bottom: int32(y + h)}
+	l.box.Move(0, l.scaled(listTop), w, h-2*l.scaled(listTop))
+	l.box.Redraw() // moving it doesn't
+	return win.ShowAt(l.hwnd, x, y, w, h)
 }
 
 // listMargin is the space between the list and the taskbar. It doesn't zoom, so
 // the edge of the menu by the taskbar stays put.
-func listMargin() int {
-	return atDPI(listGap, list.screen)
+func (l *sessionList) listMargin() int {
+	return atDPI(listGap, l.screen)
 }
 
 // layoutList makes the rows that fit and works out the sizes of everything,
 // returning the window's. They hold for as long as the list is open, so there's
 // room for the widest status, whatever they are now.
 func (t *Tray) layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
-	dot := win.SmallIconSize(list.dpi)
+	l := &t.list
+	dot := win.SmallIconSize(l.dpi)
 	rows, _ := newRows(entries, maxSessions)
 	var below []listRow // the sessions
-	if list.menu {
+	if l.menu {
 		below = settingRows(t.currentSettings())
 	}
-	list.titleWidth, list.textHeight = 0, 0
+	l.titleWidth, l.textHeight = 0, 0
 	statusWidth, settingsWidth := 0, 0
-	win.Measure(list.hwnd, list.font, func(c win.Canvas) {
+	win.Measure(l.hwnd, l.font, func(c win.Canvas) {
 		for _, r := range rows {
 			tw, _ := c.TextSize(r.title)
-			list.titleWidth = max(list.titleWidth, tw)
+			l.titleWidth = max(l.titleWidth, tw)
 		}
 		for _, s := range overview.Statuses() {
 			sw, sh := c.TextSize(s)
-			statusWidth, list.textHeight = max(statusWidth, sw), max(list.textHeight, sh)
+			statusWidth, l.textHeight = max(statusWidth, sw), max(l.textHeight, sh)
 		}
 		for _, r := range below {
-			settingsWidth = max(settingsWidth, settingWidth(c, r))
+			settingsWidth = max(settingsWidth, l.settingWidth(c, r))
 		}
 	})
-	rest := titleX() + scaled(listColGap) + statusWidth + scaled(listPad)
-	room := int(work.Right-work.Left) - 2*listMargin()
-	list.titleWidth = max(list.titleWidth, settingsWidth-rest)
-	list.titleWidth = max(0, min(list.titleWidth, room-rest)) // a longer title ends in "…"
-	list.rowHeight = max(scaled(listRowMin), max(dot, list.textHeight)+scaled(listRowPad))
+	rest := l.titleX() + l.scaled(listColGap) + statusWidth + l.scaled(listPad)
+	room := int(work.Right-work.Left) - 2*l.listMargin()
+	l.titleWidth = max(l.titleWidth, settingsWidth-rest)
+	l.titleWidth = max(0, min(l.titleWidth, room-rest)) // a longer title ends in "…"
+	l.rowHeight = max(l.scaled(listRowMin), max(dot, l.textHeight)+l.scaled(listRowPad))
 
-	extra := 2 * scaled(listTop)
+	extra := 2 * l.scaled(listTop)
 	for _, r := range below {
-		extra += r.height()
+		extra += l.height(r)
 	}
-	fit := rowsThatFit(len(entries), listSpace(list.icon, work, listMargin()), list.rowHeight, extra)
+	fit := rowsThatFit(len(entries), listSpace(l.icon, work, l.listMargin()), l.rowHeight, extra)
 	rows, more := newRows(entries, fit)
 	if more > 0 {
 		rows = append(rows, listRow{kind: moreRow, title: overview.More(more), gray: true})
 	}
-	h = extra + len(rows)*list.rowHeight
-	list.rows = append(rows, below...)
-	return rest + list.titleWidth, h
+	h = extra + len(rows)*l.rowHeight
+	l.rows = append(rows, below...)
+	return rest + l.titleWidth, h
 }
 
 // height is how high a row is, with the line above it if it has one.
-func (r listRow) height() int {
+func (l *sessionList) height(r listRow) int {
 	if r.line {
-		return list.rowHeight + scaled(listLine)
+		return l.rowHeight + l.scaled(listLine)
 	}
-	return list.rowHeight
+	return l.rowHeight
 }
 
 // boxRow is the row as the list box has it.
-func (r listRow) boxRow() win.Row {
-	return win.Row{Text: r.text(), Height: r.height()}
+func (l *sessionList) boxRow(r listRow) win.Row {
+	return win.Row{Text: r.text(), Height: l.height(r)}
 }
 
 // focusList gives an open list the focus, so that the keyboard works in it and
 // a click elsewhere closes it. If Windows refuses, nothing would say when to
 // close it, so it goes on as if opened by hovering.
-func focusList() {
-	win.SetForegroundWindow(list.hwnd)
-	if windows.GetForegroundWindow() != list.hwnd {
-		list.byMouse = true
-		win.SetTimer(list.hwnd, hoverTimer, hoverMs)
+func (l *sessionList) focusList() {
+	win.SetForegroundWindow(l.hwnd)
+	if windows.GetForegroundWindow() != l.hwnd {
+		l.byMouse = true
+		win.SetTimer(l.hwnd, hoverTimer, hoverMs)
 		return
 	}
-	list.focused = true
-	win.KillTimer(list.hwnd, hoverTimer)
-	win.SetFocus(windows.HWND(list.box))
-	if list.box.Chosen() < 0 {
-		list.box.Choose(0)
+	l.focused = true
+	win.KillTimer(l.hwnd, hoverTimer)
+	win.SetFocus(windows.HWND(l.box))
+	if l.box.Chosen() < 0 {
+		l.box.Choose(0)
 	}
 }
 
 // refreshList brings an open list's rows up to date. all is every session.
 func (t *Tray) refreshList(all []overview.Entry) {
-	if !list.open {
+	l := &t.list
+	if !l.open {
 		return
 	}
 	// A list opened by hovering goes with its icon. One that says there are no
 	// sessions is wrong once there are, and has nothing to click, unless it's
 	// the menu: that mustn't go while the user is changing settings.
-	if !list.focused && !t.slots[list.slot].added || !list.menu && list.rows[0].id == "" && len(all) > 0 {
-		closeList()
+	if !l.focused && !t.slots[l.slot].added || !l.menu && l.rows[0].id == "" && len(all) > 0 {
+		l.closeList()
 		return
 	}
-	if icon, err := win.NotifyIconRect(t.hwnd, uint32(list.slot+1)); err == nil {
-		list.icon = icon // it may have moved along the taskbar
+	if icon, err := win.NotifyIconRect(t.hwnd, uint32(l.slot+1)); err == nil {
+		l.icon = icon // it may have moved along the taskbar
 	}
-	setListRows(all)
+	l.setListRows(all)
 }
 
 // setListRows shows the sessions' current details in the rows.
-func setListRows(all []overview.Entry) {
-	list.all = all
-	changeRows(updateRows(list.rows, all))
+func (l *sessionList) setListRows(all []overview.Entry) {
+	l.all = all
+	l.changeRows(updateRows(l.rows, all))
 }
 
 // changeRows shows rows in place of the ones there, as many, drawing only those
 // that differ.
-func changeRows(rows []listRow) {
-	old := list.rows
-	list.rows = rows
+func (l *sessionList) changeRows(rows []listRow) {
+	old := l.rows
+	l.rows = rows
 	for i, r := range rows {
 		if r == old[i] {
 			continue
 		}
 		if r.text() == old[i].text() {
-			list.box.Redraw() // nothing new for screen readers
+			l.box.Redraw() // nothing new for screen readers
 			continue
 		}
-		if err := list.box.SetRow(i, r.boxRow()); err != nil {
+		if err := l.box.SetRow(i, l.boxRow(r)); err != nil {
 			logfile.Printf("session list: %v", err)
-			closeList()
+			l.closeList()
 			return
 		}
 	}
@@ -379,35 +384,35 @@ func changeRows(rows []listRow) {
 
 // highlight highlights row i, or none if it's -1, and one of its controls, or
 // none if part is 0.
-func highlight(i, part int) {
-	if i != list.box.Chosen() {
-		list.box.Choose(i)
+func (l *sessionList) highlight(i, part int) {
+	if i != l.box.Chosen() {
+		l.box.Choose(i)
 	}
-	rows := slices.Clone(list.rows)
+	rows := slices.Clone(l.rows)
 	for j := range rows {
 		rows[j].part = 0
 	}
 	if i >= 0 {
 		rows[i].part = part
 	}
-	changeRows(rows)
+	l.changeRows(rows)
 }
 
 // rowAt is the row at a point given as a mouse message's lParam, and which of
 // its controls. It's -1 on the line above a row: a click there does nothing.
-func rowAt(lParam uintptr) (i, part int) {
+func (l *sessionList) rowAt(lParam uintptr) (i, part int) {
 	x, y := int(int16(lParam)), int(int16(lParam>>16))
-	if x < 0 || x >= listWidth() {
+	if x < 0 || x >= l.listWidth() {
 		return -1, 0
 	}
 	bottom := 0
-	for i, r := range list.rows {
-		bottom += r.height()
+	for i, r := range l.rows {
+		bottom += l.height(r)
 		if y < bottom {
-			if y < bottom-list.rowHeight || y < 0 {
+			if y < bottom-l.rowHeight || y < 0 {
 				return -1, 0
 			}
-			return i, controlAt(r.kind, x, listWidth())
+			return i, l.controlAt(r.kind, x, l.listWidth())
 		}
 	}
 	return -1, 0
@@ -415,93 +420,95 @@ func rowAt(lParam uintptr) (i, part int) {
 
 // keyboardMoved highlights the first dot of Blinking dots once the keyboard has
 // moved to that row from row before, as Left and Right go from dot to dot.
-func keyboardMoved(before int) {
-	i := list.box.Chosen()
+func (l *sessionList) keyboardMoved(before int) {
+	i := l.box.Chosen()
 	if i < 0 || i == before {
 		return
 	}
 	part := 0
-	if list.rows[i].kind == blinkRow {
+	if l.rows[i].kind == blinkRow {
 		part = 1
 	}
-	highlight(i, part)
+	l.highlight(i, part)
 }
 
 // moveAcross answers Left (-1) and Right (1): on Blinking dots they go from dot
 // to dot, and on Zoom they change it.
 func (t *Tray) moveAcross(by int) {
-	i := list.box.Chosen()
+	l := &t.list
+	i := l.box.Chosen()
 	if i < 0 {
 		return
 	}
-	switch r := list.rows[i]; r.kind {
+	switch r := l.rows[i]; r.kind {
 	case blinkRow:
-		highlight(i, max(1, min(len(setup.Colors), r.part+by)))
+		l.highlight(i, max(1, min(len(setup.Colors), r.part+by)))
 	case zoomRow:
-		highlight(i, 0)
+		l.highlight(i, 0)
 		t.changeZoom(by)
 	}
 }
 
 // mouseTarget is rowAt, except that it stays on a button of the Zoom row that
-// was just clicked (see list.stuck).
-func mouseTarget(lParam uintptr) (i, part int) {
-	if list.stuck == 0 {
-		return rowAt(lParam)
+// was just clicked (see sessionList.stuck).
+func (l *sessionList) mouseTarget(lParam uintptr) (i, part int) {
+	if l.stuck == 0 {
+		return l.rowAt(lParam)
 	}
 	p, err := win.GetCursorPos()
-	near := int32(atDPI(stuckNear, list.screen))
-	if err != nil || max(p.X-list.stuckAt.X, list.stuckAt.X-p.X) > near || max(p.Y-list.stuckAt.Y, list.stuckAt.Y-p.Y) > near {
-		list.stuck = 0
-		return rowAt(lParam)
+	near := int32(atDPI(stuckNear, l.screen))
+	if err != nil || max(p.X-l.stuckAt.X, l.stuckAt.X-p.X) > near || max(p.Y-l.stuckAt.Y, l.stuckAt.Y-p.Y) > near {
+		l.stuck = 0
+		return l.rowAt(lParam)
 	}
-	return slices.IndexFunc(list.rows, func(r listRow) bool { return r.kind == zoomRow }), list.stuck
+	return slices.IndexFunc(l.rows, func(r listRow) bool { return r.kind == zoomRow }), l.stuck
 }
 
 // closeList hides the list and frees what it drew with.
-func closeList() {
-	if !list.open {
+func (l *sessionList) closeList() {
+	if !l.open {
 		return
 	}
-	list.open, list.focused = false, false // first: hiding it sends messages here
-	win.KillTimer(list.hwnd, hoverTimer)
-	win.ShowWindow(list.hwnd, windows.SW_HIDE)
-	freeDrawing()
-	list.menu = false
+	l.open, l.focused = false, false // first: hiding it sends messages here
+	win.KillTimer(l.hwnd, hoverTimer)
+	win.ShowWindow(l.hwnd, windows.SW_HIDE)
+	l.freeDrawing()
+	l.menu = false
 }
 
 // freeDrawing frees what the list is drawn with.
-func freeDrawing() {
-	if list.font != 0 {
-		win.DeleteObject(list.font)
+func (l *sessionList) freeDrawing() {
+	if l.font != 0 {
+		win.DeleteObject(l.font)
 	}
-	for _, h := range list.dots {
+	for _, h := range l.dots {
 		win.DestroyIcon(h)
 	}
-	list.font, list.dots, list.mark = 0, nil, nil
+	l.font, l.dots, l.mark = 0, nil, nil
 }
 
 // closedByClick reports whether this click on icon i is the one that has just
 // closed its list, by taking the focus from it.
-func closedByClick(i int) bool {
-	yes := i == list.lostSlot && time.Since(list.lostAt) < reclick
-	list.lostAt = time.Time{}
+func (l *sessionList) closedByClick(i int) bool {
+	yes := i == l.lostSlot && time.Since(l.lostAt) < reclick
+	l.lostAt = time.Time{}
 	return yes
 }
 
 // openRow closes the list and opens row i's session, unless it can't be.
 func (t *Tray) openRow(i int) {
-	if i < 0 || i >= len(list.rows) || list.rows[i].gray {
+	l := &t.list
+	if i < 0 || i >= len(l.rows) || l.rows[i].gray {
 		return
 	}
-	id := list.rows[i].id
-	for _, e := range list.all {
+	id := l.rows[i].id
+	for _, e := range l.all {
 		if e.ID == id {
 			// The click or key press was ours, which lets us take the
 			// foreground. We need it before we can hand it to another window.
 			win.SetForegroundWindow(t.hwnd)
-			closeList()
-			list.lostAt = time.Time{}
+			l.closeList()
+			l.lostAt = time.Time{}
 			focusSession(e)
 			return
 		}
@@ -510,18 +517,18 @@ func (t *Tray) openRow(i int) {
 
 // checkMouse closes a list opened by hovering once the mouse has been away
 // from it and its icon for a moment.
-func checkMouse() {
-	if !list.open || list.focused || !list.byMouse {
+func (l *sessionList) checkMouse() {
+	if !l.open || l.focused || !l.byMouse {
 		return
 	}
 	p, err := win.GetCursorPos()
 	switch {
-	case err == nil && keepOpen(p, list.icon, list.rect):
-		list.away = time.Time{}
-	case list.away.IsZero():
-		list.away = time.Now()
-	case time.Since(list.away) >= hoverGrace:
-		closeList()
+	case err == nil && keepOpen(p, l.icon, l.rect):
+		l.away = time.Time{}
+	case l.away.IsZero():
+		l.away = time.Now()
+	case time.Since(l.away) >= hoverGrace:
+		l.closeList()
 	}
 }
 
@@ -532,89 +539,89 @@ func mouseIn(r windows.Rect) bool {
 }
 
 // scaled is a size at 100% scaling in real pixels.
-func scaled(n int) int {
-	return atDPI(n, list.dpi)
+func (l *sessionList) scaled(n int) int {
+	return atDPI(n, l.dpi)
 }
 
 // listDot is the icon for a state, made the first time it's needed: the dot
 // the taskbar shows, in its bright frame, as the list's don't blink.
-func listDot(s art.State) windows.Handle {
-	h, ok := list.dots[s]
+func (l *sessionList) listDot(s art.State) windows.Handle {
+	h, ok := l.dots[s]
 	if !ok {
 		var err error
-		if h, err = art.Icon(art.Dot(s, false, list.light, win.SmallIconSize(list.dpi))); err != nil {
+		if h, err = art.Icon(art.Dot(s, false, l.light, win.SmallIconSize(l.dpi))); err != nil {
 			logfile.Printf("session list, dot for %s: %v", s, err)
 		}
-		list.dots[s] = h
+		l.dots[s] = h
 	}
 	return h
 }
 
 // listWidth is how wide the open list is.
-func listWidth() int {
-	return int(list.rect.Right - list.rect.Left)
+func (l *sessionList) listWidth() int {
+	return int(l.rect.Right - l.rect.Left)
 }
 
 // titleX is where the titles start.
-func titleX() int {
-	return scaled(listPad) + win.SmallIconSize(list.dpi) + scaled(listDotGap)
+func (l *sessionList) titleX() int {
+	return l.scaled(listPad) + win.SmallIconSize(l.dpi) + l.scaled(listDotGap)
 }
 
 // moreWidth is the room for "+N more". It has no status beside it, so that's
 // the rest of the row: the titles may all be shorter than it is.
-func moreWidth() int {
-	return listWidth() - titleX() - scaled(listPad)
+func (l *sessionList) moreWidth() int {
+	return l.listWidth() - l.titleX() - l.scaled(listPad)
 }
 
 // drawStatus writes a status at the right of a row that starts at top.
-func drawStatus(c win.Canvas, top int, status string, col color.NRGBA) {
+func (l *sessionList) drawStatus(c win.Canvas, top int, status string, col color.NRGBA) {
 	w, _ := c.TextSize(status)
-	c.Text(listWidth()-scaled(listPad)-w, textTop(top), w, status, col)
+	c.Text(l.listWidth()-l.scaled(listPad)-w, l.textTop(top), w, status, col)
 }
 
 // textTop is where the text goes in a row that starts at top.
-func textTop(top int) int {
-	return top + (list.rowHeight-list.textHeight)/2
+func (l *sessionList) textTop(top int) int {
+	return top + (l.rowHeight-l.textHeight)/2
 }
 
 // paintList draws the space around the rows.
-func paintList(c win.Canvas) {
-	c.Fill(0, 0, listWidth(), int(list.rect.Bottom-list.rect.Top), colors(list.light).back)
+func (l *sessionList) paintList(c win.Canvas) {
+	c.Fill(0, 0, l.listWidth(), int(l.rect.Bottom-l.rect.Top), colors(l.light).back)
 }
 
 // drawRow draws row i, which starts at top in the list box.
-func drawRow(c win.Canvas, i, top int, chosen bool) {
-	if i >= len(list.rows) {
+func (l *sessionList) drawRow(c win.Canvas, i, top int, chosen bool) {
+	if i >= len(l.rows) {
 		return
 	}
-	pal, r, width := colors(list.light), list.rows[i], listWidth()
-	c.Fill(0, top, width, r.height(), pal.back)
+	pal, r, width := colors(l.light), l.rows[i], l.listWidth()
+	c.Fill(0, top, width, l.height(r), pal.back)
 	if r.line {
-		c.Fill(scaled(listPad), top+scaled(listLine)/2, width-2*scaled(listPad), max(1, scaled(1)), pal.line)
-		top += scaled(listLine)
+		c.Fill(l.scaled(listPad), top+l.scaled(listLine)/2, width-2*l.scaled(listPad), max(1, l.scaled(1)), pal.line)
+		top += l.scaled(listLine)
 	}
 	back := pal.back
 	if chosen {
-		c.Picture(scaled(listMarkPad), top, width-2*scaled(listMarkPad), list.rowHeight, list.mark)
+		c.Picture(l.scaled(listMarkPad), top, width-2*l.scaled(listMarkPad), l.rowHeight, l.mark)
 		back = pal.mark
 	}
 	switch r.kind {
 	case sessionRow:
 	case moreRow:
-		c.Text(titleX(), textTop(top), moreWidth(), r.title, pal.gray)
+		c.Text(l.titleX(), l.textTop(top), l.moreWidth(), r.title, pal.gray)
 		return
 	default:
-		drawSetting(c, r, top, back)
+		l.drawSetting(c, r, top, back)
 		return
 	}
-	dot := win.SmallIconSize(list.dpi)
-	c.Icon(scaled(listPad), top+(list.rowHeight-dot)/2, dot, listDot(r.state))
+	dot := win.SmallIconSize(l.dpi)
+	c.Icon(l.scaled(listPad), top+(l.rowHeight-dot)/2, dot, l.listDot(r.state))
 	col := pal.text
 	if r.gray {
 		col = pal.gray
 	}
-	c.Text(titleX(), textTop(top), list.titleWidth, r.title, col)
-	drawStatus(c, top, r.status, pal.status(r))
+	c.Text(l.titleX(), l.textTop(top), l.titleWidth, r.title, col)
+	l.drawStatus(c, top, r.status, pal.status(r))
 }
 
 // listProc gets the list window's messages.
@@ -627,18 +634,19 @@ func listProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 
 // listMessage handles a message sent to the list window.
 func (t *Tray) listMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	l := &t.list
 	if t.crashed { // see message
 		return win.DefWindowProc(hwnd, msg, wParam, lParam)
 	}
 	switch msg {
 	case win.WM_PAINT:
-		if list.open {
-			win.Paint(hwnd, list.font, paintList)
+		if l.open {
+			win.Paint(hwnd, l.font, l.paintList)
 			return 0
 		}
 	case win.WM_DRAWITEM:
-		if list.open {
-			win.DrawRow(lParam, list.font, drawRow)
+		if l.open {
+			win.DrawRow(lParam, l.font, l.drawRow)
 		}
 		return 1
 	case win.WM_ERASEBKGND:
@@ -647,19 +655,19 @@ func (t *Tray) listMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr
 		return win.MA_NOACTIVATE // clicking a row mustn't take the focus first
 	case win.WM_ACTIVATE:
 		if wParam&0xFFFF == win.WA_INACTIVE {
-			if list.open && list.focused {
-				list.lostSlot, list.lostAt = list.slot, time.Now()
-				closeList()
+			if l.open && l.focused {
+				l.lostSlot, l.lostAt = l.slot, time.Now()
+				l.closeList()
 			}
 			return 0
 		}
 	case win.WM_TIMER:
 		if wParam == hoverTimer {
-			checkMouse()
+			l.checkMouse()
 		}
 		return 0
 	case win.WM_CLOSE: // Alt+F4: the window is used again
-		closeList()
+		l.closeList()
 		return 0
 	}
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
@@ -668,7 +676,7 @@ func (t *Tray) listMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr
 // boxProc gets the list box's messages first.
 func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	if current == nil {
-		return win.CallWindowProc(list.boxProc, hwnd, msg, wParam, lParam)
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
 	}
 	return current.boxMessage(hwnd, msg, wParam, lParam)
 }
@@ -676,35 +684,36 @@ func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 // boxMessage handles a message sent to the list box. The list box would take the
 // focus at a click, so the mouse is handled here, and so are most of the keys.
 func (t *Tray) boxMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
-	if !t.crashed && list.open {
+	l := &t.list
+	if !t.crashed && l.open {
 		switch msg {
 		case win.WM_ERASEBKGND:
 			return 1 // the rows cover it
 		case win.WM_MOUSEMOVE:
 			// Windows also sends this when the mouse hasn't moved, e.g. as the
 			// list opens under it. That mustn't undo a choice made with the keys.
-			if p, err := win.GetCursorPos(); err == nil && p != list.mouse {
-				list.mouse = p
-				highlight(mouseTarget(lParam))
+			if p, err := win.GetCursorPos(); err == nil && p != l.mouse {
+				l.mouse = p
+				l.highlight(l.mouseTarget(lParam))
 			}
 			win.NotifyMouseLeave(hwnd)
 			return 0
 		case win.WM_MOUSELEAVE:
-			if !list.focused {
-				highlight(-1, 0)
+			if !l.focused {
+				l.highlight(-1, 0)
 			}
 			return 0
 		case win.WM_LBUTTONDOWN, win.WM_LBUTTONDBLCLK:
-			list.pressed = true
+			l.pressed = true
 			return 0
 		case win.WM_LBUTTONUP:
-			if list.pressed {
-				list.pressed = false
-				i, part := mouseTarget(lParam)
-				highlight(i, part)
-				if i >= 0 && list.rows[i].kind == zoomRow && part != list.stuck {
-					list.stuck = part
-					list.stuckAt, _ = win.GetCursorPos()
+			if l.pressed {
+				l.pressed = false
+				i, part := l.mouseTarget(lParam)
+				l.highlight(i, part)
+				if i >= 0 && l.rows[i].kind == zoomRow && part != l.stuck {
+					l.stuck = part
+					l.stuckAt, _ = win.GetCursorPos()
 				}
 				t.activate(i)
 			}
@@ -714,7 +723,7 @@ func (t *Tray) boxMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr)
 			case win.VK_RETURN, win.VK_SPACE:
 				// Not if it's held down: it may be the press that opened the list.
 				if lParam&win.KF_REPEAT == 0 {
-					t.activate(list.box.Chosen())
+					t.activate(l.box.Chosen())
 				}
 				return 0
 			case win.VK_LEFT:
@@ -724,14 +733,14 @@ func (t *Tray) boxMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr)
 				t.moveAcross(1)
 				return 0
 			case win.VK_ESCAPE:
-				closeList()
+				l.closeList()
 				return 0
 			}
-			before := list.box.Chosen()
-			r := win.CallWindowProc(list.boxProc, hwnd, msg, wParam, lParam) // e.g. Up and Down
-			keyboardMoved(before)
+			before := l.box.Chosen()
+			r := win.CallWindowProc(l.boxProc, hwnd, msg, wParam, lParam) // e.g. Up and Down
+			l.keyboardMoved(before)
 			return r
 		}
 	}
-	return win.CallWindowProc(list.boxProc, hwnd, msg, wParam, lParam)
+	return win.CallWindowProc(l.boxProc, hwnd, msg, wParam, lParam)
 }

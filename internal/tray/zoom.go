@@ -20,7 +20,7 @@ const (
 	zoomWidth = 360
 
 	// stuckNear is how far, at 100% scaling, the mouse can move after a click on
-	// − or + and still be on that button (see list.stuck).
+	// − or + and still be on that button (see sessionList.stuck).
 	stuckNear = 6
 )
 
@@ -78,8 +78,9 @@ func atDPI(n, dpi int) int {
 // changeZoom makes the open menu a step bigger or smaller, remembering the
 // choice. It reports whether it did.
 func (t *Tray) changeZoom(by int) bool {
-	to := list.zoom.step(by)
-	if to == list.zoom.now {
+	l := &t.list
+	to := l.zoom.step(by)
+	if to == l.zoom.now {
 		return false
 	}
 	if err := setup.SetZoom(to); err != nil {
@@ -87,18 +88,18 @@ func (t *Tray) changeZoom(by int) bool {
 		return false
 	}
 	t.zoom = to
-	i, part := list.box.Chosen(), 0
+	i, part := l.box.Chosen(), 0
 	if i >= 0 {
-		part = list.rows[i].part
+		part = l.rows[i].part
 	}
-	fromEnd := len(list.rows) - i // another number of sessions may fit
+	fromEnd := len(l.rows) - i // another number of sessions may fit
 	if err := t.fitList(); err != nil {
 		logfile.Printf("zoom %d%%: %v", to, err)
-		closeList()
+		l.closeList()
 		return false
 	}
 	if i >= 0 {
-		highlight(len(list.rows)-fromEnd, part)
+		l.highlight(len(l.rows)-fromEnd, part)
 	}
 	return true
 }
