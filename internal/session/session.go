@@ -151,7 +151,7 @@ func Write(dir string, s Status) error {
 // do so for a moment, so Blip tries again for this long.
 const (
 	changeRetry = 500 * time.Millisecond
-	readRetry   = 20 * time.Millisecond // short: the tray's window waits for it
+	readRetry   = 20 * time.Millisecond // short: the other sessions' dots wait for it
 )
 
 // retry runs op until it works or limit has passed, waiting a little longer

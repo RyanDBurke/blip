@@ -21,8 +21,8 @@ func wslPath(s session.Status) string {
 }
 
 // wslTitles holds the titles of sessions in WSL. Their history files are read
-// in the background: Entries runs on the tray's thread, and a WSL distro that's
-// stuck would freeze the dots.
+// in the background, each on its own: a WSL distro that's stuck would otherwise
+// hold up every session's dot, not just its own title.
 type wslTitles struct {
 	mu    sync.Mutex
 	files map[string]*wslTitle     // by path

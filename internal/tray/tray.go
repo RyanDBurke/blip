@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -30,18 +31,18 @@ const (
 	// shows the rest when there are more. Raised from 3 to 5.
 	maxIcons   = 5
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
-	wmRefresh  = win.WM_APP + 2 // posted by the watcher: sessions may have changed
+	wmRefresh  = win.WM_APP + 2 // posted by deliver: the source has read the sessions
 	pulseTimer = 1              // timer ID for the blinking dots
 	pinTries   = 60             // refreshes (about a second apart) to wait for Windows to record an icon
 	pulseMs    = 500            // time per pulse frame
 )
 
-// Source is where the tray gets its sessions. Entries is called on the
-// tray's own thread; Watch runs on its own goroutine and calls changed whenever
-// Entries may give a new answer, and at least once a second.
+// Source is where the tray gets its sessions. Watch reads them and calls changed
+// with every session, most urgent first: at once, whenever they may have changed,
+// and at least once a second. It runs on its own goroutine, so that the windows
+// never wait for the disk, and doesn't change a list it has given.
 type Source interface {
-	Entries() []overview.Entry // every session, most urgent first
-	Watch(changed func())
+	Watch(changed func([]overview.Entry))
 }
 
 // slot is one of Blip's tray icons. Slot i is the icon with ID i+1: Windows
@@ -58,15 +59,22 @@ type slot struct {
 }
 
 // Tray is Blip's tray: its window, its icons and the settings they follow. Only
-// the thread that called Run touches it.
+// the thread that called Run touches it, except for deliver.
 type Tray struct {
 	desk  desktop
 	prefs preferences
 	open  func(overview.Entry) // brings a session's window forward
 
-	hwnd       windows.HWND
-	icons      *art.Icons
-	src        Source
+	hwnd  windows.HWND
+	icons *art.Icons
+	src   Source
+
+	// arrived is the newest list from src that this thread hasn't taken yet, or
+	// nil. entries is the last one it took, and loaded whether there's been one.
+	arrived atomic.Pointer[[]overview.Entry]
+	entries []overview.Entry
+	loaded  bool
+
 	lightBar   bool                 // icons are drawn for a light taskbar
 	dpi        int                  // and for this display scaling: 96 is 100%
 	perSession bool                 // an icon per session, not one for all
@@ -156,17 +164,8 @@ func (t *Tray) Run() error {
 
 	t.list.makeList(inst)
 
-	// Adds the icons. If that fails (say, Blip started at sign-in before the
-	// taskbar was ready), each later refresh tries again.
-	t.refresh()
-
-	// The watcher runs on another thread, so it can't touch the tray itself:
-	// it posts a message, and this thread does the work in wndProc.
-	// Issue #54: reads files on the thread that runs the menus, for every change
-	go func() {
-		defer logfile.Recover(Crash)
-		t.src.Watch(func() { t.desk.PostMessage(hwnd, wmRefresh, 0, 0) })
-	}()
+	// The first list adds the icons.
+	t.watch()
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
 	// PostQuitMessage.
@@ -195,19 +194,49 @@ func (t *Tray) loadSettings() {
 	}
 }
 
-// refresh asks the source again and brings every icon up to date: which
-// sessions each one shows, and whether it's in the tray at all. It runs at least
-// once a second, so it also catches a change to the taskbar that no message
-// told us about.
+// watch starts reading the sessions, on another goroutine.
+func (t *Tray) watch() {
+	go func() {
+		defer logfile.Recover(Crash)
+		t.src.Watch(t.deliver)
+	}()
+}
+
+// deliver hands a new list of sessions to the tray's own thread. It runs on the
+// source's goroutine, so it can't touch the tray itself: it leaves the list in
+// arrived and posts a message. If the thread hasn't got to the last message yet,
+// that one will do, and only the newest list counts.
+func (t *Tray) deliver(entries []overview.Entry) {
+	if t.arrived.Swap(&entries) != nil {
+		return
+	}
+	if t.desk.PostMessage(t.hwnd, wmRefresh, 0, 0) != nil {
+		t.arrived.Store(nil) // no message is on its way, so the next list must post one
+	}
+}
+
+// take makes the newest list that has arrived the current one.
+func (t *Tray) take() {
+	if entries := t.arrived.Swap(nil); entries != nil {
+		t.entries, t.loaded = *entries, true
+	}
+}
+
+// refresh brings every icon up to date with the sessions: which ones each shows,
+// and whether it's in the tray at all. It runs whenever a list arrives, about once
+// a second or more, so it also catches a change to the taskbar that no message
+// told us about, and tries again to add an icon that couldn't be (say, Blip
+// started at sign-in before the taskbar was ready).
 func (t *Tray) refresh() {
 	t.followTaskbar()
+	if !t.loaded {
+		return // no sessions known isn't no sessions open
+	}
 	n := 1
 	if t.perSession {
 		n = maxIcons
 	}
-	// Issue #54: reads files on the thread that runs the menus, for every change
-	entries := t.src.Entries()
-	views := overview.Layout(entries, n)
+	views := overview.Layout(t.entries, n)
 	for i := range t.slots {
 		var v overview.Icon // an icon past n isn't shown
 		if i < len(views) {
@@ -217,7 +246,7 @@ func (t *Tray) refresh() {
 	}
 	t.pulse()
 	t.pinOnce()
-	t.refreshList(entries)
+	t.refreshList(t.entries)
 }
 
 // setSlot makes icon i show v, changing the tray only if something changed.
@@ -415,6 +444,7 @@ func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) ui
 		}
 		return 0
 	case wmRefresh:
+		t.take()
 		t.refresh()
 		return 0
 	case win.WM_TIMER:

@@ -20,7 +20,6 @@ type testTray struct {
 	*Tray
 	desk   *fakeDesktop
 	prefs  *fakePreferences
-	src    *fakeSource
 	opened *[]string // the sessions brought forward, by ID
 }
 
@@ -32,10 +31,9 @@ func newTestTray(t *testing.T) testTray {
 		desk: &fakeDesktop{icons: map[uint32]win.NOTIFYICONDATAW{}, dpi: 96},
 		prefs: &fakePreferences{perSession: true, zoom: 100,
 			blink: map[setup.Color]bool{setup.Red: true, setup.Yellow: true}},
-		src:    &fakeSource{},
 		opened: &[]string{},
 	}
-	blip.Tray = New(blip.src)
+	blip.Tray = New(nil)
 	blip.Tray.desk, blip.Tray.prefs = blip.desk, blip.prefs
 	blip.open = func(e overview.Entry) { *blip.opened = append(*blip.opened, e.ID) }
 	blip.loadSettings()
@@ -59,11 +57,16 @@ func (blip testTray) picture(s art.State, dim bool) windows.Handle {
 	return blip.icons.Get(art.Dots{Front: s}, dim, false)
 }
 
-// fakeSource gives the sessions a test sets.
-type fakeSource struct{ entries []overview.Entry }
+// show gives blip new sessions, as its source would.
+func (blip testTray) show(entries []overview.Entry) {
+	blip.arrived.Store(&entries)
+	blip.message(0, wmRefresh, 0, 0)
+}
 
-func (s *fakeSource) Entries() []overview.Entry { return s.entries }
-func (s *fakeSource) Watch(func())              {}
+// fakeSource is a source whose Watch is a function.
+type fakeSource func(changed func([]overview.Entry))
+
+func (watch fakeSource) Watch(changed func([]overview.Entry)) { watch(changed) }
 
 // fakeDesktop has a taskbar that answers as the real one does, and writes down
 // what it's asked to do.
@@ -73,9 +76,10 @@ type fakeDesktop struct {
 	calls  []string                       // such as "add 1", "start timer"
 	dpi    int
 
-	refuse bool       // Windows won't give Blip the foreground
-	menu   []menuItem // the last Windows menu shown
-	pick   int        // what the user chooses in it
+	post   func(msg uint32) error // if set, posts a message to Blip's window
+	refuse bool                   // Windows won't give Blip the foreground
+	menu   []menuItem             // the last Windows menu shown
+	pick   int                    // what the user chooses in it
 }
 
 var errFake = errors.New("made up")
@@ -120,6 +124,9 @@ func (d *fakeDesktop) SetTimer(windows.HWND, uintptr, uint32)      { d.did("star
 func (d *fakeDesktop) KillTimer(windows.HWND, uintptr)             { d.did("stop timer") }
 
 func (d *fakeDesktop) PostMessage(_ windows.HWND, msg uint32, _, _ uintptr) error {
+	if d.post != nil {
+		return d.post(msg)
+	}
 	d.did("post %#x", msg)
 	return nil
 }

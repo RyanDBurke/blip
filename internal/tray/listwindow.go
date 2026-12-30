@@ -179,7 +179,7 @@ func (t *Tray) openList(i int, menu, focus bool) error {
 		}
 		entries := t.slots[i].view.Entries
 		if menu {
-			entries = t.src.Entries()
+			entries = t.entries
 		}
 		l.slot = i
 		if err := t.showList(icon, work, entries, menu); err != nil {

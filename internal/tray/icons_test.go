@@ -87,8 +87,8 @@ func TestRefresh(t *testing.T) {
 		{0, false, []string{"No sessions open: Sleeping"}},
 		{2, true, []string{"s0: Thinking", "s1: Thinking"}},
 	} {
-		blip.src.entries, blip.perSession = sessions(tt.sessions), tt.perSession
-		blip.refresh()
+		blip.perSession = tt.perSession
+		blip.show(sessions(tt.sessions))
 		var got []string
 		for id := range uint32(maxIcons) {
 			if tip := blip.desk.tip(id + 1); tip != "" {
@@ -100,7 +100,7 @@ func TestRefresh(t *testing.T) {
 		}
 	}
 	blip.desk.done()
-	if blip.refresh(); len(blip.desk.calls) != 0 {
+	if blip.show(sessions(2)); len(blip.desk.calls) != 0 {
 		t.Errorf("nothing changed, but: %q", blip.desk.calls)
 	}
 }
@@ -109,8 +109,7 @@ func TestRefresh(t *testing.T) {
 func TestExplorerRestarts(t *testing.T) {
 	blip := newTestTray(t)
 	blip.taskbarCreated = 0xC123
-	blip.src.entries = sessions(2)
-	blip.refresh()
+	blip.show(sessions(2))
 	clear(blip.desk.icons)
 	blip.message(0, blip.taskbarCreated, 0, 0)
 	if len(blip.desk.icons) != 2 || blip.desk.tip(2) != "s1: Thinking" {
@@ -121,8 +120,7 @@ func TestExplorerRestarts(t *testing.T) {
 // The icons are made again for a light taskbar, and sent at once.
 func TestTaskbarTurnsLight(t *testing.T) {
 	blip := newTestTray(t)
-	blip.src.entries = sessions(1)
-	blip.refresh()
+	blip.show(sessions(1))
 	blip.prefs.lightBar = true
 	blip.message(0, win.WM_SETTINGCHANGE, 0, 0)
 	if got, want := blip.desk.icons[1].HIcon, blip.picture(art.Working, false); got != want || !blip.lightBar {
@@ -144,8 +142,7 @@ func TestPulse(t *testing.T) {
 		{done, nil}, {working, []string{"start timer"}}, {working, nil}, {done, []string{"stop timer"}}, {nil, nil},
 		{working, []string{"start timer"}},
 	} {
-		blip.src.entries = tt.entries
-		blip.refresh()
+		blip.show(tt.entries)
 		if got := timer(); !slices.Equal(got, tt.want) {
 			t.Errorf("step %d: %q, want %q", i, got, tt.want)
 		}
@@ -159,10 +156,8 @@ func TestPulse(t *testing.T) {
 	}
 
 	// It stopped on the dim frame. The next blink starts on the bright one.
-	blip.src.entries = done
-	blip.refresh()
-	blip.src.entries = working
-	blip.refresh()
+	blip.show(done)
+	blip.show(working)
 	if blip.desk.icons[1].HIcon != blip.picture(art.Working, false) {
 		t.Error("the next blink starts dim")
 	}
@@ -171,9 +166,9 @@ func TestPulse(t *testing.T) {
 // Only the dots that blink are sent again at each tick.
 func TestPulseLeavesOthersAlone(t *testing.T) {
 	blip := newTestTray(t)
-	blip.src.entries = sessions(3)
-	blip.src.entries[0].State = session.Done
-	blip.refresh()
+	entries := sessions(3)
+	entries[0].State = session.Done
+	blip.show(entries)
 	blip.desk.done()
 	blip.message(0, win.WM_TIMER, pulseTimer, 0)
 	if got := blip.desk.done(); !slices.Equal(got, []string{"change 2", "change 3"}) {
@@ -198,8 +193,7 @@ func TestLeftClick(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			blip := newTestWindow(t)
-			blip.src.entries = sessions(tt.sessions)
-			blip.refresh()
+			blip.show(sessions(tt.sessions))
 			blip.event(tt.icon, win.NIN_SELECT)
 			if !slices.Equal(*blip.opened, tt.opened) {
 				t.Errorf("opened %q, want %q", *blip.opened, tt.opened)
@@ -219,8 +213,7 @@ func TestLeftClick(t *testing.T) {
 func TestLeftClickWithoutFocus(t *testing.T) {
 	blip := newTestWindow(t)
 	blip.desk.refuse = true
-	blip.src.entries = sessions(7)
-	blip.refresh()
+	blip.show(sessions(7))
 	blip.event(5, win.NIN_SELECT)
 	if l := &blip.list; !l.open || l.focused || !l.byMouse {
 		t.Errorf("open %v, focused %v, by mouse %v", l.open, l.focused, l.byMouse)
@@ -244,8 +237,7 @@ func TestWindowsMenu(t *testing.T) {
 		{"Exit", win.WM_CONTEXTMENU, menuExit, 7 + 2, nil, true},
 	} {
 		blip := newTestTray(t)
-		blip.src.entries = sessions(7)
-		blip.refresh()
+		blip.show(sessions(7))
 		blip.desk.pick = tt.pick
 		blip.event(5, tt.event)
 		if len(blip.desk.menu) != tt.items {
@@ -279,8 +271,7 @@ func (blip testTray) clickControl(t *testing.T, k rowKind, part int) {
 func openedMenu(t *testing.T) testTray {
 	t.Helper()
 	blip := newTestWindow(t)
-	blip.src.entries = sessions(3)
-	blip.refresh()
+	blip.show(sessions(3))
 	if blip.event(1, win.WM_CONTEXTMENU); !blip.list.open || !blip.list.menu {
 		t.Fatal("a right-click didn't open the menu")
 	}

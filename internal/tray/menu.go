@@ -80,11 +80,10 @@ func withSettings(rows []listRow, s settings) []listRow {
 	return updated
 }
 
-// leftClick opens what icon i shows: if it's one session, its window comes to
+// leftClick opens what icon i was showing: if it's one session, its window comes to
 // the front; if several, the session list asks which. If none (Blip is asleep),
 // the menu shows.
 func (t *Tray) leftClick(i int) {
-	t.refresh() // so the icon's sessions are current
 	if i < 0 || i >= len(t.slots) || !t.slots[i].view.Shown {
 		return // the icon was just removed
 	}
@@ -108,10 +107,9 @@ func (t *Tray) leftClick(i int) {
 
 // openMenu shows the right-click menu by icon i.
 func (t *Tray) openMenu(i int) {
-	t.refresh()
 	if err := t.openList(i, true, true); err != nil {
 		logfile.Printf("menu: %v; using a Windows menu", err)
-		t.windowsMenu(t.src.Entries())
+		t.windowsMenu(t.entries)
 	}
 }
 
