@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -211,9 +210,6 @@ type Reader struct {
 
 	titles transcript.Titles
 	wsl    wslTitles
-
-	mu      sync.Mutex // guards stopped, and Watch creating Dir
-	stopped bool
 }
 
 // Entries reads every session, sorted most urgent first.

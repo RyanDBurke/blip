@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -23,21 +22,16 @@ var Programs = []string{"blip.exe", "blip-tray.exe"}
 // installFrom decides where the hooks will run blip.exe from, given where
 // this blip.exe is (src) and the install folder (dst, %LOCALAPPDATA%\Blip):
 //   - already in dst (e.g. build.ps1 put it there): run it in place;
-//   - in a winget package folder: run it in place too, since winget owns
-//     those files and replaces them on upgrade, which a copy would miss;
-//   - anywhere else (an unzipped download): copy the programs to dst, so the
-//     download can be deleted and Blip always lives in the same place.
+//   - anywhere else (an unzipped download, or the temp folder winget unzips
+//     to): copy the programs to dst, so the download can be deleted and Blip
+//     always lives in the same place.
 func installFrom(src, dst string) (copyThem bool) {
-	return !samePath(src, dst) && !managedByWinget(src)
+	return !samePath(src, dst)
 }
 
-// Issue #52: only for portable winget installs, which Blip no longer offers
-
-// managedByWinget reports whether dir is in a winget package folder:
-// %LOCALAPPDATA%\Microsoft\WinGet\Packages\... or, for machine-wide
-// installs, %ProgramFiles%\WinGet\Packages\...
-func managedByWinget(dir string) bool {
-	return strings.Contains(strings.ToLower(filepath.Clean(dir)+`\`), `\winget\packages\`)
+// HomeTray is the tray program in Blip's home folder.
+func HomeTray(home string) string {
+	return filepath.Join(home, "blip-tray.exe")
 }
 
 // toCopy lists the programs in src that are missing from dst or differ from

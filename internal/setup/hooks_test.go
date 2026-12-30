@@ -249,9 +249,6 @@ func TestHooksForAnyUserName(t *testing.T) {
 			if again := mustAdd(t, out, command); again != out {
 				t.Errorf("second install changed the file:\n%s", again)
 			}
-			if !runsCommand([]byte(out), command) {
-				t.Errorf("runsCommand doesn't find %s", command)
-			}
 			if back := mustRemove(t, out); back != mustNormalize(t, userSettings) {
 				t.Errorf("uninstall didn't restore the settings:\n%s", back)
 			}

@@ -35,9 +35,7 @@ func TestInstallFrom(t *testing.T) {
 		{`C:\Users\me\AppData\Local\Blip`, false},  // already installed (build.ps1)
 		{`c:\users\ME\appdata\local\blip\`, false}, // same folder, other spelling
 		{`C:\Users\me\Downloads\Blip-0.2.0-x64`, true},
-		{`C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\RyanDBurke.Blip_Microsoft.Winget.Source_8wekyb3d8bbwe`, false},
-		{`C:\Program Files\WinGet\Packages\RyanDBurke.Blip_Microsoft.Winget.Source_8wekyb3d8bbwe`, false},
-		{`C:\Users\me\WinGetStuff\Blip`, true}, // only a real packages folder counts
+		{`C:\Users\me\AppData\Local\Temp\WinGet\RyanDBurke.Blip.0.8.0\extracted`, true}, // where winget unzips to
 	}
 	for _, tt := range tests {
 		if got := installFrom(tt.src, dst); got != tt.copy {

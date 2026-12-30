@@ -11,8 +11,8 @@ import (
 )
 
 // Blip's entry in Settings → Apps → Installed apps (the old "Add or Remove
-// Programs"), for installs from the zip. winget lists its own
-// installs itself. Under HKCU, so no admin rights are needed.
+// Programs"). winget also finds Blip by it, to upgrade and uninstall. Under
+// HKCU, so no admin rights are needed.
 const appsKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\Blip`
 
 const repoURL = "https://github.com/RyanDBurke/blip"
