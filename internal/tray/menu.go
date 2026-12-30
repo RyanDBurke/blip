@@ -59,10 +59,10 @@ func settingRows(s settings) []listRow {
 }
 
 // currentSettings is the settings as they are now.
-func currentSettings() settings {
-	s := settings{perSession: state.perSession, startup: setup.StartsWithWindows(state.exe), zoom: list.zoom}
+func (t *Tray) currentSettings() settings {
+	s := settings{perSession: t.perSession, startup: setup.StartsWithWindows(t.exe), zoom: list.zoom}
 	for _, c := range setup.Colors {
-		s.blink[c] = state.blink[c]
+		s.blink[c] = t.blink[c]
 	}
 	return s
 }
@@ -85,88 +85,88 @@ func withSettings(rows []listRow, s settings) []listRow {
 // leftClick opens what icon i shows: if it's one session, its window comes to
 // the front; if several, the session list asks which. If none (Blip is asleep),
 // the menu shows.
-func leftClick(i int) {
-	refresh() // so the icon's sessions are current
-	if i < 0 || i >= len(state.slots) || !state.slots[i].view.Shown {
+func (t *Tray) leftClick(i int) {
+	t.refresh() // so the icon's sessions are current
+	if i < 0 || i >= len(t.slots) || !t.slots[i].view.Shown {
 		return // the icon was just removed
 	}
-	entries := state.slots[i].view.Entries
+	entries := t.slots[i].view.Entries
 	switch len(entries) {
 	case 0:
-		openMenu(i)
+		t.openMenu(i)
 	case 1:
 		closeList()
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
-		win.SetForegroundWindow(state.hwnd)
+		win.SetForegroundWindow(t.hwnd)
 		focusSession(entries[0])
 	default:
-		if err := openList(i, false, true); err != nil {
+		if err := t.openList(i, false, true); err != nil {
 			logfile.Printf("session list: %v; using a Windows menu", err)
-			windowsMenu(entries)
+			t.windowsMenu(entries)
 		}
 	}
 }
 
 // openMenu shows the right-click menu by icon i.
-func openMenu(i int) {
-	refresh()
-	if err := openList(i, true, true); err != nil {
+func (t *Tray) openMenu(i int) {
+	t.refresh()
+	if err := t.openList(i, true, true); err != nil {
 		logfile.Printf("menu: %v; using a Windows menu", err)
-		windowsMenu(state.src.Entries())
+		t.windowsMenu(t.src.Entries())
 	}
 }
 
 // activate does what clicking row i does, or choosing it with the keyboard.
-func activate(i int) {
+func (t *Tray) activate(i int) {
 	if i < 0 || i >= len(list.rows) {
 		return
 	}
 	switch r := list.rows[i]; r.kind {
 	case sessionRow:
-		openRow(i)
+		t.openRow(i)
 	case perSessionRow:
-		setIconPerSession(!state.perSession)
+		t.setIconPerSession(!t.perSession)
 	case startupRow:
-		on := !setup.StartsWithWindows(state.exe)
-		if err := setup.SetStartWithWindows(state.exe, on); err != nil {
+		on := !setup.StartsWithWindows(t.exe)
+		if err := setup.SetStartWithWindows(t.exe, on); err != nil {
 			logfile.Printf("start with windows (%v): %v", on, err)
 		}
 	case blinkRow:
 		if r.part > 0 {
 			c := setup.Colors[r.part-1]
-			setBlinks(c, !state.blink[c])
+			t.setBlinks(c, !t.blink[c])
 		}
 	case zoomRow:
 		switch r.part {
 		case zoomOut:
-			changeZoom(-1)
+			t.changeZoom(-1)
 		case zoomIn:
-			changeZoom(1)
+			t.changeZoom(1)
 		}
 	case exitRow:
 		closeList()
-		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
+		win.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
 	}
 	if list.open && list.menu {
-		changeRows(withSettings(list.rows, currentSettings()))
+		changeRows(withSettings(list.rows, t.currentSettings()))
 	}
 }
 
 // setBlinks turns blinking on or off for one dot color,
 // remembering the choice and applying it at once.
-func setBlinks(c setup.Color, on bool) {
+func (t *Tray) setBlinks(c setup.Color, on bool) {
 	if err := setup.SetBlinks(c, on); err != nil {
 		logfile.Printf("blink %s (%v): %v", blinkLabels[c], on, err)
 		return
 	}
-	state.blink[c] = on
-	pulse() // starts the timer, or stops it if nothing shown blinks now
+	t.blink[c] = on
+	t.pulse() // starts the timer, or stops it if nothing shown blinks now
 	// A dot that just stopped blinking may be on its dim frame: show the
 	// bright one. One that just started joins the others' blink.
-	for i := range state.slots {
-		if state.slots[i].added {
-			updateIcon(i)
+	for i := range t.slots {
+		if t.slots[i].added {
+			t.updateIcon(i)
 		}
 	}
 }
@@ -174,42 +174,42 @@ func setBlinks(c setup.Color, on bool) {
 // followTaskbar swaps the icons if the taskbar went from dark to light or back,
 // so the dot's ring keeps standing out, or if the display scaling changed, so
 // they stay sharp. An open list has the old scaling's size, so it closes.
-func followTaskbar() {
-	light, dpi := setup.LightTaskbar(), screenDPI()
-	if light == state.lightBar && dpi == state.dpi {
+func (t *Tray) followTaskbar() {
+	light, dpi := setup.LightTaskbar(), t.screenDPI()
+	if light == t.lightBar && dpi == t.dpi {
 		return
 	}
-	if dpi != state.dpi {
+	if dpi != t.dpi {
 		closeList()
 	}
-	state.lightBar, state.dpi = light, dpi
-	rebuildIcons()
+	t.lightBar, t.dpi = light, dpi
+	t.rebuildIcons()
 }
 
 // screenDPI is the display scaling the taskbar has now: 96 is 100%. If Windows
 // won't say, it's what it was.
-func screenDPI() int {
+func (t *Tray) screenDPI() int {
 	dpi, err := win.ScreenDPI()
 	if err != nil {
-		return max(96, state.dpi)
+		return max(96, t.dpi)
 	}
 	return dpi
 }
 
 // rebuildIcons makes the icons again for the taskbar's color and size, and swaps
 // them in at once. If they can't be built, the old ones stay.
-func rebuildIcons() {
-	icons, err := makeIcons()
+func (t *Tray) rebuildIcons() {
+	icons, err := t.makeIcons()
 	if err != nil {
 		logfile.Printf("build icons: %v", err)
 		return
 	}
-	old := state.icons
-	state.icons = icons
+	old := t.icons
+	t.icons = icons
 	// Both rings have the same frames per state, so the pulse carries on.
-	for i := range state.slots {
-		if state.slots[i].added {
-			updateIcon(i)
+	for i := range t.slots {
+		if t.slots[i].added {
+			t.updateIcon(i)
 		}
 	}
 	old.Destroy()
@@ -217,13 +217,13 @@ func rebuildIcons() {
 
 // setIconPerSession switches between an icon for each session and one icon
 // for all of them, remembering the choice and applying it at once.
-func setIconPerSession(on bool) {
+func (t *Tray) setIconPerSession(on bool) {
 	if err := setup.SetIconPerSession(on); err != nil {
 		logfile.Printf("icon per session (%v): %v", on, err)
 		return
 	}
-	state.perSession = on
-	refresh()
+	t.perSession = on
+	t.refresh()
 }
 
 // Windows menu item IDs. Sessions are menuSession, menuSession+1, ... in the
@@ -236,7 +236,7 @@ const (
 // windowsMenu shows sessions and Exit in a plain Windows menu at the mouse
 // pointer, and does what's chosen. It's for when Blip's own window can't be
 // shown, so that he can still be used and closed.
-func windowsMenu(entries []overview.Entry) {
+func (t *Tray) windowsMenu(entries []overview.Entry) {
 	menu, err := win.CreatePopupMenu()
 	if err != nil {
 		return
@@ -262,13 +262,13 @@ func windowsMenu(entries []overview.Entry) {
 	}
 	// Windows quirk: the menu only closes when you click elsewhere if our
 	// window is in the foreground first, and it needs a message afterward.
-	win.SetForegroundWindow(state.hwnd)
+	win.SetForegroundWindow(t.hwnd)
 	cmd := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_NONOTIFY|win.TPM_RIGHTBUTTON|win.TPM_BOTTOMALIGN,
-		pt.X, pt.Y, state.hwnd)
-	win.PostMessage(state.hwnd, win.WM_NULL, 0, 0)
+		pt.X, pt.Y, t.hwnd)
+	win.PostMessage(t.hwnd, win.WM_NULL, 0, 0)
 
 	if cmd == menuExit {
-		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
+		win.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
 	} else if i := int(cmd) - menuSession; i >= 0 && i < len(entries) {
 		focusSession(entries[i])
 	}
@@ -305,17 +305,17 @@ func menuText(s string) string {
 // see setup.PinOnce. Windows only records an icon shortly after it first
 // appears, so this is retried on each refresh for a while. After that, where
 // the icon sits is up to the user.
-func pinOnce() {
-	if state.exe == "" {
+func (t *Tray) pinOnce() {
+	if t.exe == "" {
 		return
 	}
-	for i := range state.slots {
-		sl := &state.slots[i]
+	for i := range t.slots {
+		sl := &t.slots[i]
 		if !sl.added || sl.pinned || sl.pinTries >= pinTries {
 			continue
 		}
 		sl.pinTries++
-		sl.pinned = setup.PinOnce(state.exe, uint32(i+1))
+		sl.pinned = setup.PinOnce(t.exe, uint32(i+1))
 	}
 }
 

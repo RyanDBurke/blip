@@ -20,19 +20,19 @@ var offScreen = rect(-9000, -9000, -7080, -7968)
 
 // openTestList shows a real list, off screen and without the focus, for four
 // sessions: s0, s1, s2 (which can't be opened) and s3.
-func openTestList(t *testing.T) {
+func openTestList(t *testing.T) *Tray {
 	t.Helper()
-	openTestWindow(t, false)
+	return openTestWindow(t, false)
 }
 
 // openTestMenu is openTestList for the menu. The settings are below the
 // sessions. Clicking a switch or a dot would change the real ones.
-func openTestMenu(t *testing.T) {
+func openTestMenu(t *testing.T) *Tray {
 	t.Helper()
-	openTestWindow(t, true)
+	return openTestWindow(t, true)
 }
 
-func openTestWindow(t *testing.T, menu bool) {
+func openTestWindow(t *testing.T, menu bool) *Tray {
 	t.Helper()
 	// A session that can't be found is logged: not in the real log.
 	t.Setenv("LOCALAPPDATA", t.TempDir())
@@ -41,6 +41,8 @@ func openTestWindow(t *testing.T, menu bool) {
 	// on another. So each makes its own window, and destroys it.
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
+	blip := New(nil)
+	current = blip
 	makeList(0)
 	if list.hwnd == 0 {
 		t.Fatal("the list's window couldn't be made")
@@ -50,7 +52,7 @@ func openTestWindow(t *testing.T, menu bool) {
 		if err := win.DestroyWindow(list.hwnd); err != nil {
 			t.Error(err)
 		}
-		list.hwnd = 0
+		list.hwnd, current = 0, nil
 		// makeList registers the class again.
 		unregister := windows.NewLazySystemDLL("user32.dll").NewProc("UnregisterClassW")
 		if r, _, err := unregister.Call(uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(listClass))), 0); r == 0 {
@@ -63,9 +65,10 @@ func openTestWindow(t *testing.T, menu bool) {
 	}
 	entries[2].ClaudePID = 0
 	icon := rect(-8000, -7960, -7976, -7928)
-	if err := showList(icon, offScreen, entries, menu); err != nil {
+	if err := blip.showList(icon, offScreen, entries, menu); err != nil {
 		t.Fatal(err)
 	}
+	return blip
 }
 
 // noProcess is a process ID that Windows never gives out (they're multiples of
@@ -220,13 +223,13 @@ func TestListUpdates(t *testing.T) {
 
 // "+N more" isn't cut short, however short the titles are.
 func TestListMoreFits(t *testing.T) {
-	openTestList(t)
+	blip := openTestList(t)
 	closeList()
 	entries := sessions(40)
 	for i := range entries {
 		entries[i].Title = "a"
 	}
-	if err := showList(rect(-8000, -7960, -7976, -7928), offScreen, entries, false); err != nil {
+	if err := blip.showList(rect(-8000, -7960, -7976, -7928), offScreen, entries, false); err != nil {
 		t.Fatal(err)
 	}
 	last := list.rows[len(list.rows)-1]
@@ -334,29 +337,29 @@ func TestMenuKeys(t *testing.T) {
 
 // The menu stays open, with its settings, while sessions come and go.
 func TestMenuUpdates(t *testing.T) {
-	openTestMenu(t)
+	blip := openTestMenu(t)
 	list.focused = true
 	n := len(list.rows)
-	refreshList(sessions(6)[1:])
+	blip.refreshList(sessions(6)[1:])
 	if len(list.rows) != n || list.rows[0].status != overview.Closed || list.rows[n-1].kind != exitRow {
 		t.Errorf("%d rows, was %d: %+v", len(list.rows), n, list.rows)
 	}
 	closeList()
-	if err := showList(list.icon, offScreen, nil, true); err != nil {
+	if err := blip.showList(list.icon, offScreen, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	list.focused = true
-	if refreshList(sessions(1)); !list.open {
+	if blip.refreshList(sessions(1)); !list.open {
 		t.Error("the menu closed when a session started")
 	}
 }
 
 // With any number of sessions, the menu fits the screen with all its settings.
 func TestMenuFits(t *testing.T) {
-	openTestMenu(t)
+	blip := openTestMenu(t)
 	for _, n := range []int{0, 1, 15, 40} {
 		closeList()
-		if err := showList(list.icon, offScreen, sessions(n), true); err != nil {
+		if err := blip.showList(list.icon, offScreen, sessions(n), true); err != nil {
 			t.Fatal(err)
 		}
 		if list.rect.Top < offScreen.Top || list.rect.Bottom > offScreen.Bottom {

@@ -43,8 +43,7 @@ func TestZoomStep(t *testing.T) {
 // At every zoom and scaling, the list and the menu fit a 1080p screen however
 // many sessions are open, and the menu's controls are inside it, side by side.
 func TestZoomFitsScreen(t *testing.T) {
-	openTestMenu(t)
-	defer func(z int) { state.zoom = z }(state.zoom)
+	blip := openTestMenu(t)
 	for _, scaling := range []int{100, 125, 150, 200} {
 		for _, zoom := range setup.Zooms {
 			for _, menu := range []bool{false, true} {
@@ -52,8 +51,8 @@ func TestZoomFitsScreen(t *testing.T) {
 					bar := int32(48 * scaling / 100)
 					list.work = rect(-9000, -9000, -7080, -7920-bar)
 					list.icon = rect(-7200, -7920-bar, -7176, -7920)
-					list.screen, state.zoom, list.menu, list.all = 96*scaling/100, zoom, menu, sessions(n)
-					if err := fitList(); err != nil {
+					list.screen, blip.zoom, list.menu, list.all = 96*scaling/100, zoom, menu, sessions(n)
+					if err := blip.fitList(); err != nil {
 						t.Fatal(err)
 					}
 					if r := list.rect; r.Top < list.work.Top || r.Bottom > list.work.Bottom || r.Left < list.work.Left || r.Right > list.work.Right {

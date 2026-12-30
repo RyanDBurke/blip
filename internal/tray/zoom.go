@@ -77,7 +77,7 @@ func atDPI(n, dpi int) int {
 
 // changeZoom makes the open menu a step bigger or smaller, remembering the
 // choice. It reports whether it did.
-func changeZoom(by int) bool {
+func (t *Tray) changeZoom(by int) bool {
 	to := list.zoom.step(by)
 	if to == list.zoom.now {
 		return false
@@ -86,13 +86,13 @@ func changeZoom(by int) bool {
 		logfile.Printf("zoom %d%%: %v", to, err)
 		return false
 	}
-	state.zoom = to
+	t.zoom = to
 	i, part := list.box.Chosen(), 0
 	if i >= 0 {
 		part = list.rows[i].part
 	}
 	fromEnd := len(list.rows) - i // another number of sessions may fit
-	if err := fitList(); err != nil {
+	if err := t.fitList(); err != nil {
 		logfile.Printf("zoom %d%%: %v", to, err)
 		closeList()
 		return false

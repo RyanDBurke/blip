@@ -63,7 +63,7 @@ const (
 
 // Issue #54: shared package state, wired straight to the registry and Windows
 
-// list is the session list. Like state, only the tray's own thread touches it.
+// list is the session list. Like the Tray, only its own thread touches it.
 var list struct {
 	hwnd    windows.HWND // 0 if it couldn't be made
 	box     win.ListBox
@@ -147,11 +147,11 @@ func tipFlags() uint32 {
 // hoverList opens icon i's list because the mouse rests on the icon, or the
 // keyboard has reached it. It leaves alone the menu, and a list the user is busy
 // with.
-func hoverList(i int) {
+func (t *Tray) hoverList(i int) {
 	if list.hwnd == 0 || list.open && (list.menu || list.focused || mouseIn(list.rect)) {
 		return
 	}
-	if err := openList(i, false, false); err != nil {
+	if err := t.openList(i, false, false); err != nil {
 		logfile.Printf("session list: %v", err)
 	}
 }
@@ -159,16 +159,16 @@ func hoverList(i int) {
 // openList shows icon i's list, or the menu, with the focus if it was clicked or
 // chosen with the keyboard. If it's open already, it only gets the focus: its
 // rows stay where they are.
-func openList(i int, menu, focus bool) error {
+func (t *Tray) openList(i int, menu, focus bool) error {
 	if list.hwnd == 0 {
 		return errNoList
 	}
-	if i < 0 || i >= len(state.slots) || !state.slots[i].added {
+	if i < 0 || i >= len(t.slots) || !t.slots[i].added {
 		return nil // the icon was just removed
 	}
 	if !list.open || list.slot != i || list.menu != menu {
 		closeList()
-		icon, err := win.NotifyIconRect(state.hwnd, uint32(i+1))
+		icon, err := win.NotifyIconRect(t.hwnd, uint32(i+1))
 		if err != nil {
 			return err
 		}
@@ -176,12 +176,12 @@ func openList(i int, menu, focus bool) error {
 		if err != nil {
 			return err
 		}
-		entries := state.slots[i].view.Entries
+		entries := t.slots[i].view.Entries
 		if menu {
-			entries = state.src.Entries()
+			entries = t.src.Entries()
 		}
 		list.slot = i
-		if err := showList(icon, work, entries, menu); err != nil {
+		if err := t.showList(icon, work, entries, menu); err != nil {
 			closeList()
 			return err
 		}
@@ -194,7 +194,7 @@ func openList(i int, menu, focus bool) error {
 
 // showList fills the list with entries, and the settings if it's the menu, and
 // shows it by the icon, without the focus.
-func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) error {
+func (t *Tray) showList(icon, work windows.Rect, entries []overview.Entry, menu bool) error {
 	list.open, list.menu, list.focused = true, menu, false
 	list.icon, list.work, list.all = icon, work, entries
 	list.byMouse, list.pressed, list.away = mouseIn(icon), false, time.Time{}
@@ -202,8 +202,8 @@ func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) erro
 	list.stuck = 0
 	list.light = setup.LightApps()
 	list.on = colors(list.light).switchOn(setup.Accent(list.light))
-	list.screen = screenDPI()
-	if err := fitList(); err != nil {
+	list.screen = t.screenDPI()
+	if err := t.fitList(); err != nil {
 		return err
 	}
 	if list.byMouse {
@@ -214,9 +214,9 @@ func showList(icon, work windows.Rect, entries []overview.Entry, menu bool) erro
 
 // fitList draws the open list at the zoom the user picked, or the biggest that
 // fits the screen, with a row for each session there's room for.
-func fitList() error {
+func (t *Tray) fitList() error {
 	gap := listMargin()
-	list.zoom = chooseZoom(state.zoom, list.screen,
+	list.zoom = chooseZoom(t.zoom, list.screen,
 		int(list.work.Right-list.work.Left)-2*gap, listSpace(list.icon, list.work, gap))
 	list.dpi = list.screen * list.zoom.now / 100
 	freeDrawing()
@@ -226,7 +226,7 @@ func fitList() error {
 	}
 	list.font, list.dots = font, map[art.State]windows.Handle{}
 
-	w, h := layoutList(list.work, list.all)
+	w, h := t.layoutList(list.work, list.all)
 	pal := colors(list.light)
 	list.mark = roundedBox(w-2*scaled(listMarkPad), list.rowHeight, scaled(listRound), pal.mark, pal.back)
 	rows := make([]win.Row, len(list.rows))
@@ -259,12 +259,12 @@ func listMargin() int {
 // layoutList makes the rows that fit and works out the sizes of everything,
 // returning the window's. They hold for as long as the list is open, so there's
 // room for the widest status, whatever they are now.
-func layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
+func (t *Tray) layoutList(work windows.Rect, entries []overview.Entry) (w, h int) {
 	dot := win.SmallIconSize(list.dpi)
 	rows, _ := newRows(entries, maxSessions)
 	var below []listRow // the sessions
 	if list.menu {
-		below = settingRows(currentSettings())
+		below = settingRows(t.currentSettings())
 	}
 	list.titleWidth, list.textHeight = 0, 0
 	statusWidth, settingsWidth := 0, 0
@@ -333,18 +333,18 @@ func focusList() {
 }
 
 // refreshList brings an open list's rows up to date. all is every session.
-func refreshList(all []overview.Entry) {
+func (t *Tray) refreshList(all []overview.Entry) {
 	if !list.open {
 		return
 	}
 	// A list opened by hovering goes with its icon. One that says there are no
 	// sessions is wrong once there are, and has nothing to click, unless it's
 	// the menu: that mustn't go while the user is changing settings.
-	if !list.focused && !state.slots[list.slot].added || !list.menu && list.rows[0].id == "" && len(all) > 0 {
+	if !list.focused && !t.slots[list.slot].added || !list.menu && list.rows[0].id == "" && len(all) > 0 {
 		closeList()
 		return
 	}
-	if icon, err := win.NotifyIconRect(state.hwnd, uint32(list.slot+1)); err == nil {
+	if icon, err := win.NotifyIconRect(t.hwnd, uint32(list.slot+1)); err == nil {
 		list.icon = icon // it may have moved along the taskbar
 	}
 	setListRows(all)
@@ -429,7 +429,7 @@ func keyboardMoved(before int) {
 
 // moveAcross answers Left (-1) and Right (1): on Blinking dots they go from dot
 // to dot, and on Zoom they change it.
-func moveAcross(by int) {
+func (t *Tray) moveAcross(by int) {
 	i := list.box.Chosen()
 	if i < 0 {
 		return
@@ -439,7 +439,7 @@ func moveAcross(by int) {
 		highlight(i, max(1, min(len(setup.Colors), r.part+by)))
 	case zoomRow:
 		highlight(i, 0)
-		changeZoom(by)
+		t.changeZoom(by)
 	}
 }
 
@@ -490,7 +490,7 @@ func closedByClick(i int) bool {
 }
 
 // openRow closes the list and opens row i's session, unless it can't be.
-func openRow(i int) {
+func (t *Tray) openRow(i int) {
 	if i < 0 || i >= len(list.rows) || list.rows[i].gray {
 		return
 	}
@@ -499,7 +499,7 @@ func openRow(i int) {
 		if e.ID == id {
 			// The click or key press was ours, which lets us take the
 			// foreground. We need it before we can hand it to another window.
-			win.SetForegroundWindow(state.hwnd)
+			win.SetForegroundWindow(t.hwnd)
 			closeList()
 			list.lostAt = time.Time{}
 			focusSession(e)
@@ -617,9 +617,17 @@ func drawRow(c win.Canvas, i, top int, chosen bool) {
 	drawStatus(c, top, r.status, pal.status(r))
 }
 
-// listProc handles the list window's messages.
+// listProc gets the list window's messages.
 func listProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
-	if state.crashed { // see wndProc
+	if current == nil {
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
+	}
+	return current.listMessage(hwnd, msg, wParam, lParam)
+}
+
+// listMessage handles a message sent to the list window.
+func (t *Tray) listMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	if t.crashed { // see message
 		return win.DefWindowProc(hwnd, msg, wParam, lParam)
 	}
 	switch msg {
@@ -657,10 +665,18 @@ func listProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
 }
 
-// boxProc gets the list box's messages first. The list box would take the
-// focus at a click, so the mouse is handled here, and so are most of the keys.
+// boxProc gets the list box's messages first.
 func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
-	if !state.crashed && list.open {
+	if current == nil {
+		return win.CallWindowProc(list.boxProc, hwnd, msg, wParam, lParam)
+	}
+	return current.boxMessage(hwnd, msg, wParam, lParam)
+}
+
+// boxMessage handles a message sent to the list box. The list box would take the
+// focus at a click, so the mouse is handled here, and so are most of the keys.
+func (t *Tray) boxMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	if !t.crashed && list.open {
 		switch msg {
 		case win.WM_ERASEBKGND:
 			return 1 // the rows cover it
@@ -690,7 +706,7 @@ func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 					list.stuck = part
 					list.stuckAt, _ = win.GetCursorPos()
 				}
-				activate(i)
+				t.activate(i)
 			}
 			return 0
 		case win.WM_KEYDOWN:
@@ -698,14 +714,14 @@ func boxProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 			case win.VK_RETURN, win.VK_SPACE:
 				// Not if it's held down: it may be the press that opened the list.
 				if lParam&win.KF_REPEAT == 0 {
-					activate(list.box.Chosen())
+					t.activate(list.box.Chosen())
 				}
 				return 0
 			case win.VK_LEFT:
-				moveAcross(-1)
+				t.moveAcross(-1)
 				return 0
 			case win.VK_RIGHT:
-				moveAcross(1)
+				t.moveAcross(1)
 				return 0
 			case win.VK_ESCAPE:
 				closeList()
