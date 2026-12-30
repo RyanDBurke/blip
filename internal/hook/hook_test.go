@@ -130,8 +130,8 @@ func TestBadInput(t *testing.T) {
 			t.Errorf("input %q: want an error", in)
 		}
 	}
-	if entries, _ := os.ReadDir(d.Dir); len(entries) != 0 {
-		t.Errorf("bad input wrote files: %v", entries)
+	if entries, err := os.ReadDir(d.Dir); err != nil || len(entries) != 0 {
+		t.Errorf("bad input wrote files: %v, %v", entries, err)
 	}
 }
 
@@ -193,7 +193,7 @@ func TestFindClaudeOnlyWhenUsed(t *testing.T) {
 			t.Errorf("%s: looked up claude.exe %d times, want %d", step.file, lookups, step.want)
 		}
 	}
-	got, _ := session.Read(d.Dir, testID)
+	got := readStatus(t, d)
 	if got.ClaudePID != 4242 || !got.ClaudeStarted.Equal(testStarted) {
 		t.Errorf("pid %d started %v not carried forward", got.ClaudePID, got.ClaudeStarted)
 	}

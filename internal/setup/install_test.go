@@ -22,17 +22,35 @@ func testOptions(t *testing.T, answer string) (Options, *strings.Builder) {
 	}, out
 }
 
+// writeFile sets up a file for a test, making its folder if needed.
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestInstallAskFirst(t *testing.T) {
 	o, out := testOptions(t, "n\n")
-	// Issue #59: setup errors are ignored in this file
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
-	os.WriteFile(o.Settings, []byte(userSettings), 0o644)
+	writeFile(t, o.Settings, userSettings)
 
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(o.Settings)
-	if string(got) != userSettings || !strings.Contains(out.String(), "Nothing was changed") {
+	got := readFile(t, o.Settings)
+	if got != userSettings || !strings.Contains(out.String(), "Nothing was changed") {
 		t.Errorf("answering no changed something:\n%s", out)
 	}
 	for _, want := range []string{o.Settings, "settings.json.blip-20261216-030405.bak", "PreToolUse", "AskUserQuestion, ExitPlanMode", "[y/N]"} {
@@ -44,15 +62,14 @@ func TestInstallAskFirst(t *testing.T) {
 
 func TestInstallUninstallRoundTrip(t *testing.T) {
 	o, out := testOptions(t, "y\n")
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
 	original := mustNormalize(t, userSettings) // already in Claude Code's format
-	os.WriteFile(o.Settings, []byte(original), 0o644)
+	writeFile(t, o.Settings, original)
 
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	installed, _ := os.ReadFile(o.Settings)
-	if len(blipCount(t, string(installed))) != len(Hooks) {
+	installed := readFile(t, o.Settings)
+	if len(blipCount(t, installed)) != len(Hooks) {
 		t.Fatalf("hooks not added:\n%s", installed)
 	}
 	backup, err := os.ReadFile(BackupPath(o.Settings, o.Now))
@@ -72,15 +89,14 @@ func TestInstallUninstallRoundTrip(t *testing.T) {
 
 	// Uninstall gives back the original file and clears status files.
 	sessions := filepath.Join(o.DataDir, "sessions")
-	os.MkdirAll(sessions, 0o755)
-	os.WriteFile(filepath.Join(sessions, "x.json"), []byte("{}"), 0o644)
+	writeFile(t, filepath.Join(sessions, "x.json"), "{}")
 	o.Now = o.Now.Add(time.Minute)
 	o.In = strings.NewReader("y\n")
 	if err := Uninstall(o); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := os.ReadFile(o.Settings)
-	if string(after) != original {
+	after := readFile(t, o.Settings)
+	if after != original {
 		t.Errorf("uninstall didn't restore the file:\n%s", after)
 	}
 	if _, err := os.Stat(sessions); !os.IsNotExist(err) {
@@ -103,22 +119,20 @@ func TestInstallCreatesSettings(t *testing.T) {
 func TestInstallLeavesBrokenSettingsAlone(t *testing.T) {
 	o, _ := testOptions(t, "")
 	o.Yes = true
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
-	os.WriteFile(o.Settings, []byte(`{"model": `), 0o644)
+	writeFile(t, o.Settings, `{"model": `)
 	if err := Install(o); err == nil || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Errorf("got %v", err)
 	}
-	if got, _ := os.ReadFile(o.Settings); string(got) != `{"model": ` {
+	if got := readFile(t, o.Settings); got != `{"model": ` {
 		t.Error("broken file was changed")
 	}
 }
 
 func TestInstallUpdateWording(t *testing.T) {
 	o, out := testOptions(t, "n\n")
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
 	// Installed by an older Blip with one hook fewer.
 	old := `{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"` + HookCommand(o.BlipExe) + `","args":["hook"]}]}]}}`
-	os.WriteFile(o.Settings, []byte(old), 0o644)
+	writeFile(t, o.Settings, old)
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
@@ -146,34 +160,33 @@ func (e *editWhileAsked) Read(p []byte) (int, error) {
 
 func TestEditDuringQuestion(t *testing.T) {
 	o, out := testOptions(t, "")
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
-	os.WriteFile(o.Settings, []byte(`{"model": "opus"}`), 0o644)
+	writeFile(t, o.Settings, `{"model": "opus"}`)
 	edited := `{"model": "opus", "theme": "dark"}`
 	o.In = &editWhileAsked{settings: o.Settings, contents: edited}
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(o.Settings)
-	if !strings.Contains(string(got), `"theme": "dark"`) || len(blipCount(t, string(got))) != len(Hooks) {
+	got := readFile(t, o.Settings)
+	if !strings.Contains(got, `"theme": "dark"`) || len(blipCount(t, got)) != len(Hooks) {
 		t.Errorf("install lost the edit or the hooks:\n%s", got)
 	}
 	if !strings.Contains(out.String(), "changed while you were answering") {
 		t.Errorf("install didn't say the file changed:\n%s", out)
 	}
-	if backup, _ := os.ReadFile(BackupPath(o.Settings, o.Now)); string(backup) != edited {
+	if backup := readFile(t, BackupPath(o.Settings, o.Now)); backup != edited {
 		t.Errorf("install's backup isn't the edited file: %s", backup)
 	}
 
 	// Uninstall, with another key added while it asks.
 	o.Now = o.Now.Add(time.Minute)
 	out.Reset()
-	withHooks := strings.Replace(string(got), `"theme": "dark"`, `"theme": "dark", "verbose": true`, 1)
+	withHooks := strings.Replace(got, `"theme": "dark"`, `"theme": "dark", "verbose": true`, 1)
 	o.In = &editWhileAsked{settings: o.Settings, contents: withHooks}
 	if err := Uninstall(o); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = os.ReadFile(o.Settings)
-	if !strings.Contains(string(got), `"verbose": true`) || len(blipCount(t, string(got))) != 0 {
+	got = readFile(t, o.Settings)
+	if !strings.Contains(got, `"verbose": true`) || len(blipCount(t, got)) != 0 {
 		t.Errorf("uninstall lost the edit or kept the hooks:\n%s", got)
 	}
 	if !strings.Contains(out.String(), "changed while you were answering") {
@@ -184,20 +197,19 @@ func TestEditDuringQuestion(t *testing.T) {
 func TestInstallKeepsBOM(t *testing.T) {
 	o, out := testOptions(t, "")
 	o.Yes = true
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
-	os.WriteFile(o.Settings, []byte("\xEF\xBB\xBF{\"model\": \"opus\"}"), 0o644)
+	writeFile(t, o.Settings, "\xEF\xBB\xBF{\"model\": \"opus\"}")
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	installed, _ := os.ReadFile(o.Settings)
-	if !strings.HasPrefix(string(installed), "\xEF\xBB\xBF") {
+	installed := readFile(t, o.Settings)
+	if !strings.HasPrefix(installed, "\xEF\xBB\xBF") {
 		t.Errorf("BOM lost:\n%q", installed)
 	}
 	out.Reset()
 	if err := Install(o); err != nil || !strings.Contains(out.String(), "Nothing to do") {
 		t.Errorf("second install: %v\n%s", err, out)
 	}
-	if again, _ := os.ReadFile(o.Settings); string(again) != string(installed) {
+	if again := readFile(t, o.Settings); again != installed {
 		t.Error("second install changed the file")
 	}
 }
@@ -216,9 +228,8 @@ func TestUninstallBrokenSettings(t *testing.T) {
 			o, out := testOptions(t, "")
 			o.Yes = true
 			sessions := filepath.Join(o.DataDir, "sessions")
-			os.MkdirAll(sessions, 0o755)
-			os.MkdirAll(filepath.Dir(o.Settings), 0o755)
-			os.WriteFile(o.Settings, []byte(tc.settings), 0o644)
+			writeFile(t, filepath.Join(sessions, "x.json"), "{}")
+			writeFile(t, o.Settings, tc.settings)
 
 			err := Uninstall(o)
 			if tc.wantErr {
@@ -231,7 +242,7 @@ func TestUninstallBrokenSettings(t *testing.T) {
 			if _, err := os.Stat(sessions); !os.IsNotExist(err) {
 				t.Error("status files left behind")
 			}
-			if got, _ := os.ReadFile(o.Settings); string(got) != tc.settings {
+			if got := readFile(t, o.Settings); got != tc.settings {
 				t.Error("broken file was changed")
 			}
 			if !strings.Contains(out.String(), "isn't valid JSON") {
@@ -244,19 +255,18 @@ func TestUninstallBrokenSettings(t *testing.T) {
 func TestBackupNeverOverwrites(t *testing.T) {
 	o, _ := testOptions(t, "")
 	o.Yes = true
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
 	original := `{"model": "opus"}`
-	os.WriteFile(o.Settings, []byte(original), 0o644)
+	writeFile(t, o.Settings, original)
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	installed, _ := os.ReadFile(o.Settings)
+	installed := readFile(t, o.Settings)
 	if err := Uninstall(o); err != nil { // the same second: same o.Now
 		t.Fatal(err)
 	}
-	first, _ := os.ReadFile(BackupPath(o.Settings, o.Now))
-	second, _ := os.ReadFile(strings.TrimSuffix(BackupPath(o.Settings, o.Now), ".bak") + "-2.bak")
-	if string(first) != original || string(second) != string(installed) {
+	first := readFile(t, BackupPath(o.Settings, o.Now))
+	second := readFile(t, strings.TrimSuffix(BackupPath(o.Settings, o.Now), ".bak")+"-2.bak")
+	if first != original || second != installed {
 		t.Errorf("backups:\nfirst  %s\nsecond %s", first, second)
 	}
 }
@@ -265,9 +275,10 @@ func TestWriteThroughSymlink(t *testing.T) {
 	o, _ := testOptions(t, "")
 	o.Yes = true
 	target := filepath.Join(t.TempDir(), "dotfiles", "settings.json")
-	os.MkdirAll(filepath.Dir(target), 0o755)
-	os.WriteFile(target, []byte(`{"model": "opus"}`), 0o644)
-	os.MkdirAll(filepath.Dir(o.Settings), 0o755)
+	writeFile(t, target, `{"model": "opus"}`)
+	if err := os.MkdirAll(filepath.Dir(o.Settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(target, o.Settings); err != nil {
 		t.Skipf("can't make a symbolic link here (needs Developer Mode or admin): %v", err)
 	}
@@ -277,8 +288,8 @@ func TestWriteThroughSymlink(t *testing.T) {
 	if fi, err := os.Lstat(o.Settings); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("settings.json isn't a link any more: %v", err)
 	}
-	got, _ := os.ReadFile(target)
-	if len(blipCount(t, string(got))) != len(Hooks) {
+	got := readFile(t, target)
+	if len(blipCount(t, got)) != len(Hooks) {
 		t.Errorf("the linked file has no hooks:\n%s", got)
 	}
 }

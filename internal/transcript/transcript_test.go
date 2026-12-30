@@ -27,15 +27,12 @@ func TestTitle(t *testing.T) {
 func TestTitleBigFileAndCache(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "big.jsonl")
 	filler := strings.Repeat(`{"type":"assistant","message":{"content":"`+strings.Repeat("x", 200)+`"}}`+"\n", 4000)
-	// Issue #59: setup errors are ignored in this file
-	os.WriteFile(path, []byte(`{"type":"ai-title","aiTitle":"Early"}`+"\n"+filler), 0o644)
+	write(t, path, `{"type":"ai-title","aiTitle":"Early"}`+"\n"+filler)
 	var titles Titles
 	if got := titles.Title(path); got != "Early" {
 		t.Fatalf("got %q, want Early", got)
 	}
-	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	f.WriteString(`{"type":"ai-title","aiTitle":"Later"}` + "\n")
-	f.Close()
+	add(t, path, `{"type":"ai-title","aiTitle":"Later"}`+"\n")
 	if got := titles.Title(path); got != "Later" {
 		t.Errorf("after growth got %q, want Later", got)
 	}

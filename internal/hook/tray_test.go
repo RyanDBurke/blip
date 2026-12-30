@@ -65,7 +65,10 @@ func TestDrainPanics(t *testing.T) {
 	if got := readState(t, d); got != session.Working {
 		t.Errorf("state %q, want %q", got, session.Working)
 	}
-	log, _ := os.ReadFile(filepath.Join(local, "Blip", "blip.log"))
+	log, err := os.ReadFile(filepath.Join(local, "Blip", "blip.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(string(log), "panicReader") {
 		t.Errorf("log = %q, want the panic's stack", log)
 	}

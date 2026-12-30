@@ -82,7 +82,10 @@ func TestWriteReadRemove(t *testing.T) {
 	}
 
 	// No temp files left behind.
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(entries) != 1 || entries[0].Name() != s.SessionID+".json" {
 		t.Errorf("folder holds %v, want just the status file", entries)
 	}
@@ -126,8 +129,9 @@ func TestReadAllSkipsBadFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Issue #59: setup errors are ignored in this file
-	os.Mkdir(filepath.Join(dir, "folder.json"), 0o755)
+	if err := os.Mkdir(filepath.Join(dir, "folder.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	all := ReadAll(dir)
 	if len(all) != 1 || all[0].SessionID != "good" || all[0].State != Done {

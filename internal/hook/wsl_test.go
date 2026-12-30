@@ -72,7 +72,7 @@ func TestDistroSaved(t *testing.T) {
 	d.InWSL, d.Distro = true, "Ubuntu"
 	for i, event := range []string{"SessionStart", "UserPromptSubmit", "Stop"} {
 		windowA.send(t, d, i+1, event, "p1")
-		if s, _ := session.Read(d.Dir, testID); s.WSL != "Ubuntu" {
+		if s := readStatus(t, d); s.WSL != "Ubuntu" {
 			t.Errorf("after %s: distro %q, want Ubuntu", event, s.WSL)
 		}
 	}

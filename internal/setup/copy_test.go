@@ -17,10 +17,8 @@ import (
 func unzipped(t *testing.T, o *Options, contents string) string {
 	t.Helper()
 	dir := filepath.Join(filepath.Dir(o.DataDir), "Downloads", "Blip-0.2.0-x64")
-	// Issue #59: setup errors are ignored in this file
-	os.MkdirAll(dir, 0o755)
 	for _, name := range Programs {
-		os.WriteFile(filepath.Join(dir, name), []byte(name+" "+contents), 0o755)
+		writeFile(t, filepath.Join(dir, name), name+" "+contents)
 	}
 	o.BlipExe = filepath.Join(dir, "blip.exe")
 	return dir
@@ -57,12 +55,12 @@ func TestInstallCopiesFromDownload(t *testing.T) {
 			t.Errorf("%s not copied: %q, %v", name, got, err)
 		}
 	}
-	settings, _ := os.ReadFile(o.Settings)
+	settings := readFile(t, o.Settings)
 	installed := HookCommand(filepath.Join(o.DataDir, "blip.exe"))
-	if !strings.Contains(string(settings), jsonString(installed)) {
+	if !strings.Contains(settings, jsonString(installed)) {
 		t.Errorf("hooks don't run the installed copy %s:\n%s", installed, settings)
 	}
-	if strings.Contains(string(settings), "Downloads") {
+	if strings.Contains(settings, "Downloads") {
 		t.Errorf("hooks still point at the download:\n%s", settings)
 	}
 	for _, want := range []string{"copy its programs", "You can delete " + src} {
@@ -86,7 +84,7 @@ func TestInstallCopiesFromDownload(t *testing.T) {
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(o.DataDir, "blip-tray.exe")); string(got) != "blip-tray.exe v2" {
+	if got := readFile(t, filepath.Join(o.DataDir, "blip-tray.exe")); got != "blip-tray.exe v2" {
 		t.Errorf("not updated: %q", got)
 	}
 	if !strings.Contains(out.String(), "update its programs") || !strings.Contains(out.String(), "Update Blip?") {
@@ -111,7 +109,9 @@ func TestInstallNoCopyAnswerNo(t *testing.T) {
 func TestInstallMissingTray(t *testing.T) {
 	o, _ := testOptions(t, "y\n")
 	src := unzipped(t, &o, "v1")
-	os.Remove(filepath.Join(src, "blip-tray.exe"))
+	if err := os.Remove(filepath.Join(src, "blip-tray.exe")); err != nil {
+		t.Fatal(err)
+	}
 	err := Install(o)
 	if err == nil || !strings.Contains(err.Error(), "blip-tray.exe isn't next to blip.exe") {
 		t.Errorf("err = %v", err)
@@ -123,13 +123,13 @@ func TestInstallMissingTray(t *testing.T) {
 
 func TestReplaceFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "blip.exe")
-	os.WriteFile(path, []byte("old"), 0o755)
-	os.WriteFile(path+".old", []byte("leftover"), 0o755) // from an earlier install
+	writeFile(t, path, "old")
+	writeFile(t, path+".old", "leftover") // from an earlier install
 
 	if err := replaceFile(path, []byte("new")); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(path); string(got) != "new" {
+	if got := readFile(t, path); got != "new" {
 		t.Errorf("content = %q", got)
 	}
 	for _, extra := range []string{".new", ".old"} {

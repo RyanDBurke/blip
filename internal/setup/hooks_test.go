@@ -136,7 +136,9 @@ func TestUserStopHookStaysFirst(t *testing.T) {
 	var s struct {
 		Hooks map[string][]json.RawMessage `json:"hooks"`
 	}
-	json.Unmarshal([]byte(out), &s)
+	if err := json.Unmarshal([]byte(out), &s); err != nil {
+		t.Fatal(err)
+	}
 	if len(s.Hooks["Stop"]) != 2 || !strings.Contains(string(s.Hooks["Stop"][0]), "notify-send") {
 		t.Errorf("Stop groups: %s", s.Hooks["Stop"])
 	}

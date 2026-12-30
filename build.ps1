@@ -29,79 +29,92 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
 
-# Use Go from PATH, or from its default install folder if this shell
-# started before Go was installed.
-$go = (Get-Command go -ErrorAction SilentlyContinue).Source
-if (-not $go) { $go = Join-Path $env:ProgramFiles 'Go\bin\go.exe' }
-if (-not (Test-Path $go)) { throw 'Go is not installed. Run: winget install GoLang.Go' }
-
-function Invoke-Go {
-    & $go @args
-    if ($LASTEXITCODE -ne 0) { throw "go $($args -join ' ') failed" }
+# The script changes these and the current folder, which belong to the shell it
+# runs in, so they're put back at the end ($null: it wasn't set).
+$saved = @{}
+foreach ($name in 'CGO_ENABLED', 'GOOS', 'GOARCH') {
+    $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
+Push-Location $PSScriptRoot
+try {
+    # Use Go from PATH, or from its default install folder if this shell
+    # started before Go was installed.
+    $go = (Get-Command go -ErrorAction SilentlyContinue).Source
+    if (-not $go) { $go = Join-Path $env:ProgramFiles 'Go\bin\go.exe' }
+    if (-not (Test-Path $go)) { throw 'Go is not installed. Run: winget install GoLang.Go' }
 
-# This PC's processor.
-$hostArch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
-if (-not $Arch) { $Arch = $hostArch }
-$goArch = @{ x64 = 'amd64'; arm64 = 'arm64' }[$Arch]
+    function Invoke-Go {
+        & $go @args
+        if ($LASTEXITCODE -ne 0) { throw "go $($args -join ' ') failed" }
+    }
 
-$version = (git describe --tags --always --dirty 2>$null)
-if (-not $version) { $version = 'dev' }
+    # This PC's processor.
+    $hostArch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+    if (-not $Arch) { $Arch = $hostArch }
+    $goArch = @{ x64 = 'amd64'; arm64 = 'arm64' }[$Arch]
 
-$out = Join-Path $PSScriptRoot "dist\$Arch"
-New-Item -ItemType Directory -Force $out | Out-Null
+    $version = (git describe --tags --always --dirty 2>$null)
+    if (-not $version) { $version = 'dev' }
 
-# Issue #59: these outlive the script; and gofmt also checks .claude/worktrees
-$env:CGO_ENABLED = '0'
-$env:GOOS = 'windows'
+    $out = Join-Path $PSScriptRoot "dist\$Arch"
+    New-Item -ItemType Directory -Force $out | Out-Null
 
-# Checks and tests run for this PC's processor (tests can't run on the other one).
-$env:GOARCH = @{ x64 = 'amd64'; arm64 = 'arm64' }[$hostArch]
-# The same checks CI runs (.github/workflows/ci.yml).
-Write-Host 'Checking formatting, vet, staticcheck and tests...'
-# Issue #59: these outlive the script; and gofmt also checks .claude/worktrees
-$unformatted = & (Join-Path (Split-Path $go) 'gofmt.exe') -l .
-if ($unformatted) { throw "Not gofmt-formatted:`n$unformatted" }
-Invoke-Go vet ./...
-Invoke-Go tool staticcheck ./...
-Invoke-Go test ./...
+    $env:CGO_ENABLED = '0'
+    $env:GOOS = 'windows'
 
-# Build both programs for the chosen processor.
-$env:GOARCH = $goArch
-$ldflags = "-s -w -X main.version=$version"
-Write-Host "Building $version for $Arch..."
-Invoke-Go build -trimpath -ldflags $ldflags -o (Join-Path $out 'blip.exe') ./cmd/blip
-Invoke-Go build -trimpath -ldflags "$ldflags -H=windowsgui" -o (Join-Path $out 'blip-tray.exe') ./cmd/blip-tray
-Write-Host "Built: $out"
+    # Checks and tests run for this PC's processor (tests can't run on the other one).
+    $env:GOARCH = @{ x64 = 'amd64'; arm64 = 'arm64' }[$hostArch]
+    # CI runs these too (.github/workflows/ci.yml), with the race detector and
+    # govulncheck as well.
+    Write-Host 'Checking formatting, vet, staticcheck and tests...'
+    # Only the folders Go sees: "gofmt -l ." would also check .claude\worktrees.
+    $folders = Invoke-Go list -f '{{.Dir}}' ./...
+    $unformatted = & (Join-Path (Split-Path $go) 'gofmt.exe') -l $folders
+    if ($unformatted) { throw "Not gofmt-formatted:`n$unformatted" }
+    Invoke-Go vet ./...
+    Invoke-Go tool staticcheck ./...
+    Invoke-Go test ./...
 
-if ($NoInstall -or $Arch -ne $hostArch) {
-    if ($Arch -ne $hostArch) { Write-Host "Not installing: $Arch builds don't run on this $hostArch PC." }
-    return
+    # Build both programs for the chosen processor.
+    $env:GOARCH = $goArch
+    $ldflags = "-s -w -X main.version=$version"
+    Write-Host "Building $version for $Arch..."
+    Invoke-Go build -trimpath -ldflags $ldflags -o (Join-Path $out 'blip.exe') ./cmd/blip
+    Invoke-Go build -trimpath -ldflags "$ldflags -H=windowsgui" -o (Join-Path $out 'blip-tray.exe') ./cmd/blip-tray
+    Write-Host "Built: $out"
+
+    if ($NoInstall -or $Arch -ne $hostArch) {
+        if ($Arch -ne $hostArch) { Write-Host "Not installing: $Arch builds don't run on this $hostArch PC." }
+        return
+    }
+
+    # Install to %LOCALAPPDATA%\Blip.
+    $dest = Join-Path $env:LOCALAPPDATA 'Blip'
+    $destTray = Join-Path $dest 'blip-tray.exe'
+    New-Item -ItemType Directory -Force $dest | Out-Null
+
+    # Stop the installed tray (only that copy) so its file can be replaced:
+    # ask it to close, then force it if it hasn't after 3 seconds.
+    $running = Get-Process blip-tray -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $destTray }
+    if ($running) {
+        Write-Host 'Stopping the running Blip...'
+        & $destTray --quit
+        $running | Wait-Process -Timeout 3 -ErrorAction SilentlyContinue
+        $running | Where-Object { -not $_.HasExited } | Stop-Process -Force
+    }
+
+    Copy-Item (Join-Path $out 'blip.exe'), (Join-Path $out 'blip-tray.exe') $dest -Force
+    Write-Host "Installed to $dest"
+
+    # In its own folder: Windows won't delete a folder a running program was started in.
+    Start-Process $destTray -WorkingDirectory $dest
+    Write-Host 'Started Blip.'
+
+    # Add Blip's hooks to Claude Code's settings (asks first; does nothing once done).
+    Write-Host ''
+    & (Join-Path $dest 'blip.exe') install
+} finally {
+    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    Pop-Location
 }
-
-# Install to %LOCALAPPDATA%\Blip.
-$dest = Join-Path $env:LOCALAPPDATA 'Blip'
-$destTray = Join-Path $dest 'blip-tray.exe'
-New-Item -ItemType Directory -Force $dest | Out-Null
-
-# Stop the installed tray (only that copy) so its file can be replaced:
-# ask it to close, then force it if it hasn't after 3 seconds.
-$running = Get-Process blip-tray -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $destTray }
-if ($running) {
-    Write-Host 'Stopping the running Blip...'
-    & $destTray --quit
-    $running | Wait-Process -Timeout 3 -ErrorAction SilentlyContinue
-    $running | Where-Object { -not $_.HasExited } | Stop-Process -Force
-}
-
-Copy-Item (Join-Path $out 'blip.exe'), (Join-Path $out 'blip-tray.exe') $dest -Force
-Write-Host "Installed to $dest"
-
-Start-Process $destTray
-Write-Host 'Started Blip.'
-
-# Add Blip's hooks to Claude Code's settings (asks first; does nothing once done).
-Write-Host ''
-& (Join-Path $dest 'blip.exe') install

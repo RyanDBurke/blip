@@ -14,6 +14,15 @@ import (
 
 var at = time.Date(2026, 12, 17, 14, 30, 5, 123_000_000, time.Local)
 
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func TestWrite(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -82,8 +91,7 @@ func TestWriteRotates(t *testing.T) {
 
 	// Rotating again replaces the older .1.
 	write(path, 10, at, "", "third", "")
-	old, _ = os.ReadFile(path + ".1")
-	if strings.Contains(string(old), "xxx") {
+	if old := readFile(t, path+".1"); strings.Contains(old, "xxx") {
 		t.Errorf("second rotation kept the oldest log: %q", old)
 	}
 }
@@ -150,7 +158,11 @@ func TestRecover(t *testing.T) {
 func holdRotateLock(t *testing.T) (release func()) {
 	t.Helper()
 	runtime.LockOSThread() // so rotate, in another goroutine, is on another thread
-	h, _ := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(rotateLock))
+	// If the mutex exists already, this gives an error and a good handle.
+	h, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(rotateLock))
+	if h == 0 {
+		t.Fatal(err)
+	}
 	if ev, err := windows.WaitForSingleObject(h, 5000); ev != windows.WAIT_OBJECT_0 && ev != windows.WAIT_ABANDONED {
 		t.Fatalf("take the rotation mutex: %v %v", ev, err)
 	}
@@ -184,10 +196,10 @@ func TestRotateAtOnce(t *testing.T) {
 	release()
 	<-done
 
-	if old, _ := os.ReadFile(path + ".1"); len(old) != limit {
+	if old := readFile(t, path+".1"); len(old) != limit {
 		t.Errorf("the older half is now %q", old)
 	}
-	if cur, _ := os.ReadFile(path); string(cur) != "new" {
+	if cur := readFile(t, path); cur != "new" {
 		t.Errorf("log = %q, want %q", cur, "new")
 	}
 }
@@ -200,7 +212,7 @@ func TestWriteWhileRotationIsStuck(t *testing.T) {
 	done := make(chan bool)
 	go func() { write(path, 1, at, "", "second", ""); close(done) }()
 	<-done
-	if log, _ := os.ReadFile(path); !strings.Contains(string(log), "first") || !strings.Contains(string(log), "second") {
+	if log := readFile(t, path); !strings.Contains(log, "first") || !strings.Contains(log, "second") {
 		t.Errorf("log = %q, want both entries", log)
 	}
 }

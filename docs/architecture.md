@@ -101,9 +101,10 @@ setup, session, logfile → home
 
 - Go standard library, plus **`golang.org/x/sys/windows`** (maintained by the Go team). Its `registry` subpackage is used for registry access.
 - Adding any other module needs a reason written here, in this section.
-- **No cgo** (`CGO_ENABLED=0`). This keeps builds free of a C compiler and lets any machine build both x64 and ARM64.
+- **No cgo** (`CGO_ENABLED=0`). This keeps builds free of a C compiler and lets any machine build both x64 and ARM64. The one exception is CI's tests, since the race detector needs cgo; the programs are still built without it.
 - Developer tools are recorded with `go.mod`'s `tool` directive, so everyone (and CI) runs the same version with `go tool <name>`. They are never compiled into Blip's programs.
   - **`honnef.co/go/tools/cmd/staticcheck`** (v0.8.2): catches bugs and dead code that `go vet` misses. Its own dependencies appear in `go.mod` as `// indirect`.
+  - **`golang.org/x/vuln/cmd/govulncheck`** (v1.11.0, from the Go team): finds known vulnerabilities in the code Blip calls, Go's standard library included. Its dependencies are listed the same way.
 
 ## Windows API calls
 
@@ -279,13 +280,15 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - `go test ./...` runs everything. The project is Windows-only, so tests and CI run on Windows.
 - Prefer table-driven tests for anything with several cases (hook event → state, title selection, icon fitting).
 - Sample inputs (hook payloads, transcript snippets, PNGs) go in the package's `testdata/`.
+- **An error while setting up stops the test** with `t.Fatal`, and is never ignored: otherwise the test fails later for a reason that isn't the real one, or passes. Steps used often have a small helper that calls `t.Helper()`, such as `writeFile` and `readFile` in `internal/setup`.
 - Tests give functions a `t.TempDir()` to work in. To point Blip itself at another folder, set `LOCALAPPDATA` and `CLAUDE_CONFIG_DIR` to full paths. With `LOCALAPPDATA` empty or relative, Blip uses the **real** folder, so a test that does that may only look at the path.
 - Code that needs real windows, the tray or the registry is kept thin and checked by hand (Manual tests); the logic around it is pulled out into plain functions that can be unit tested. The session list's window is tested too, off screen and without the focus (`internal/tray/listwindow_test.go`). Each test makes its own window and destroys it, since only the thread that made a window can use it: sending to one whose thread has moved on waits forever.
 
 ## Building
 
 - `.\build.ps1` builds both programs for the current processor and installs them to `%LOCALAPPDATA%\Blip`. `-Arch x64|arm64` overrides the processor.
-- `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). These are the same checks CI runs.
+- `build.ps1` first fails on unformatted code (`gofmt -l`), then runs `go vet`, `staticcheck` and `go test` for this PC's processor, then builds into `dist\<arch>\` (gitignored). CI runs the same checks, plus two that `build.ps1` leaves out: the race detector, which on Windows only works on x64 and needs a C compiler, and `govulncheck`, which needs the internet.
+- **It leaves the shell as it was** (#59), even when it fails: the environment variables it sets and the current folder are put back in a `finally`. It checks only the folders `go list` gives, so not other worktrees in `.claude\worktrees`, and starts the tray in Blip's own folder, or Windows would keep the checkout locked.
 - Build settings: `CGO_ENABLED=0`, `GOOS=windows`, `GOARCH=amd64|arm64`, `-trimpath`, `-ldflags "-s -w"` (plus `-H=windowsgui` for the tray).
 - **Program icon** (what Explorer and Task Manager show): `cmd/blip/` and `cmd/blip-tray/` each hold committed `rsrc_windows_amd64.syso` and `rsrc_windows_arm64.syso` files, which `go build` links in by itself. Icon only: no manifest (DPI is set in code) and no version info (it would go stale). They're made by `tools/appicon` (outlined Blip at 16–256 px, nearest-neighbor, no dot) and then `go-winres`, run by pinned version with `go run`, so it isn't in `go.mod`.
   - **The white outline** is there because his coat is nearly the color of a dark window, so without it only his markings show (#63).
@@ -309,7 +312,9 @@ Blip draws no art while it runs: every dot is a committed PNG in `assets/icons/d
 ## CI
 
 `.github/workflows/ci.yml` runs on every push and pull request to `main`, and by hand (`workflow_dispatch`):
-- One job on `windows-latest`: `gofmt -l`, `go vet`, `staticcheck`, `go test`, then builds both exes for x64 and ARM64 with the same settings as `build.ps1`. The exes are kept as 7-day artifacts (`blip-x64`, `blip-arm64`).
+- One job on `windows-latest`: `gofmt -l`, `go vet`, `staticcheck`, `govulncheck`, `go test -race`, then builds both exes for x64 and ARM64 with the same settings as `build.ps1`. The exes are kept as 7-day artifacts (`blip-x64`, `blip-arm64`).
+- **The tests run with the race detector**, which reports goroutines using the same data without taking turns. It only sees code the tests run.
+- **A `govulncheck` finding fails the check**, so it blocks merging and releases, even when the change didn't cause it. If the problem is in Go itself, raise the version in `go.mod`.
 - ARM64 is only cross-compiled; it's tested by hand on an ARM64 PC.
 - Go's version comes from `go.mod`.
 - **Security:** the token is read-only (`permissions: contents: read`), checkout doesn't keep credentials, and every action is pinned to a full commit SHA with its tag in a comment. To update an action, look up the new release's commit and change both.
