@@ -1,10 +1,6 @@
 package hook
 
-import (
-	"testing"
-
-	"github.com/RyanDBurke/blip/internal/session"
-)
+import "testing"
 
 const testApp = "local_5b9b88e1-c5c7-4e3a-b80b-b7c48e869f6c"
 
@@ -38,7 +34,7 @@ func TestAppSessionSaved(t *testing.T) {
 			app.AppSession = testApp
 			check := func(after, want string) {
 				t.Helper()
-				if s, _ := session.Read(d.Dir, testID); s.AppSession != want {
+				if s := readStatus(t, d); s.AppSession != want {
 					t.Errorf("after %s: app session %q, want %q", after, s.AppSession, want)
 				}
 			}

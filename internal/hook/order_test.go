@@ -23,13 +23,18 @@ func startedAt(d Deps, at time.Time) Deps {
 	return d
 }
 
-func readState(t *testing.T, d Deps) session.State {
+func readStatus(t *testing.T, d Deps) session.Status {
 	t.Helper()
 	s, err := session.Read(d.Dir, testID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.State
+	return s
+}
+
+func readState(t *testing.T, d Deps) session.State {
+	t.Helper()
+	return readStatus(t, d).State
 }
 
 // Hooks running at the same time, while the tray reads, lose no updates, and
@@ -98,11 +103,17 @@ func TestOlderEventFinishesLast(t *testing.T) {
 			go func() { done <- Handle(in, startedAt(d, testNow.Add(-2*time.Second))) }()
 
 			ev := event(older, "")
-			io.WriteString(feed, ev[:20])
+			send := func(text string) {
+				t.Helper()
+				if _, err := io.WriteString(feed, text); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send(ev[:20])
 			if err := Handle(strings.NewReader(event("PermissionRequest", "")), startedAt(d, testNow.Add(-time.Second))); err != nil {
 				t.Fatal(err)
 			}
-			io.WriteString(feed, ev[20:])
+			send(ev[20:])
 			feed.Close()
 			if err := <-done; err != nil {
 				t.Fatal(err)

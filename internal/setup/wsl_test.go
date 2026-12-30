@@ -216,9 +216,9 @@ func TestWSLRoundTrip(t *testing.T) {
 	if got := ubuntu.files[wslSettings+".blip-20261216-030405.bak"]; got != original {
 		t.Errorf("backup: %q", got)
 	}
-	windowsSettings, _ := os.ReadFile(o.Settings)
-	checkHooks(t, "Windows", string(windowsSettings), true)
-	if strings.Contains(string(windowsSettings), "--wsl") {
+	windowsSettings := readFile(t, o.Settings)
+	checkHooks(t, "Windows", windowsSettings, true)
+	if strings.Contains(windowsSettings, "--wsl") {
 		t.Error("WSL's hooks were added on Windows")
 	}
 
@@ -251,7 +251,7 @@ func TestInstallAddsNewDistro(t *testing.T) {
 	if err := Install(o); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := os.ReadFile(o.Settings)
+	before := readFile(t, o.Settings)
 
 	d := &fakeDistro{files: map[string]string{}} // no settings.json yet
 	o.WSL, o.Yes, o.In = fakeWSL(map[string]*fakeDistro{"Ubuntu": d}), false, strings.NewReader("y\n")
@@ -264,7 +264,7 @@ func TestInstallAddsNewDistro(t *testing.T) {
 		strings.Contains(out.String(), "\n\n\n") {
 		t.Errorf("output:\n%s", out)
 	}
-	if after, _ := os.ReadFile(o.Settings); string(after) != string(before) {
+	if after := readFile(t, o.Settings); after != before {
 		t.Error("the Windows settings changed too")
 	}
 }
@@ -300,8 +300,8 @@ func TestInstallWhenWSLCannot(t *testing.T) {
 			if d.files[wslSettings] != before {
 				t.Errorf("WSL's settings changed:\n%s", d.files[wslSettings])
 			}
-			data, _ := os.ReadFile(o.Settings)
-			checkHooks(t, "Windows", string(data), true)
+			data := readFile(t, o.Settings)
+			checkHooks(t, "Windows", data, true)
 		})
 	}
 }
@@ -377,8 +377,8 @@ func TestUninstallWhenWSLCannot(t *testing.T) {
 			if noted := strings.Contains(out.String(), "Couldn't look for Blip's hooks in Ubuntu"); noted != (d.broken != nil) {
 				t.Errorf("says it couldn't look: %v\n%s", noted, out)
 			}
-			data, _ := os.ReadFile(o.Settings)
-			checkHooks(t, "Windows", string(data), false)
+			data := readFile(t, o.Settings)
+			checkHooks(t, "Windows", data, false)
 		})
 	}
 }
@@ -442,8 +442,8 @@ func TestScriptsInWSL(t *testing.T) {
 	if _, err := wsl.Run(distro, writeScript, []byte("{"), c.file.path, "2"); err == nil || !strings.Contains(err.Error(), "only part") {
 		t.Errorf("half a file: %v", err)
 	}
-	if data, _, _ := c.file.read(); string(data) != string(big) {
-		t.Errorf("half a file replaced the old one: %d bytes left", len(data))
+	if data, _, err := c.file.read(); err != nil || string(data) != string(big) {
+		t.Errorf("half a file replaced the old one: %d bytes left, %v", len(data), err)
 	}
 
 	// Backups never overwrite each other.

@@ -1,5 +1,6 @@
-# Checks every change: formatting, vet, staticcheck, tests, then builds
-# both processors and keeps the exes as temporary artifacts.
+# Checks every change: formatting, vet, staticcheck, govulncheck, tests with the
+# race detector, then builds both processors and keeps the exes as temporary
+# artifacts.
 name: CI
 
 on:
@@ -58,9 +59,15 @@ jobs:
       - name: staticcheck
         run: go tool staticcheck ./...
 
-      # Issue #59: runs without -race, and nothing else checks for data races
+      # Known vulnerabilities in the code Blip uses, Go's own included.
+      - name: govulncheck
+        run: go tool govulncheck ./...
+
+      # The race detector needs cgo. Blip's programs are still built without it.
       - name: go test
-        run: go test ./...
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race ./...
 
       - name: Build x64 and ARM64
         run: |

@@ -339,7 +339,9 @@ func TestHugeToolBatch(t *testing.T) {
 	if _, rest, err := readEvent(in); err != nil || !rest {
 		t.Fatalf("rest %v, err %v: read all of it", rest, err)
 	}
-	in.Seek(0, io.SeekStart)
+	if _, err := in.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
 	if err := Handle(in, d); err != nil {
 		t.Fatal(err)
 	}

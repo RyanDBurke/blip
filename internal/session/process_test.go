@@ -35,6 +35,13 @@ func exitedPID(t *testing.T) uint32 {
 	return uint32(cmd.Process.Pid)
 }
 
+func writeStatus(t *testing.T, dir string, s Status) {
+	t.Helper()
+	if err := Write(dir, s); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRunning(t *testing.T) {
 	me := uint32(os.Getpid())
 	started := startTime(t, me)
@@ -59,10 +66,9 @@ func TestRunning(t *testing.T) {
 func TestPrune(t *testing.T) {
 	dir := t.TempDir()
 	me := uint32(os.Getpid())
-	// Issue #59: setup errors are ignored in this file
-	Write(dir, Status{SessionID: "alive", State: Working, ClaudePID: me, ClaudeStarted: startTime(t, me)})
-	Write(dir, Status{SessionID: "unknown", State: Working, Updated: time.Now()})
-	Write(dir, Status{SessionID: "gone", State: Needs, ClaudePID: exitedPID(t), ClaudeStarted: time.Now()})
+	writeStatus(t, dir, Status{SessionID: "alive", State: Working, ClaudePID: me, ClaudeStarted: startTime(t, me)})
+	writeStatus(t, dir, Status{SessionID: "unknown", State: Working, Updated: time.Now()})
+	writeStatus(t, dir, Status{SessionID: "gone", State: Needs, ClaudePID: exitedPID(t), ClaudeStarted: time.Now()})
 
 	if n := Prune(dir); n != 1 {
 		t.Errorf("Prune removed %d, want 1", n)

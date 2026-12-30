@@ -20,19 +20,9 @@ func makeDataDir(t *testing.T) string {
 	t.Helper()
 	t.Chdir(t.TempDir()) // deleteFolder changes the current folder; this puts it back
 	dir := filepath.Join(t.TempDir(), "Blip")
-	if err := os.MkdirAll(filepath.Join(dir, "sessions"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(dir, "sessions", "x.json"))
-	writeFile(t, filepath.Join(dir, "held.txt"))
+	writeFile(t, filepath.Join(dir, "sessions", "x.json"), "x")
+	writeFile(t, filepath.Join(dir, "held.txt"), "x")
 	return dir
-}
-
-func writeFile(t *testing.T, path string) {
-	t.Helper()
-	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // hold keeps path in use, so it can't be deleted, until the returned function is
@@ -96,7 +86,7 @@ func TestDeleteFolderSaysWhatIsInUse(t *testing.T) {
 func TestDeleteFolderDoesNotFollowLinks(t *testing.T) {
 	dir := makeDataDir(t)
 	target := t.TempDir()
-	writeFile(t, filepath.Join(target, "keep.txt"))
+	writeFile(t, filepath.Join(target, "keep.txt"), "x")
 	// A junction: unlike a symbolic link, making one needs no admin rights.
 	if out, err := exec.Command("cmd.exe", "/c", "mklink", "/J", filepath.Join(dir, "link"), target).CombinedOutput(); err != nil {
 		t.Fatalf("mklink: %v\n%s", err, out)
@@ -262,8 +252,8 @@ func TestWithErrorFile(t *testing.T) {
 	if !errors.Is(err, failed) || !strings.Contains(err.Error(), path) {
 		t.Errorf("error: %v", err)
 	}
-	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "it didn't work") || !strings.Contains(string(data), "v1.2.3") {
+	data := readFile(t, path)
+	if !strings.Contains(data, "it didn't work") || !strings.Contains(data, "v1.2.3") {
 		t.Errorf("file: %q", data)
 	}
 	if err := withErrorFile(path, "", time.Now(), func() error { return nil }); err != nil || exists(path) {
