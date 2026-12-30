@@ -32,15 +32,18 @@ var version = "dev"
 func main() {
 	logfile.Prefix = "blip-tray " + version
 	// The crash message must open on the window's thread, or nothing would
-	// answer a request to close Blip meanwhile. (tray.Run's own lock ends when
+	// answer a request to close Blip meanwhile. (Run's own lock ends when
 	// it panics.)
 	runtime.LockOSThread()
 	// A bug that panics on this thread is logged and shown, not lost. Other
 	// goroutines use logfile.Recover.
+	var icons *tray.Tray
 	defer func() {
 		if r := recover(); r != nil {
 			logfile.Panic(r)
-			tray.Abandon()
+			if icons != nil {
+				icons.Abandon()
+			}
 			exitWith(fmt.Sprintf("Blip %s crashed:\n\n%v", version, r))
 		}
 	}()
@@ -67,7 +70,8 @@ func main() {
 
 	// The tray shows every session's status file, kept current as they change.
 	sessions := &overview.Reader{Dir: sessionsDir, Crashed: tray.Crash}
-	if err := tray.Run(sessions); err != nil {
+	icons = tray.New(sessions)
+	if err := icons.Run(); err != nil {
 		fatal(err)
 	}
 }

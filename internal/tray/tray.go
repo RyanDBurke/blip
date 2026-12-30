@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -30,18 +31,18 @@ const (
 	// shows the rest when there are more. Raised from 3 to 5.
 	maxIcons   = 5
 	wmTray     = win.WM_APP + 1 // message Windows sends us for tray icon events
-	wmRefresh  = win.WM_APP + 2 // posted by the watcher: sessions may have changed
+	wmRefresh  = win.WM_APP + 2 // posted by deliver: the source has read the sessions
 	pulseTimer = 1              // timer ID for the blinking dots
 	pinTries   = 60             // refreshes (about a second apart) to wait for Windows to record an icon
 	pulseMs    = 500            // time per pulse frame
 )
 
-// Source is where the tray gets its sessions. Entries is called on the
-// tray's own thread; Watch runs on its own goroutine and calls changed whenever
-// Entries may give a new answer, and at least once a second.
+// Source is where the tray gets its sessions. Watch reads them and calls changed
+// with every session, most urgent first: at once, whenever they may have changed,
+// and at least once a second. It runs on its own goroutine, so that the windows
+// never wait for the disk, and doesn't change a list it has given.
 type Source interface {
-	Entries() []overview.Entry // every session, most urgent first
-	Watch(changed func())
+	Watch(changed func([]overview.Entry))
 }
 
 // slot is one of Blip's tray icons. Slot i is the icon with ID i+1: Windows
@@ -57,15 +58,23 @@ type slot struct {
 	pinTries int
 }
 
-// Issue #54: shared package state, wired straight to the registry and Windows
+// Tray is Blip's tray: its window, its icons and the settings they follow. Only
+// the thread that called Run touches it, except for deliver.
+type Tray struct {
+	desk  desktop
+	prefs preferences
+	open  func(overview.Entry) // brings a session's window forward
 
-// state is the running tray. Windows calls wndProc as a plain function with no
-// way to pass a Go value, so the one tray lives in a package variable. Only the
-// tray's own thread touches it.
-var state struct {
-	hwnd       windows.HWND
-	icons      *art.Icons
-	src        Source
+	hwnd  windows.HWND
+	icons *art.Icons
+	src   Source
+
+	// arrived is the newest list from src that this thread hasn't taken yet, or
+	// nil. entries is the last one it took, and loaded whether there's been one.
+	arrived atomic.Pointer[[]overview.Entry]
+	entries []overview.Entry
+	loaded  bool
+
 	lightBar   bool                 // icons are drawn for a light taskbar
 	dpi        int                  // and for this display scaling: 96 is 100%
 	perSession bool                 // an icon per session, not one for all
@@ -79,32 +88,45 @@ var state struct {
 	// after a crash or restart. Its tray starts empty, so we add the icons again.
 	taskbarCreated uint32
 
+	list sessionList // the session list and the menu
+
 	exe string // this program, for Start with Windows and pinning
 
 	crashed bool // Abandon was called: only closing still works
 }
 
-// makeIcons builds the icons for the taskbar's color and scaling.
-func makeIcons() (*art.Icons, error) {
-	return art.NewIcons(win.SmallIconSize(state.dpi), state.lightBar)
+// current is the running tray, for wndProc, listProc and boxProc: Windows calls
+// them as plain functions, with no way to pass a Go value. Run sets it, and
+// nothing else uses it.
+var current *Tray
+
+// New makes a tray that shows the sessions src gives. Run starts it.
+func New(src Source) *Tray {
+	return &Tray{desk: realDesktop{}, prefs: realPreferences{}, open: focusSession,
+		src: src, blink: map[setup.Color]bool{}}
 }
 
-// Run shows Blip in the tray, keeps him in step with src, and blocks until the
-// user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
-func Run(src Source) error {
+// makeIcons builds the icons for the taskbar's color and scaling.
+func (t *Tray) makeIcons() (*art.Icons, error) {
+	return art.NewIcons(win.SmallIconSize(t.dpi), t.lightBar)
+}
+
+// Run shows Blip in the tray, keeps him in step with his sessions, and blocks
+// until the user picks Exit or the window is closed (e.g. by `blip-tray --quit`).
+func (t *Tray) Run() error {
 	// Windows ties a window to the OS thread that created it, and only that
 	// thread receives its messages. Go moves goroutines between threads, so
 	// pin this goroutine to its thread for the life of the window.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	state.lightBar, state.dpi = setup.LightTaskbar(), screenDPI()
-	icons, err := makeIcons()
+	t.lightBar, t.dpi = t.prefs.LightTaskbar(), t.screenDPI()
+	icons, err := t.makeIcons()
 	if err != nil {
 		return err
 	}
-	state.icons = icons
-	defer func() { state.icons.Destroy() }()
+	t.icons = icons
+	defer func() { t.icons.Destroy() }()
 
 	var inst windows.Handle
 	if err := windows.GetModuleHandleEx(0, nil, &inst); err != nil {
@@ -120,6 +142,10 @@ func Run(src Source) error {
 		return err
 	}
 
+	// Set first, as Windows sends the window messages while creating it. It stays
+	// set if this panics: the crash message needs wndProc (see Abandon).
+	current = t
+
 	// A hidden top-level window, never shown. (A message-only window would be
 	// lighter, but it can't receive the TaskbarCreated broadcast that tells us
 	// to re-add the icons after Explorer restarts.)
@@ -128,32 +154,18 @@ func Run(src Source) error {
 	if err != nil {
 		return err
 	}
-	state.hwnd, state.src = hwnd, src
-	state.exe, _ = os.Executable()
-	state.perSession = setup.IconPerSession()
-	state.zoom = setup.Zoom()
-	state.blink = map[setup.Color]bool{}
-	for _, c := range setup.Colors {
-		state.blink[c] = setup.Blinks(c)
-	}
+	t.hwnd = hwnd
+	t.exe, _ = os.Executable()
+	t.loadSettings()
 
 	// If this fails, Blip still works; he just won't come back by himself
 	// after Explorer restarts.
-	state.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
+	t.taskbarCreated, _ = win.RegisterWindowMessage("TaskbarCreated")
 
-	makeList(inst)
+	t.list.makeList(inst)
 
-	// Adds the icons. If that fails (say, Blip started at sign-in before the
-	// taskbar was ready), each later refresh tries again.
-	refresh()
-
-	// The watcher runs on another thread, so it can't touch the tray itself:
-	// it posts a message, and this thread does the work in wndProc.
-	// Issue #54: reads files on the thread that runs the menus, for every change
-	go func() {
-		defer logfile.Recover(Crash)
-		src.Watch(func() { win.PostMessage(hwnd, wmRefresh, 0, 0) })
-	}()
+	// The first list adds the icons.
+	t.watch()
 
 	// The message loop: wait for a message, hand it to wndProc, repeat until
 	// PostQuitMessage.
@@ -161,7 +173,7 @@ func Run(src Source) error {
 	for {
 		ok, err := win.GetMessage(&msg)
 		if err != nil {
-			removeIcons()
+			t.removeIcons()
 			return err
 		}
 		if !ok {
@@ -172,71 +184,111 @@ func Run(src Source) error {
 	}
 }
 
-// refresh asks the source again and brings every icon up to date: which
-// sessions each one shows, and whether it's in the tray at all. It runs at least
-// once a second, so it also catches a change to the taskbar that no message
-// told us about.
-func refresh() {
-	followTaskbar()
+// loadSettings reads the settings that the menu can change. From then on the
+// Tray's own copies are the current ones.
+func (t *Tray) loadSettings() {
+	t.perSession = t.prefs.IconPerSession()
+	t.zoom = t.prefs.Zoom()
+	for _, c := range setup.Colors {
+		t.blink[c] = t.prefs.Blinks(c)
+	}
+}
+
+// watch starts reading the sessions, on another goroutine.
+func (t *Tray) watch() {
+	go func() {
+		defer logfile.Recover(Crash)
+		t.src.Watch(t.deliver)
+	}()
+}
+
+// deliver hands a new list of sessions to the tray's own thread. It runs on the
+// source's goroutine, so it can't touch the tray itself: it leaves the list in
+// arrived and posts a message. If the thread hasn't got to the last message yet,
+// that one will do, and only the newest list counts.
+func (t *Tray) deliver(entries []overview.Entry) {
+	if t.arrived.Swap(&entries) != nil {
+		return
+	}
+	if t.desk.PostMessage(t.hwnd, wmRefresh, 0, 0) != nil {
+		t.arrived.Store(nil) // no message is on its way, so the next list must post one
+	}
+}
+
+// take makes the newest list that has arrived the current one.
+func (t *Tray) take() {
+	if entries := t.arrived.Swap(nil); entries != nil {
+		t.entries, t.loaded = *entries, true
+	}
+}
+
+// refresh brings every icon up to date with the sessions: which ones each shows,
+// and whether it's in the tray at all. It runs whenever a list arrives, about once
+// a second or more, so it also catches a change to the taskbar that no message
+// told us about, and tries again to add an icon that couldn't be (say, Blip
+// started at sign-in before the taskbar was ready).
+func (t *Tray) refresh() {
+	t.followTaskbar()
+	if !t.loaded {
+		return // no sessions known isn't no sessions open
+	}
 	n := 1
-	if state.perSession {
+	if t.perSession {
 		n = maxIcons
 	}
-	// Issue #54: reads files on the thread that runs the menus, for every change
-	entries := state.src.Entries()
-	views := overview.Layout(entries, n)
-	for i := range state.slots {
+	views := overview.Layout(t.entries, n)
+	for i := range t.slots {
 		var v overview.Icon // an icon past n isn't shown
 		if i < len(views) {
 			v = views[i]
 		}
-		setSlot(i, v)
+		t.setSlot(i, v)
 	}
-	pulse()
-	pinOnce()
-	refreshList(entries)
+	t.pulse()
+	t.pinOnce()
+	t.refreshList(t.entries)
 }
 
 // setSlot makes icon i show v, changing the tray only if something changed.
-func setSlot(i int, v overview.Icon) {
-	sl := &state.slots[i]
+func (t *Tray) setSlot(i int, v overview.Icon) {
+	sl := &t.slots[i]
 	dots, tip := v.Dots(), overview.Tip(v.Entries)
 	changed := dots != sl.shown || tip != sl.tip
 	sl.view, sl.shown, sl.tip = v, dots, tip
 	switch {
 	case !v.Shown:
 		if sl.added {
-			removeIcon(i)
+			t.removeIcon(i)
 		}
 	case !sl.added:
-		addIcon(i) // if it fails, the next refresh tries again
+		t.addIcon(i) // if it fails, the next refresh tries again
 	case changed:
-		updateIcon(i)
+		t.updateIcon(i)
 	}
 }
 
 // pulse runs the blink timer while any icon shows a dot that blinks.
-func pulse() {
+func (t *Tray) pulse() {
 	blinking := false
-	for i := range state.slots {
-		if state.slots[i].view.Shown && len(frames(i)) > 1 {
+	for i := range t.slots {
+		if t.slots[i].view.Shown && len(t.frames(i)) > 1 {
 			blinking = true
 		}
 	}
-	if blinking == state.pulsing {
+	if blinking == t.pulsing {
 		return
 	}
-	state.pulsing = blinking
+	t.pulsing = blinking
 	if blinking {
-		win.SetTimer(state.hwnd, pulseTimer, pulseMs)
+		t.desk.SetTimer(t.hwnd, pulseTimer, pulseMs)
 	} else {
-		win.KillTimer(state.hwnd, pulseTimer)
-		state.frame = 0 // the next blink starts on its bright frame
+		t.desk.KillTimer(t.hwnd, pulseTimer)
+		t.frame = 0 // the next blink starts on its bright frame
 	}
 }
 
-func iconData(i int) win.NOTIFYICONDATAW {
-	return win.NOTIFYICONDATAW{Hwnd: state.hwnd, UID: uint32(i + 1)}
+func (t *Tray) iconData(i int) win.NOTIFYICONDATAW {
+	return win.NOTIFYICONDATAW{Hwnd: t.hwnd, UID: uint32(i + 1)}
 }
 
 // dotColor is the blink setting that applies to a state's dot, and false for
@@ -275,69 +327,78 @@ func blinkFrames(d art.Dots, blink map[setup.Color]bool) []frame {
 }
 
 // frames is the frames icon i takes turns showing.
-func frames(i int) []frame {
-	return blinkFrames(state.slots[i].shown, state.blink)
+func (t *Tray) frames(i int) []frame {
+	return blinkFrames(t.slots[i].shown, t.blink)
 }
 
 // currentIcon is the picture icon i shows right now.
-func currentIcon(i int) windows.Handle {
-	f := frames(i)
-	now := f[state.frame%len(f)]
-	return state.icons.Get(state.slots[i].shown, now.frontDim, now.backDim)
+func (t *Tray) currentIcon(i int) windows.Handle {
+	f := t.frames(i)
+	now := f[t.frame%len(f)]
+	return t.icons.Get(t.slots[i].shown, now.frontDim, now.backDim)
 }
 
 // addIcon puts icon i in the tray.
-func addIcon(i int) {
-	sl := &state.slots[i]
-	nid := iconData(i)
-	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | tipFlags()
+func (t *Tray) addIcon(i int) {
+	sl := &t.slots[i]
+	nid := t.iconData(i)
+	nid.UFlags = win.NIF_MESSAGE | win.NIF_ICON | t.list.tipFlags()
 	nid.UCallbackMessage = wmTray
-	nid.HIcon = currentIcon(i)
+	nid.HIcon = t.currentIcon(i)
 	nid.SetTip(sl.tip)
-	if err := win.ShellNotifyIcon(win.NIM_ADD, &nid); err != nil {
+	if err := t.desk.NotifyIcon(win.NIM_ADD, &nid); err != nil {
 		// An add also fails if the icon is already there (Windows sends
 		// TaskbarCreated for some display changes too); then updating it works.
-		sl.added = updateIcon(i) == nil
+		sl.added = t.updateIcon(i) == nil
 		return
 	}
 	// Version 4: clicks arrive as WM_CONTEXTMENU / NIN_SELECT in lParam's low
 	// word, and the icon's ID in its high word.
 	nid.UVersion = win.NOTIFYICON_V4
-	win.ShellNotifyIcon(win.NIM_SETVERSION, &nid)
+	t.desk.NotifyIcon(win.NIM_SETVERSION, &nid)
 	sl.added, sl.pinTries = true, 0
 }
 
 // updateIcon sends icon i's current frame and hover text to the tray.
-func updateIcon(i int) error {
-	nid := iconData(i)
-	nid.UFlags = win.NIF_ICON | tipFlags()
-	nid.HIcon = currentIcon(i)
-	nid.SetTip(state.slots[i].tip)
-	return win.ShellNotifyIcon(win.NIM_MODIFY, &nid)
+func (t *Tray) updateIcon(i int) error {
+	nid := t.iconData(i)
+	nid.UFlags = win.NIF_ICON | t.list.tipFlags()
+	nid.HIcon = t.currentIcon(i)
+	nid.SetTip(t.slots[i].tip)
+	return t.desk.NotifyIcon(win.NIM_MODIFY, &nid)
 }
 
 // removeIcon takes icon i out of the tray.
-func removeIcon(i int) {
-	nid := iconData(i)
-	win.ShellNotifyIcon(win.NIM_DELETE, &nid)
-	state.slots[i].added = false
+func (t *Tray) removeIcon(i int) {
+	nid := t.iconData(i)
+	t.desk.NotifyIcon(win.NIM_DELETE, &nid)
+	t.slots[i].added = false
 }
 
 // removeIcons takes every icon out of the tray, as Blip closes.
-func removeIcons() {
-	closeList()
-	win.KillTimer(state.hwnd, pulseTimer)
-	state.pulsing = false
-	for i := range state.slots {
-		if state.slots[i].added {
-			removeIcon(i)
+func (t *Tray) removeIcons() {
+	t.list.closeList()
+	t.desk.KillTimer(t.hwnd, pulseTimer)
+	t.pulsing = false
+	for i := range t.slots {
+		if t.slots[i].added {
+			t.removeIcon(i)
 		}
 	}
 }
 
-// wndProc handles every message sent to the hidden window.
+// wndProc gets every message sent to the hidden window.
 func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
-	if state.crashed {
+	if current == nil {
+		return win.DefWindowProc(hwnd, msg, wParam, lParam)
+	}
+	return current.message(hwnd, msg, wParam, lParam)
+}
+
+// message handles a message sent to the hidden window.
+func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
+	l := &t.list
+	if t.crashed {
 		// The crash message is open, and Windows still delivers messages here.
 		// Closing Blip (by --quit, install or uninstall) must still work.
 		switch msg {
@@ -352,11 +413,11 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	}
 	// Explorer restarted, and its new tray doesn't have our icons.
 	// (Registered message numbers aren't constants, so this can't be a case.)
-	if state.taskbarCreated != 0 && msg == state.taskbarCreated {
-		for i := range state.slots {
-			state.slots[i].added = false
+	if t.taskbarCreated != 0 && msg == t.taskbarCreated {
+		for i := range t.slots {
+			t.slots[i].added = false
 		}
-		refresh()
+		t.refresh()
 		return 0
 	}
 	switch msg {
@@ -366,31 +427,32 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		i := int(lParam>>16&0xFFFF) - 1
 		switch uint32(lParam & 0xFFFF) {
 		case win.NIN_SELECT: // left-click
-			if !closedByClick(i) {
-				leftClick(i)
+			if !l.closedByClick(i) {
+				t.leftClick(i)
 			}
 		case win.NIN_KEYSELECT: // Enter/Space
-			leftClick(i)
+			t.leftClick(i)
 		case win.WM_CONTEXTMENU: // right-click, or Shift+F10
-			openMenu(i)
+			t.openMenu(i)
 		case win.NIN_POPUPOPEN: // the mouse rests on the icon
-			hoverList(i)
+			t.hoverList(i)
 		case win.NIN_POPUPCLOSE:
 			// The mouse may be on its way to the list: checkMouse closes that.
-			if !list.focused && !list.byMouse {
-				closeList()
+			if !l.focused && !l.byMouse {
+				l.closeList()
 			}
 		}
 		return 0
 	case wmRefresh:
-		refresh()
+		t.take()
+		t.refresh()
 		return 0
 	case win.WM_TIMER:
 		if wParam == pulseTimer {
-			state.frame++
-			for i := range state.slots {
-				if state.slots[i].added && len(frames(i)) > 1 {
-					updateIcon(i)
+			t.frame++
+			for i := range t.slots {
+				if t.slots[i].added && len(t.frames(i)) > 1 {
+					t.updateIcon(i)
 				}
 			}
 		}
@@ -398,14 +460,14 @@ func wndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	case win.WM_SETTINGCHANGE:
 		// Windows broadcasts this for many settings, among them light or dark
 		// and the display scaling.
-		followTaskbar()
+		t.followTaskbar()
 		return 0
 	case win.WM_DISPLAYCHANGE:
-		closeList() // its icon may be somewhere else now
-		followTaskbar()
+		l.closeList() // its icon may be somewhere else now
+		t.followTaskbar()
 		return 0
 	case win.WM_CLOSE:
-		removeIcons()
+		t.removeIcons()
 		win.DestroyWindow(hwnd)
 		return 0
 	case win.WM_DESTROY:
@@ -431,13 +493,13 @@ func Crash() {
 // Abandon stops the tray after a panic on its own thread, before a message box
 // shows the error. The box keeps delivering messages to Blip's windows, and
 // handling them as usual could panic again and take the box down with it.
-func Abandon() {
-	state.crashed = true
-	list.open = false
-	win.ShowWindow(list.hwnd, windows.SW_HIDE)
-	for i := range state.slots {
-		if state.slots[i].added {
-			removeIcon(i)
+func (t *Tray) Abandon() {
+	t.crashed = true
+	t.list.open = false
+	win.ShowWindow(t.list.hwnd, windows.SW_HIDE)
+	for i := range t.slots {
+		if t.slots[i].added {
+			t.removeIcon(i)
 		}
 	}
 }

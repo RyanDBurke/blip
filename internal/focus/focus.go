@@ -27,7 +27,7 @@ const terminalClass = "CASCADIA_HOSTING_WINDOW_CLASS"
 // session's tab, in the background (see switchTab); if that panics, it's
 // logged and crashed is called.
 func Session(pid uint32, crashed func()) error {
-	hwnd, title := find(pid)
+	hwnd, title := find(pid, realWindows)
 	if hwnd == 0 {
 		return ErrNotFound
 	}
@@ -48,7 +48,23 @@ func Session(pid uint32, crashed func()) error {
 	return nil
 }
 
-// Issue #54: important and untested
+// lookups is what find asks Windows, so that tests can answer instead.
+type lookups struct {
+	console func(pid uint32) (windows.HWND, string) // a process's console window and its title
+	owner   func(windows.HWND) windows.HWND
+	visible func(windows.HWND) bool
+	class   func(windows.HWND) string
+	parent  func(pid uint32) windows.HWND // see parentWindow
+}
+
+// realWindows asks Windows itself.
+var realWindows = lookups{
+	console: win.ConsoleOf,
+	owner:   win.Owner,
+	visible: windows.IsWindowVisible,
+	class:   win.ClassName,
+	parent:  func(pid uint32) windows.HWND { return parentWindow(pid, process, win.WindowOf) },
+}
 
 // find returns the top-level window that shows the session running in pid,
 // or 0. It tries, in order:
@@ -59,19 +75,19 @@ func Session(pid uint32, crashed func()) error {
 //  2. The console window itself, for the classic console (conhost).
 //  3. The nearest parent process with a visible window, e.g. VS Code or Git
 //     Bash's own window (mintty); see parentWindow.
-func find(pid uint32) (hwnd windows.HWND, title string) {
+func find(pid uint32, ask lookups) (hwnd windows.HWND, title string) {
 	if pid == 0 {
 		return 0, ""
 	}
-	if console, title := win.ConsoleOf(pid); console != 0 {
-		if owner := win.Owner(console); owner != 0 && windows.IsWindowVisible(owner) {
+	if console, title := ask.console(pid); console != 0 {
+		if owner := ask.owner(console); owner != 0 && ask.visible(owner) {
 			return owner, title
 		}
-		if win.ClassName(console) == "ConsoleWindowClass" && windows.IsWindowVisible(console) {
+		if ask.class(console) == "ConsoleWindowClass" && ask.visible(console) {
 			return console, ""
 		}
 	}
-	return parentWindow(pid, process, windowOf), ""
+	return ask.parent(pid), ""
 }
 
 // maxParents is how many processes parentWindow looks at. It's only there so
@@ -144,33 +160,4 @@ func process(pid uint32) (procInfo, bool) {
 		info.started = time.Unix(0, created.Nanoseconds())
 	}
 	return info, true
-}
-
-// Issue #54: shared package state, wired straight to the registry and Windows
-// Issue #60: this comment is out of date
-
-// search is what enumWindows looks for. Only the tray's thread calls Find,
-// so one shared value is safe.
-var search struct {
-	pid   uint32
-	found windows.HWND
-}
-
-// enumWindows is called by EnumWindows for each top-level window. It's made
-// once: Go can only create a limited number of callbacks.
-var enumWindows = windows.NewCallback(func(hwnd windows.HWND, _ uintptr) uintptr {
-	var pid uint32
-	windows.GetWindowThreadProcessId(hwnd, &pid)
-	if pid == search.pid && windows.IsWindowVisible(hwnd) && win.Owner(hwnd) == 0 {
-		search.found = hwnd
-		return 0 // stop
-	}
-	return 1 // keep going
-})
-
-// windowOf returns a visible, unowned top-level window of process pid, or 0.
-func windowOf(pid uint32) windows.HWND {
-	search.pid, search.found = pid, 0
-	windows.EnumWindows(enumWindows, nil) // "fails" when stopped early; fine
-	return search.found
 }

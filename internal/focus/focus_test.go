@@ -3,6 +3,7 @@ package focus
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"testing"
 	"time"
 
@@ -98,6 +99,47 @@ func TestParentWindow(t *testing.T) {
 	for _, tt := range tests {
 		if got := parentWindow(tt.pid, lookup, windowOf); got != tt.want {
 			t.Errorf("%s: parentWindow(%d) = %#x, want %#x", tt.name, tt.pid, got, tt.want)
+		}
+	}
+}
+
+func TestFind(t *testing.T) {
+	const (
+		pid      = 100
+		console  = windows.HWND(0x1)
+		terminal = windows.HWND(0x2)
+		parent   = windows.HWND(0x3)
+	)
+	tests := []struct {
+		name      string
+		pid       uint32
+		console   windows.HWND
+		class     string // the console's
+		owner     windows.HWND
+		visible   []windows.HWND
+		parent    windows.HWND
+		want      windows.HWND
+		wantTitle string
+	}{
+		{"Windows Terminal", pid, console, "PseudoConsoleWindow", terminal, []windows.HWND{terminal}, parent, terminal, "my tab"},
+		{"classic console", pid, console, "ConsoleWindowClass", 0, []windows.HWND{console}, parent, console, ""},
+		{"the console's owner is hidden", pid, console, "PseudoConsoleWindow", terminal, nil, parent, parent, ""},
+		{"hidden classic console", pid, console, "ConsoleWindowClass", 0, nil, parent, parent, ""},
+		{"visible, but not a classic console", pid, console, "PseudoConsoleWindow", 0, []windows.HWND{console}, parent, parent, ""},
+		{"no console", pid, 0, "", 0, nil, parent, parent, ""},
+		{"no window anywhere", pid, 0, "", 0, nil, 0, 0, ""},
+		{"no process", 0, console, "ConsoleWindowClass", terminal, []windows.HWND{console, terminal}, parent, 0, ""},
+	}
+	for _, tt := range tests {
+		got, title := find(tt.pid, lookups{
+			console: func(uint32) (windows.HWND, string) { return tt.console, "my tab" },
+			owner:   func(windows.HWND) windows.HWND { return tt.owner },
+			visible: func(h windows.HWND) bool { return slices.Contains(tt.visible, h) },
+			class:   func(windows.HWND) string { return tt.class },
+			parent:  func(uint32) windows.HWND { return tt.parent },
+		})
+		if got != tt.want || title != tt.wantTitle {
+			t.Errorf("%s: find = %#x, %q, want %#x, %q", tt.name, got, title, tt.want, tt.wantTitle)
 		}
 	}
 }

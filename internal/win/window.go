@@ -1,6 +1,7 @@
 package win
 
 import (
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -30,6 +31,40 @@ const SW_RESTORE = 9
 func Owner(hwnd windows.HWND) windows.HWND {
 	r, _, _ := procGetWindow.Call(uintptr(hwnd), GW_OWNER)
 	return windows.HWND(r)
+}
+
+// windowSearch is what enumWindows looks for, and what it found.
+type windowSearch struct {
+	pid   uint32
+	found windows.HWND
+}
+
+// enumWindows is called by EnumWindows for each top-level window, with the
+// search WindowOf gave it. It's made once, since Go can only create a limited
+// number of callbacks, and only when first used, as `blip hook` never needs it.
+var enumWindows = sync.OnceValue(func() uintptr {
+	return windows.NewCallback(func(hwnd windows.HWND, s *windowSearch) uintptr {
+		var pid uint32
+		windows.GetWindowThreadProcessId(hwnd, &pid)
+		if pid == s.pid && windows.IsWindowVisible(hwnd) && Owner(hwnd) == 0 {
+			s.found = hwnd
+			return 0 // stop
+		}
+		return 1 // keep going
+	})
+})
+
+// WindowOf returns a visible, unowned top-level window of process pid, or 0.
+func WindowOf(pid uint32) windows.HWND {
+	s := &windowSearch{pid: pid}
+	// Windows holds the only pointer to s that enumWindows gets, and Go can't see
+	// that one. Without the pin, s would be on this goroutine's stack, which Go
+	// may move while enumWindows runs, leaving Windows with a wrong pointer.
+	var pin runtime.Pinner
+	pin.Pin(s)
+	defer pin.Unpin()
+	windows.EnumWindows(enumWindows(), unsafe.Pointer(s)) // "fails" when stopped early; fine
+	return s.found
 }
 
 // IsMinimized reports whether a window is minimized.

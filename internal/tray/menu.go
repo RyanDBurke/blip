@@ -59,10 +59,10 @@ func settingRows(s settings) []listRow {
 }
 
 // currentSettings is the settings as they are now.
-func currentSettings() settings {
-	s := settings{perSession: state.perSession, startup: setup.StartsWithWindows(state.exe), zoom: list.zoom}
+func (t *Tray) currentSettings() settings {
+	s := settings{perSession: t.perSession, startup: t.prefs.StartsWithWindows(t.exe), zoom: t.list.zoom}
 	for _, c := range setup.Colors {
-		s.blink[c] = state.blink[c]
+		s.blink[c] = t.blink[c]
 	}
 	return s
 }
@@ -80,93 +80,90 @@ func withSettings(rows []listRow, s settings) []listRow {
 	return updated
 }
 
-// Issue #54: important and untested
-
-// leftClick opens what icon i shows: if it's one session, its window comes to
+// leftClick opens what icon i was showing: if it's one session, its window comes to
 // the front; if several, the session list asks which. If none (Blip is asleep),
 // the menu shows.
-func leftClick(i int) {
-	refresh() // so the icon's sessions are current
-	if i < 0 || i >= len(state.slots) || !state.slots[i].view.Shown {
+func (t *Tray) leftClick(i int) {
+	if i < 0 || i >= len(t.slots) || !t.slots[i].view.Shown {
 		return // the icon was just removed
 	}
-	entries := state.slots[i].view.Entries
+	entries := t.slots[i].view.Entries
 	switch len(entries) {
 	case 0:
-		openMenu(i)
+		t.openMenu(i)
 	case 1:
-		closeList()
+		t.list.closeList()
 		// Clicking our icon lets us take the foreground, which we need
 		// before we can hand it to another window.
-		win.SetForegroundWindow(state.hwnd)
-		focusSession(entries[0])
+		t.desk.TakeForeground(t.hwnd)
+		t.open(entries[0])
 	default:
-		if err := openList(i, false, true); err != nil {
+		if err := t.openList(i, false, true); err != nil {
 			logfile.Printf("session list: %v; using a Windows menu", err)
-			windowsMenu(entries)
+			t.windowsMenu(entries)
 		}
 	}
 }
 
 // openMenu shows the right-click menu by icon i.
-func openMenu(i int) {
-	refresh()
-	if err := openList(i, true, true); err != nil {
+func (t *Tray) openMenu(i int) {
+	if err := t.openList(i, true, true); err != nil {
 		logfile.Printf("menu: %v; using a Windows menu", err)
-		windowsMenu(state.src.Entries())
+		t.windowsMenu(t.entries)
 	}
 }
 
 // activate does what clicking row i does, or choosing it with the keyboard.
-func activate(i int) {
-	if i < 0 || i >= len(list.rows) {
+func (t *Tray) activate(i int) {
+	l := &t.list
+	if i < 0 || i >= len(l.rows) {
 		return
 	}
-	switch r := list.rows[i]; r.kind {
+	switch r := l.rows[i]; r.kind {
 	case sessionRow:
-		openRow(i)
+		t.openRow(i)
 	case perSessionRow:
-		setIconPerSession(!state.perSession)
+		t.setIconPerSession(!t.perSession)
 	case startupRow:
-		on := !setup.StartsWithWindows(state.exe)
-		if err := setup.SetStartWithWindows(state.exe, on); err != nil {
+		on := !t.prefs.StartsWithWindows(t.exe)
+		if err := t.prefs.SetStartWithWindows(t.exe, on); err != nil {
 			logfile.Printf("start with windows (%v): %v", on, err)
 		}
 	case blinkRow:
 		if r.part > 0 {
 			c := setup.Colors[r.part-1]
-			setBlinks(c, !state.blink[c])
+			t.setBlinks(c, !t.blink[c])
 		}
 	case zoomRow:
 		switch r.part {
 		case zoomOut:
-			changeZoom(-1)
+			t.changeZoom(-1)
 		case zoomIn:
-			changeZoom(1)
+			t.changeZoom(1)
 		}
 	case exitRow:
-		closeList()
-		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
+		l.closeList()
+		t.desk.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
 	}
-	if list.open && list.menu {
-		changeRows(withSettings(list.rows, currentSettings()))
+	if l.open && l.menu {
+		l.changeRows(withSettings(l.rows, t.currentSettings()))
 	}
 }
 
 // setBlinks turns blinking on or off for one dot color,
 // remembering the choice and applying it at once.
-func setBlinks(c setup.Color, on bool) {
-	if err := setup.SetBlinks(c, on); err != nil {
+func (t *Tray) setBlinks(c setup.Color, on bool) {
+	if err := t.prefs.SetBlinks(c, on); err != nil {
 		logfile.Printf("blink %s (%v): %v", blinkLabels[c], on, err)
 		return
 	}
-	state.blink[c] = on
-	pulse() // starts the timer, or stops it if nothing shown blinks now
+	t.blink[c] = on
+	t.pulse() // starts the timer, or stops it if nothing shown blinks now
 	// A dot that just stopped blinking may be on its dim frame: show the
 	// bright one. One that just started joins the others' blink.
-	for i := range state.slots {
-		if state.slots[i].added {
-			updateIcon(i)
+	for i := range t.slots {
+		if t.slots[i].added {
+			t.updateIcon(i)
 		}
 	}
 }
@@ -174,42 +171,42 @@ func setBlinks(c setup.Color, on bool) {
 // followTaskbar swaps the icons if the taskbar went from dark to light or back,
 // so the dot's ring keeps standing out, or if the display scaling changed, so
 // they stay sharp. An open list has the old scaling's size, so it closes.
-func followTaskbar() {
-	light, dpi := setup.LightTaskbar(), screenDPI()
-	if light == state.lightBar && dpi == state.dpi {
+func (t *Tray) followTaskbar() {
+	light, dpi := t.prefs.LightTaskbar(), t.screenDPI()
+	if light == t.lightBar && dpi == t.dpi {
 		return
 	}
-	if dpi != state.dpi {
-		closeList()
+	if dpi != t.dpi {
+		t.list.closeList()
 	}
-	state.lightBar, state.dpi = light, dpi
-	rebuildIcons()
+	t.lightBar, t.dpi = light, dpi
+	t.rebuildIcons()
 }
 
 // screenDPI is the display scaling the taskbar has now: 96 is 100%. If Windows
 // won't say, it's what it was.
-func screenDPI() int {
-	dpi, err := win.ScreenDPI()
+func (t *Tray) screenDPI() int {
+	dpi, err := t.desk.ScreenDPI()
 	if err != nil {
-		return max(96, state.dpi)
+		return max(96, t.dpi)
 	}
 	return dpi
 }
 
 // rebuildIcons makes the icons again for the taskbar's color and size, and swaps
 // them in at once. If they can't be built, the old ones stay.
-func rebuildIcons() {
-	icons, err := makeIcons()
+func (t *Tray) rebuildIcons() {
+	icons, err := t.makeIcons()
 	if err != nil {
 		logfile.Printf("build icons: %v", err)
 		return
 	}
-	old := state.icons
-	state.icons = icons
+	old := t.icons
+	t.icons = icons
 	// Both rings have the same frames per state, so the pulse carries on.
-	for i := range state.slots {
-		if state.slots[i].added {
-			updateIcon(i)
+	for i := range t.slots {
+		if t.slots[i].added {
+			t.updateIcon(i)
 		}
 	}
 	old.Destroy()
@@ -217,13 +214,13 @@ func rebuildIcons() {
 
 // setIconPerSession switches between an icon for each session and one icon
 // for all of them, remembering the choice and applying it at once.
-func setIconPerSession(on bool) {
-	if err := setup.SetIconPerSession(on); err != nil {
+func (t *Tray) setIconPerSession(on bool) {
+	if err := t.prefs.SetIconPerSession(on); err != nil {
 		logfile.Printf("icon per session (%v): %v", on, err)
 		return
 	}
-	state.perSession = on
-	refresh()
+	t.perSession = on
+	t.refresh()
 }
 
 // Windows menu item IDs. Sessions are menuSession, menuSession+1, ... in the
@@ -236,41 +233,22 @@ const (
 // windowsMenu shows sessions and Exit in a plain Windows menu at the mouse
 // pointer, and does what's chosen. It's for when Blip's own window can't be
 // shown, so that he can still be used and closed.
-func windowsMenu(entries []overview.Entry) {
-	menu, err := win.CreatePopupMenu()
-	if err != nil {
-		return
-	}
-	defer win.DestroyMenu(menu)
+func (t *Tray) windowsMenu(entries []overview.Entry) {
+	var items []menuItem
 	rows, more := newRows(entries, maxSessions)
 	for i, r := range rows {
-		flags := uint32(win.MF_STRING)
-		if r.gray {
-			flags |= win.MF_GRAYED
-		}
-		win.AppendMenu(menu, flags, uintptr(menuSession+i), menuText(r.title)+"\t"+r.status)
+		items = append(items, menuItem{id: menuSession + i, text: menuText(r.title) + "\t" + r.status, gray: r.gray})
 	}
 	if more > 0 {
-		win.AppendMenu(menu, win.MF_GRAYED, 0, overview.More(more))
+		items = append(items, menuItem{text: overview.More(more), gray: true})
 	}
-	win.AppendMenu(menu, win.MF_SEPARATOR, 0, "")
-	win.AppendMenu(menu, win.MF_STRING, menuExit, "Exit")
+	items = append(items, menuItem{}, menuItem{id: menuExit, text: "Exit"})
 
-	pt, err := win.GetCursorPos()
-	if err != nil {
-		return
-	}
-	// Windows quirk: the menu only closes when you click elsewhere if our
-	// window is in the foreground first, and it needs a message afterward.
-	win.SetForegroundWindow(state.hwnd)
-	cmd := win.TrackPopupMenu(menu, win.TPM_RETURNCMD|win.TPM_NONOTIFY|win.TPM_RIGHTBUTTON|win.TPM_BOTTOMALIGN,
-		pt.X, pt.Y, state.hwnd)
-	win.PostMessage(state.hwnd, win.WM_NULL, 0, 0)
-
-	if cmd == menuExit {
-		win.PostMessage(state.hwnd, win.WM_CLOSE, 0, 0)
-	} else if i := int(cmd) - menuSession; i >= 0 && i < len(entries) {
-		focusSession(entries[i])
+	chosen := t.desk.PickFromMenu(t.hwnd, items)
+	if chosen == menuExit {
+		t.desk.PostMessage(t.hwnd, win.WM_CLOSE, 0, 0)
+	} else if i := chosen - menuSession; i >= 0 && i < len(entries) {
+		t.open(entries[i])
 	}
 }
 
@@ -305,36 +283,36 @@ func menuText(s string) string {
 // see setup.PinOnce. Windows only records an icon shortly after it first
 // appears, so this is retried on each refresh for a while. After that, where
 // the icon sits is up to the user.
-func pinOnce() {
-	if state.exe == "" {
+func (t *Tray) pinOnce() {
+	if t.exe == "" {
 		return
 	}
-	for i := range state.slots {
-		sl := &state.slots[i]
+	for i := range t.slots {
+		sl := &t.slots[i]
 		if !sl.added || sl.pinned || sl.pinTries >= pinTries {
 			continue
 		}
 		sl.pinTries++
-		sl.pinned = setup.PinOnce(state.exe, uint32(i+1))
+		sl.pinned = t.prefs.PinOnce(t.exe, uint32(i+1))
 	}
 }
 
 // controls is where the things to click are in a row that has several, from
 // left to right, in a list of the given width.
-func controls(k rowKind, width int) []span {
-	gap := scaled(controlGap)
+func (l *sessionList) controls(k rowKind, width int) []span {
+	gap := l.scaled(controlGap)
 	switch k {
 	case blinkRow:
 	case zoomRow: // − and +, with the zoom between them
-		w := scaled(buttonWidth)
-		in := width - scaled(listPad) - w
-		return []span{{in - 2*gap - scaled(zoomTextWidth) - w, w}, {in, w}}
+		w := l.scaled(buttonWidth)
+		in := width - l.scaled(listPad) - w
+		return []span{{in - 2*gap - l.scaled(zoomTextWidth) - w, w}, {in, w}}
 	default:
 		return nil
 	}
-	w := scaled(chipWidth)
+	w := l.scaled(chipWidth)
 	spans := make([]span, len(setup.Colors))
-	x := width - scaled(listPad) - len(spans)*w - (len(spans)-1)*gap
+	x := width - l.scaled(listPad) - len(spans)*w - (len(spans)-1)*gap
 	for i := range spans {
 		spans[i] = span{x, w}
 		x += w + gap
@@ -352,8 +330,8 @@ const (
 type span struct{ x, w int }
 
 // controlAt is which of a row's controls is at x, from 1, or 0 for none.
-func controlAt(k rowKind, x, width int) int {
-	for i, s := range controls(k, width) {
+func (l *sessionList) controlAt(k rowKind, x, width int) int {
+	for i, s := range l.controls(k, width) {
 		if x >= s.x && x < s.x+s.w {
 			return i + 1
 		}
@@ -362,39 +340,39 @@ func controlAt(k rowKind, x, width int) int {
 }
 
 // settingWidth is how much room a settings row's title and controls need.
-func settingWidth(c win.Canvas, r listRow) int {
+func (l *sessionList) settingWidth(c win.Canvas, r listRow) int {
 	title, _ := c.TextSize(r.title)
-	needed := 2*scaled(listPad) + scaled(listColGap)
+	needed := 2*l.scaled(listPad) + l.scaled(listColGap)
 	switch r.kind {
 	case exitRow:
 		return needed + title
 	case blinkRow, zoomRow:
-		first := controls(r.kind, 0)[0] // left of 0 by the controls and the margin
-		return scaled(listPad) + title + scaled(listColGap) - first.x
+		first := l.controls(r.kind, 0)[0] // left of 0 by the controls and the margin
+		return l.scaled(listPad) + title + l.scaled(listColGap) - first.x
 	}
-	return needed + title + scaled(switchWidth)
+	return needed + title + l.scaled(switchWidth)
 }
 
 // drawSetting draws a settings row's title and controls, on a row that starts
 // at top and has the color back.
-func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
-	pal, width := colors(list.light), listWidth()
-	c.Text(scaled(listPad), textTop(top), width-2*scaled(listPad), r.title, pal.text)
+func (l *sessionList) drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
+	pal, width := colors(l.light), l.listWidth()
+	c.Text(l.scaled(listPad), l.textTop(top), width-2*l.scaled(listPad), r.title, pal.text)
 
 	switch r.kind {
 	case perSessionRow, startupRow:
-		w, h, knob := scaled(switchWidth), scaled(switchHeight), scaled(switchKnob)
-		x, y, margin := width-scaled(listPad)-w, top+(list.rowHeight-h)/2, (h-knob)/2
+		w, h, knob := l.scaled(switchWidth), l.scaled(switchHeight), l.scaled(switchKnob)
+		x, y, margin := width-l.scaled(listPad)-w, top+(l.rowHeight-h)/2, (h-knob)/2
 		fill, edge, knobColor, knobX := back, pal.control, pal.control, x+margin
 		if r.on {
-			fill, edge, knobColor, knobX = list.on, list.on, back, x+w-margin-knob
+			fill, edge, knobColor, knobX = l.on, l.on, back, x+w-margin-knob
 		}
-		drawBox(c, x, y, w, h, h/2, fill, edge, back)
-		drawBox(c, knobX, y+margin, knob, knob, knob/2, knobColor, knobColor, fill)
+		l.drawBox(c, x, y, w, h, h/2, fill, edge, back)
+		l.drawBox(c, knobX, y+margin, knob, knob, knob/2, knobColor, knobColor, fill)
 	case blinkRow:
-		h, dot := scaled(controlHeight), win.SmallIconSize(list.dpi)
-		y := top + (list.rowHeight-h)/2
-		for i, s := range controls(r.kind, width) {
+		h, dot := l.scaled(controlHeight), win.SmallIconSize(l.dpi)
+		y := top + (l.rowHeight-h)/2
+		for i, s := range l.controls(r.kind, width) {
 			fill, edge := back, back
 			if r.part == i+1 {
 				fill, edge = pal.hot, pal.hot
@@ -402,13 +380,13 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 			if r.blink[i] {
 				edge = pal.control
 			}
-			drawBox(c, s.x, y, s.w, h, scaled(listRound), fill, edge, back)
-			c.Icon(s.x+(s.w-dot)/2, top+(list.rowHeight-dot)/2, dot, listDot(blinkDots[setup.Colors[i]]))
+			l.drawBox(c, s.x, y, s.w, h, l.scaled(listRound), fill, edge, back)
+			c.Icon(s.x+(s.w-dot)/2, top+(l.rowHeight-dot)/2, dot, l.listDot(blinkDots[setup.Colors[i]]))
 		}
 	case zoomRow:
-		h := scaled(controlHeight)
-		y := top + (list.rowHeight-h)/2
-		buttons := controls(r.kind, width)
+		h := l.scaled(controlHeight)
+		y := top + (l.rowHeight-h)/2
+		buttons := l.controls(r.kind, width)
 		for i, s := range buttons {
 			fill, edge, sign := back, pal.control, pal.text
 			switch by := 2*i - 1; { // -1 for −, 1 for +
@@ -417,19 +395,19 @@ func drawSetting(c win.Canvas, r listRow, top int, back color.NRGBA) {
 			case r.part == i+1:
 				fill = pal.hot
 			}
-			drawBox(c, s.x, y, s.w, h, scaled(listRound), fill, edge, back)
-			drawSign(c, s.x+s.w/2, y+h/2, i+1 == zoomIn, sign)
+			l.drawBox(c, s.x, y, s.w, h, l.scaled(listRound), fill, edge, back)
+			l.drawSign(c, s.x+s.w/2, y+h/2, i+1 == zoomIn, sign)
 		}
 		now := fmt.Sprintf("%d%%", r.zoom.now)
 		w, _ := c.TextSize(now)
 		left, right := buttons[0].x+buttons[0].w, buttons[1].x
-		c.Text((left+right-w)/2, textTop(top), w, now, pal.text)
+		c.Text((left+right-w)/2, l.textTop(top), w, now, pal.text)
 	}
 }
 
 // drawSign draws a − or a + with its middle at x, y.
-func drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
-	arm, line := scaled(5), max(1, scaled(1)) // the line is the same on both sides of the middle
+func (l *sessionList) drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
+	arm, line := l.scaled(5), max(1, l.scaled(1)) // the line is the same on both sides of the middle
 	x, y = x-line/2, y-line/2
 	c.Fill(x-arm, y, 2*arm+line, line, col)
 	if plus {
@@ -438,6 +416,6 @@ func drawSign(c win.Canvas, x, y int, plus bool, col color.NRGBA) {
 }
 
 // drawBox draws a box with rounded corners and a thin edge around it.
-func drawBox(c win.Canvas, x, y, w, h, radius int, fill, edge, back color.NRGBA) {
-	c.Picture(x, y, w, h, outlinedBox(w, h, radius, max(1, scaled(1)), fill, edge, back))
+func (l *sessionList) drawBox(c win.Canvas, x, y, w, h, radius int, fill, edge, back color.NRGBA) {
+	c.Picture(x, y, w, h, outlinedBox(w, h, radius, max(1, l.scaled(1)), fill, edge, back))
 }
