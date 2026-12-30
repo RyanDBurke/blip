@@ -50,27 +50,10 @@ type Options struct {
 	System bool
 }
 
-// listsApp reports whether install adds Blip to Installed apps: not for
-// winget installs, which winget lists itself.
-func (o Options) listsApp(blipExe string) bool {
-	return o.System && !managedByWinget(filepath.Dir(blipExe))
-}
-
 // finishInstall adds or updates Blip's entry in Installed apps after an
-// install. For a winget install it instead removes an older zip install's
-// entry, so Blip isn't listed twice, and sets up the sign-in check that
-// cleans up after `winget uninstall`. Failing isn't fatal: Blip
-// works without either.
+// install. Failing isn't fatal: Blip works without it.
 func (o Options) finishInstall(blipExe string) {
 	if !o.System {
-		return
-	}
-	// Issue #52: only for portable winget installs, which Blip no longer offers
-	if !o.listsApp(blipExe) {
-		unregisterApp()
-		if err := setUpWinget(filepath.Dir(blipExe), o.DataDir); err != nil {
-			fmt.Fprintf(o.Out, "Couldn't set up the clean-up for `winget uninstall`: %v\n", err)
-		}
 		return
 	}
 	added, err := registerApp(filepath.Dir(blipExe), o.Version, o.Now)
@@ -115,7 +98,7 @@ func Install(o Options) error {
 	inWSL := o.planWSLInstall(blipExe)
 	if !changeHooks && len(copies) == 0 && len(inWSL) == 0 {
 		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)
-		o.finishInstall(blipExe) // older installs get listed, or the sign-in check, now
+		o.finishInstall(blipExe) // older installs get listed now
 		return nil
 	}
 
@@ -141,10 +124,8 @@ func Install(o Options) error {
 	printWSLInstall(w, inWSL)
 	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(blipExe))
 	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
-	if o.listsApp(blipExe) {
+	if o.System {
 		fmt.Fprintln(w, "  Listed in:       Settings → Apps → Installed apps (uninstall from there)")
-	} else if o.System {
-		fmt.Fprintln(w, "  Sign-in check:   after `winget uninstall`, removes the hooks at your next sign-in")
 	}
 	fmt.Fprintln(w)
 
@@ -170,9 +151,6 @@ func Install(o Options) error {
 			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
 		}
 		fmt.Fprintf(w, "Copied Blip's programs to %s.\n", o.DataDir)
-		if o.System {
-			forgetWinget() // the home tray is now this install's, not winget's copy
-		}
 		if restart {
 			err := errors.New("the old one didn't close")
 			if oldClosed {
@@ -198,7 +176,7 @@ func Install(o Options) error {
 		fmt.Fprintln(w, "Done.")
 	}
 	o.finishInstall(blipExe)
-	if len(copies) > 0 && !managedByWinget(src) {
+	if len(copies) > 0 {
 		fmt.Fprintf(w, "You can delete %s now; Blip runs from %s.\n", src, o.DataDir)
 	}
 	fmt.Fprintf(w, "To undo: %s uninstall\n", blipExe)
@@ -327,7 +305,6 @@ func uninstall(o Options) error {
 	problem := errors.Join(readErr, broken) // why Blip can't change the file
 	hasHooks := problem == nil && exists && hasBlipHooks(before)
 	startEntry := o.System && hasStartEntry()
-	check := o.System && hasCheck()
 	savedSettings := o.System && hasBlipKey()
 	listed := o.System && appRegistered()
 	inWSL := o.planWSLUninstall()
@@ -356,9 +333,6 @@ func uninstall(o Options) error {
 	printWSLUninstall(w, inWSL)
 	if startEntry {
 		fmt.Fprintln(w, "  - stop Blip starting with Windows")
-	}
-	if check {
-		fmt.Fprintln(w, "  - remove its sign-in check (for `winget uninstall`)")
 	}
 	if savedSettings {
 		fmt.Fprintf(w, `  - remove its saved settings (HKCU\%s)`+"\n", blipKey)
@@ -414,11 +388,7 @@ func uninstall(o Options) error {
 		fmt.Fprintf(w, "To remove the programs too, delete %s\n", o.DataDir)
 	}
 	if dir := filepath.Dir(o.BlipExe); !strings.EqualFold(filepath.Clean(dir), filepath.Clean(o.DataDir)) {
-		if managedByWinget(dir) {
-			fmt.Fprintln(w, "To remove the program itself: winget uninstall RyanDBurke.Blip")
-		} else {
-			fmt.Fprintf(w, "blip.exe itself is in %s; delete that too if you like.\n", dir)
-		}
+		fmt.Fprintf(w, "blip.exe itself is in %s; delete that too if you like.\n", dir)
 	}
 	return nil
 }
@@ -522,17 +492,6 @@ func blipLines(data []byte) []int {
 		}
 	}
 	return lines
-}
-
-// removeHooksWithBackup removes Blip's hooks from settings, whose contents
-// are before, backing it up first.
-func removeHooksWithBackup(settings string, before []byte, now time.Time) error {
-	after, err := RemoveHooks(before)
-	if err != nil {
-		return fmt.Errorf("can't read %s: %w (nothing was changed)", settings, err)
-	}
-	_, err = writeWithBackup(winFile(settings), now, before, after)
-	return err
 }
 
 // readSettings reads settings.json. A missing file isn't an error.

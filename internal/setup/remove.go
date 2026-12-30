@@ -234,7 +234,6 @@ func clearRegistry() error {
 	if hasStartEntry() {
 		add("Start with Windows", deleteStartEntry())
 	}
-	RemoveCheck()
 	if hasBlipKey() {
 		add("saved settings", registry.DeleteKey(registry.CURRENT_USER, blipKey))
 	}
