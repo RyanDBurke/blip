@@ -48,7 +48,7 @@ func Session(pid uint32, crashed func()) error {
 	return nil
 }
 
-// Issue #57: important and untested
+// Issue #54: important and untested
 
 // find returns the top-level window that shows the session running in pid,
 // or 0. It tries, in order:
@@ -114,7 +114,7 @@ func parentWindow(pid uint32, lookup func(uint32) (procInfo, bool), windowOf fun
 	return 0
 }
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // process asks Windows for one process's exe name, parent and start time. It
 // reports false if the process can't be opened. One that has exited but that
@@ -146,7 +146,7 @@ func process(pid uint32) (procInfo, bool) {
 	return info, true
 }
 
-// Issue #55: shared package state, wired straight to the registry and Windows
+// Issue #54: shared package state, wired straight to the registry and Windows
 // Issue #60: this comment is out of date
 
 // search is what enumWindows looks for. Only the tray's thread calls Find,

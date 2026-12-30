@@ -80,7 +80,7 @@ func withSettings(rows []listRow, s settings) []listRow {
 	return updated
 }
 
-// Issue #57: important and untested
+// Issue #54: important and untested
 
 // leftClick opens what icon i shows: if it's one session, its window comes to
 // the front; if several, the session list asks which. If none (Blip is asleep),

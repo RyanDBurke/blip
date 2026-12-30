@@ -61,7 +61,7 @@ const (
 	controlGap    = 4
 )
 
-// Issue #55: shared package state, wired straight to the registry and Windows
+// Issue #54: shared package state, wired straight to the registry and Windows
 
 // list is the session list. Like state, only the tray's own thread touches it.
 var list struct {

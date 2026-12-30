@@ -316,7 +316,7 @@ func writeBackup(settings string, now time.Time, data []byte) (string, error) {
 	return "", fmt.Errorf("%s.bak and 99 more backups like it already exist", base)
 }
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // WriteSettings replaces the settings file atomically: a temp file in the
 // same folder, renamed over the old one. If the file is a symbolic link, the

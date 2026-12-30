@@ -112,7 +112,7 @@ func Path(dir, id string) string {
 	return filepath.Join(dir, id+".json")
 }
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // Write saves s as its session's status file, atomically: it writes a temp
 // file in the same folder, then renames it over the old file, so a reader

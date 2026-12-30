@@ -305,7 +305,7 @@ Blip draws no art while it runs: every dot is a committed PNG in `assets/icons/d
 - **The README's dots** are the 48 px ones, shown smaller. It picks with `<picture>`: `-on-dark` for GitHub's dark mode, `-on-light` for light mode. Any new README picture with an outline needs both.
 - **The README's animated Blip** (`docs/readme-images/blip-*.gif`) is also made by the tool: `assets/icons/24/blip-outline.png` (Blip with a 1 px white outline) enlarged by whole pixels, with a green dot in his corner switching between bright and dim, 560 ms each, looping. `blip-light.gif` has the outline recolored near-black. It's written with the standard library's `image/gif`, and fails rather than change the art if the art ever has partly transparent pixels or more than 255 colors, which a GIF can't show.
 - **`showcase.gif` and the app icons** (`works-in-*.png`) aren't made by the tool, so they don't change with the art. They're made in a separate, private repo of the maintainer's, which draws its own copy of the dots and the session list; its README says how. When Blip's look or the apps under **Requirements** in the README change, update them there and copy the new files here. The icons are one file each for light and dark pages: the ring around the check mark is see-through, and the name is a gray that reads on both. The videos on rburke.dev come from there too.
-- #111 will decide whether to keep `tools/appicon`.
+- **`tools/appicon` stays** (#111), though it only runs when the art changes: the tests need it to check the committed files.
 
 `claude-logo.png`, the Claude logo in the README's intro, isn't made by the tool. It has empty space below so `align="absmiddle"` lines its letters up with the sentence. How much is worked out for `height="22"` in an `<h3>`, so changing the text size or the height means working it out again. It's all orange so one file reads on light and dark pages: GitHub doesn't switch `<picture>` versions when its theme changes until the page reloads, which left white letters on a white page. README only, never part of Blip's art.
 
@@ -331,7 +331,7 @@ Blip draws no art while it runs: every dot is a committed PNG in `assets/icons/d
 How a change gets from a pull request to a release:
 
 - **Pull requests merge to `main` as soon as they're done**, not held for a release. `main` should always be ready to release, so unfinished work stays on its own branch.
-- **A milestone holds the issues a release waits for**, and is named after its version. The release also includes everything else merged to `main` by then.
+- **A milestone holds the issues a release waits for**, and is named after its version. The release also includes everything else merged to `main` by then. The exception is **Post v1.0**: ideas for after v1.0.0, which no release waits for.
 - **Every release is tagged on `main`; there are no release branches.** A fix for a released version goes to `main` like any other change and ships in the next version. Only the latest release gets security fixes (`SECURITY.md`).
 
 ### Making a release

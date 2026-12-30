@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // trayMutex must match setup.TrayMutex, the name blip-tray locks.
 const trayMutex = `Local\Blip.Tray`
@@ -98,7 +98,7 @@ type procInfo struct {
 	started time.Time // when the process started
 }
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // lookup asks Windows for one process's exe name, parent and start time.
 func lookup(pid uint32) (procInfo, bool) {

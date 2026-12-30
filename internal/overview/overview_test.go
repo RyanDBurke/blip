@@ -75,7 +75,7 @@ func TestTipFitsWindowsLimit(t *testing.T) {
 
 func TestReaderTitles(t *testing.T) {
 	dir := t.TempDir()
-	// Issue #58: setup errors are ignored in this file
+	// Issue #59: setup errors are ignored in this file
 	session.Write(dir, session.Status{SessionID: "aaaa1111", State: session.Working, Cwd: `C:\work\api`, Updated: t0})
 	session.Write(dir, session.Status{SessionID: "bbbb2222", State: session.Needs,
 		TranscriptPath: "../transcript/testdata/renamed.jsonl", Cwd: `C:\work\blip`, Updated: t0})

@@ -67,8 +67,6 @@ func main() {
 	}
 }
 
-// Issue #57: important and untested
-
 // runHook handles one Claude Code hook event with handle. Whatever happens, it
 // prints nothing and exits 0: some hook output reaches Claude, and a failing
 // hook must never disturb a session. Errors go to the log file instead.
