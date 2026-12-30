@@ -20,7 +20,7 @@ import (
 // What `blip uninstall` does once the hooks are gone: close the tray for good,
 // delete Blip's folder, and clear the registry.
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // TrayMutex is the tray's single-instance lock, a named lock in this Windows
 // session: whichever blip-tray creates it first is the one that runs. While

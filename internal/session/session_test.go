@@ -126,7 +126,7 @@ func TestReadAllSkipsBadFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Issue #58: setup errors are ignored in this file
+	// Issue #59: setup errors are ignored in this file
 	os.Mkdir(filepath.Join(dir, "folder.json"), 0o755)
 
 	all := ReadAll(dir)

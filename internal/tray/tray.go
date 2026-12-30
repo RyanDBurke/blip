@@ -18,7 +18,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // ClassName is the hidden window's class. `blip-tray --quit` finds the running
 // copy by it.
@@ -57,7 +57,7 @@ type slot struct {
 	pinTries int
 }
 
-// Issue #55: shared package state, wired straight to the registry and Windows
+// Issue #54: shared package state, wired straight to the registry and Windows
 
 // state is the running tray. Windows calls wndProc as a plain function with no
 // way to pass a Go value, so the one tray lives in a package variable. Only the

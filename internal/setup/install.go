@@ -20,7 +20,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// Issue #56: a copy of code or a name in another package; nothing checks they match
+// Issue #60: a copy of code or a name in another package; nothing checks they match
 
 // trayClass must match tray.ClassName: uninstall finds the running tray by it.
 const trayClass = "BlipTrayWindow"
@@ -300,7 +300,7 @@ func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bo
 	return backup
 }
 
-// Issue #57: important and untested
+// Issue #53: important and untested
 // Issue #53: about 100 lines doing several jobs; split it up
 
 // Uninstall removes everything Blip added: its hooks, its Start with Windows
