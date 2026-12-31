@@ -6,9 +6,10 @@
 
 <p align="center">
   <img src="https://img.shields.io/github/downloads-pre/RyanDBurke/blip/total">
+  <a href="https://github.com/RyanDBurke/blip/releases"><img src="https://img.shields.io/github/v/release/RyanDBurke/blip?include_prereleases" alt="Latest release"></a>  
+  <br>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://github.com/RyanDBurke/blip/actions/workflows/ci.yml"><img src="https://github.com/RyanDBurke/blip/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/RyanDBurke/blip/releases"><img src="https://img.shields.io/github/v/release/RyanDBurke/blip?include_prereleases" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20only%20(x64%20%7C%20ARM64)-0078D6" alt="Platform: Windows only (x64 | ARM64)">
 </p>
 
