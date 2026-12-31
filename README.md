@@ -5,6 +5,7 @@
 <h1 align="center">Blip</h1>
 
 <p align="center">
+  <img src="https://img.shields.io/github/downloads-pre/RyanDBurke/blip/total">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://github.com/RyanDBurke/blip/actions/workflows/ci.yml"><img src="https://github.com/RyanDBurke/blip/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/RyanDBurke/blip/releases"><img src="https://img.shields.io/github/v/release/RyanDBurke/blip?include_prereleases" alt="Latest release"></a>
