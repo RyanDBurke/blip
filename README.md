@@ -70,7 +70,7 @@ Each Claude Code session gets its own dot in your taskbar, the newest on the lef
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-on-dark.png"><img src="assets/icons/dot/48/green-on-light.png" width="24" alt="Green dot"></picture> | **Done** / **Stopped** | Claude is ready for the next prompt / you pressed `ESC` |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/gray-on-dark.png"><img src="assets/icons/dot/48/gray-on-light.png" width="24" alt="Gray dot"></picture> | **Ready** / **Sleeping** | A new session is waiting for its first prompt, or no Claude Code sessions are open |
 
-After you approve a permission prompt, the dot stays red until that command or tool finishes, because Claude Code doesn't tell Blip when you approve. Answering a question turns it yellow right away.
+After you answer a prompt, the dot turns yellow within about a second, unless another prompt is still waiting. In WSL, after you approve a permission prompt, it stays red until that command or tool finishes, because Blip can't tell there when you approve.
 
 ## Using Blip
 
