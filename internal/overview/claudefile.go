@@ -45,7 +45,7 @@ func state(s session.Status) session.State {
 // answer is no.
 func promptCanceled(s session.Status) bool {
 	c, ok := readClaudeFile(s)
-	if !ok || c.Status != "idle" {
+	if !ok || c.Status != "idle" && c.Status != "shell" {
 		return false
 	}
 	return c.StatusUpdatedAt >= c.PromptedAt &&

@@ -34,6 +34,8 @@ func TestCanceledPrompt(t *testing.T) {
 		{"canceled", idle, session.Working, "UserPromptSubmit", session.Stopped},
 		{"canceled before Blip's hook had started", claudeJSON(claudeSession, "idle", prompted, t0.Add(-10*time.Millisecond)),
 			session.Working, "UserPromptSubmit", session.Stopped},
+		{"canceled with a background shell running", claudeJSON(claudeSession, "shell", prompted, after),
+			session.Working, "UserPromptSubmit", session.Stopped},
 		{"still going", claudeJSON(claudeSession, "busy", prompted, t0), session.Working, "UserPromptSubmit", session.Working},
 		{"idle since before this prompt", claudeJSON(claudeSession, "idle", prompted, t0.Add(-time.Minute)),
 			session.Working, "UserPromptSubmit", session.Working},
