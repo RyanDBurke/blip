@@ -320,13 +320,17 @@ Blip draws no art while it runs: every dot is a committed PNG in `assets/icons/d
 ## CI
 
 `.github/workflows/ci.yml` runs on every push and pull request to `main`, and by hand (`workflow_dispatch`):
-- One job on `windows-latest`: `gofmt -l`, `go vet`, `staticcheck`, `govulncheck`, `go test -race`, then builds both exes for x64 and ARM64 with the same settings as `build.ps1`. The exes are kept as 7-day artifacts (`blip-x64`, `blip-arm64`).
+- The `build` job, on `windows-latest`: `gofmt -l`, `go vet`, `staticcheck`, `govulncheck`, `go test -race`, then builds both exes for x64 and ARM64 with the same settings as `build.ps1`. The exes are kept as 7-day artifacts (`blip-x64`, `blip-arm64`).
 - **The tests run with the race detector**, which reports goroutines using the same data without taking turns. It only sees code the tests run.
 - **A `govulncheck` finding fails the check**, so it blocks merging and releases, even when the change didn't cause it. If the problem is in Go itself, raise the version in `go.mod`.
 - ARM64 is only cross-compiled; it's tested by hand on an ARM64 PC.
 - Go's version comes from `go.mod`.
 - **Security:** the token is read-only (`permissions: contents: read`), checkout doesn't keep credentials, and every action is pinned to a full commit SHA with its tag in a comment. To update an action, look up the new release's commit and change both.
 - A newer push to the same branch cancels the older run, so stale runs don't pile up.
+- **Pull requests that only change `.md` files skip `build`.** A quick job before it, `changes`, compares the files. Pushes to `main` and releases always run everything, so a docs change still gets the full checks once it's merged.
+  - **Not with `paths-ignore`:** that skips the whole workflow, and the required check would stay pending and block the merge. GitHub counts a skipped job as passed.
+  - **If in doubt, `build` runs**, such as when `changes` fails, since a skipped `build` would let unchecked code merge.
+  - **Only `.md` files**, not all of `docs/`: `tools/appicon` makes some of the pictures there. A test that reads an `.md` file wouldn't run on these pull requests.
 - **The check is named `build`.** The `main` ruleset requires it, so a pull request can't merge until it passes. (When `release.yml` runs this workflow, the same job shows as `ci / build`; don't make that one required, it never runs on pull requests.) Renaming the job means updating the ruleset too.
 
 ## Repo rules
