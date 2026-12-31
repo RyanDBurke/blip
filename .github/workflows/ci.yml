@@ -1,6 +1,6 @@
 # Checks every change: formatting, vet, staticcheck, govulncheck, tests with the
 # race detector, then builds both processors and keeps the exes as temporary
-# artifacts.
+# artifacts. A pull request that only changes .md files skips all of that.
 name: CI
 
 on:
@@ -22,7 +22,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether a pull request only changes .md files, so build can be skipped. The
+  # workflow itself must not be (paths-ignore): the required check, build, would
+  # then stay pending and block the merge, while a skipped job counts as passed.
+  # On other events this still runs, and says no: skipping it could make GitHub
+  # skip the release job too, which comes after it.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the pull request merged into main, and main before it
+          persist-credentials: false
+
+      - id: diff
+        run: |
+          docs_only=false
+          # Succeeds only if nothing but .md files differs; an error counts as no.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- ':!*.md'; then
+            docs_only=true
+          fi
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    # Runs unless the answer is a clear yes, so also when changes fails. Without
+    # !cancelled(), that would skip build, and count as passed.
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     # Blip is Windows-only, so tests run on Windows. ARM64 is cross-compiled
     # here (no cgo) and tested by hand on an ARM64 PC.
     runs-on: windows-latest

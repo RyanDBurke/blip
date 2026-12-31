@@ -15,7 +15,7 @@ From the repo root, in PowerShell:
 .\build.ps1             # the same, then install it, replacing the Blip on this PC
 ```
 
-CI runs the same checks on every pull request, plus Go's race detector and `govulncheck` (known vulnerabilities). To try out installing and uninstalling without touching your own setup, see [Manual tests](docs/architecture.md#manual-tests).
+CI runs the same checks on every pull request, except those that only change `.md` files, plus Go's race detector and `govulncheck` (known vulnerabilities). To try out installing and uninstalling without touching your own setup, see [Manual tests](docs/architecture.md#manual-tests).
 
 ## Issues
 
