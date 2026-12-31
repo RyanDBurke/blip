@@ -21,6 +21,11 @@ type desktop interface {
 	WorkArea(icon windows.Rect) (windows.Rect, error)
 	ScreenDPI() (int, error)
 
+	// ScreenReader reports whether a screen reader is running, and
+	// TaskbarFocused whether the taskbar has the keyboard.
+	ScreenReader() bool
+	TaskbarFocused() bool
+
 	SetTimer(hwnd windows.HWND, id uintptr, ms uint32)
 	KillTimer(hwnd windows.HWND, id uintptr)
 	PostMessage(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) error
@@ -73,6 +78,17 @@ func (realDesktop) IconRect(hwnd windows.HWND, id uint32) (windows.Rect, error) 
 func (realDesktop) WorkArea(icon windows.Rect) (windows.Rect, error) { return win.WorkArea(icon) }
 
 func (realDesktop) ScreenDPI() (int, error) { return win.ScreenDPI() }
+
+func (realDesktop) ScreenReader() bool { return win.ScreenReader() }
+
+func (realDesktop) TaskbarFocused() bool {
+	switch win.ClassName(windows.GetForegroundWindow()) {
+	case "Shell_TrayWnd", // the taskbar
+		"TopLevelWindowForOverflowXamlIsland": // the icons behind its ^
+		return true
+	}
+	return false
+}
 
 func (realDesktop) SetTimer(hwnd windows.HWND, id uintptr, ms uint32) { win.SetTimer(hwnd, id, ms) }
 

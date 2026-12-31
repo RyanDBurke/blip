@@ -30,7 +30,18 @@ var (
 	procSetTimer                      = user32.NewProc("SetTimer")
 	procKillTimer                     = user32.NewProc("KillTimer")
 	procRegisterWindowMessageW        = user32.NewProc("RegisterWindowMessageW")
+	procSystemParametersInfoW         = user32.NewProc("SystemParametersInfoW")
 )
+
+const spiGetScreenReader = 0x0046
+
+// ScreenReader reports whether a screen reader is running: they turn this
+// setting on while they do. It's false if Windows won't say.
+func ScreenReader() bool {
+	var on int32
+	r, _, _ := procSystemParametersInfoW.Call(spiGetScreenReader, 0, uintptr(unsafe.Pointer(&on)), 0)
+	return r != 0 && on != 0
+}
 
 // SetTimer makes Windows send WM_TIMER (with wParam = id) to hwnd every
 // interval milliseconds, until KillTimer. Setting the same id again restarts it.

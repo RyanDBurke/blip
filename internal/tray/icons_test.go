@@ -71,6 +71,126 @@ func TestSetSlotAlreadyThere(t *testing.T) {
 	}
 }
 
+// With a screen reader running, an icon's name is always its sessions' current
+// titles and statuses.
+func TestNameFollowsText(t *testing.T) {
+	blip := newTestTray(t)
+	blip.desk.reader = true
+	one, needs, done, renamed := sessions(1), sessions(1), sessions(1), sessions(1)
+	needs[0].State, done[0].State, renamed[0].Title = session.Needs, session.Done, "renamed"
+	for i, tt := range []struct {
+		entries []overview.Entry
+		all     bool // one icon for all sessions
+		want    string
+	}{
+		{nil, false, "No sessions open: Sleeping"},
+		{one, false, "s0: Thinking"},
+		{needs, false, "s0: Needs your input"},
+		{done, false, "s0: Done"},
+		{renamed, false, "renamed: Thinking"},
+		{nil, false, "No sessions open: Sleeping"},
+		{one, false, "s0: Thinking"},
+		{sessions(2), true, "s0: Thinking\ns1: Thinking"},
+		{one, true, "s0: Thinking"},
+	} {
+		blip.perSession = !tt.all
+		blip.show(tt.entries)
+		if got := blip.desk.names[1]; got != tt.want {
+			t.Errorf("step %d: name %q, want %q", i, got, tt.want)
+		}
+		if got, want := blip.desk.icons[1].HIcon, blip.currentIcon(0); got != want {
+			t.Errorf("step %d: picture %#x, want %#x", i, got, want)
+		}
+	}
+	blip.desk.done()
+	if blip.show(one); len(blip.desk.calls) != 0 {
+		t.Errorf("nothing changed, but: %q", blip.desk.calls)
+	}
+	blip.message(0, win.WM_TIMER, pulseTimer, 0)
+	if got := blip.desk.done(); !slices.Equal(got, []string{"change 1"}) {
+		t.Errorf("a blink: %q, want only the picture changed", got)
+	}
+}
+
+// Without a screen reader no icon is ever hidden. When one starts, the next
+// refresh puts the names right, though the sessions are the same.
+func TestScreenReaderStarts(t *testing.T) {
+	blip := newTestTray(t)
+	blip.show(nil)
+	blip.desk.done()
+	blip.show(sessions(1))
+	if got := blip.desk.done(); !slices.Equal(got, []string{"change 1", "start timer"}) {
+		t.Errorf("without one: %q", got)
+	}
+	blip.desk.reader = true
+	blip.show(sessions(1))
+	if got := blip.desk.done(); !slices.Equal(got, []string{"hide 1", "show 1"}) || blip.desk.names[1] != "s0: Thinking" {
+		t.Errorf("%q, name %q", got, blip.desk.names[1])
+	}
+}
+
+// Renaming an icon takes the keyboard focus off it, so that waits until the user
+// has left the taskbar. The dot changes at once.
+func TestRenameWaitsForTaskbar(t *testing.T) {
+	blip := newTestTray(t)
+	blip.desk.reader = true
+	blip.show(nil)
+	blip.desk.done()
+	blip.desk.onBar = true
+	blip.show(sessions(1))
+	if got := blip.desk.done(); !slices.Equal(got, []string{"change 1", "start timer"}) {
+		t.Errorf("on the taskbar: %q", got)
+	}
+	if got, want := blip.desk.icons[1].HIcon, blip.picture(art.Working, false); got != want {
+		t.Errorf("on the taskbar: picture %#x, want %#x", got, want)
+	}
+	blip.desk.onBar = false
+	if blip.show(sessions(1)); blip.desk.names[1] != "s0: Thinking" {
+		t.Errorf("after leaving it: name %q", blip.desk.names[1])
+	}
+}
+
+// An icon that can't be hidden still gets its new dot, and one that can't be
+// shown again is tried at each refresh, whatever has the focus.
+func TestRenameFails(t *testing.T) {
+	blip := newTestTray(t)
+	blip.desk.reader = true
+	blip.show(nil)
+
+	blip.desk.noHide = true
+	blip.show(sessions(1))
+	if got, want := blip.desk.icons[1].HIcon, blip.picture(art.Working, false); got != want {
+		t.Errorf("can't hide: picture %#x, want %#x", got, want)
+	}
+	blip.desk.noHide = false
+	if blip.show(sessions(1)); blip.desk.names[1] != "s0: Thinking" {
+		t.Errorf("can hide again: name %q", blip.desk.names[1])
+	}
+
+	blip.desk.noShow = true
+	blip.show(nil)
+	if name, shown := blip.desk.names[1]; shown {
+		t.Fatalf("shown as %q, though that fails", name)
+	}
+	blip.desk.noShow, blip.desk.reader, blip.desk.onBar = false, false, true
+	if blip.show(nil); blip.desk.names[1] != "No sessions open: Sleeping" {
+		t.Errorf("can show again: name %q", blip.desk.names[1])
+	}
+}
+
+// An icon that was in the tray already has a name Blip doesn't know.
+func TestRenameAlreadyThere(t *testing.T) {
+	blip := newTestTray(t)
+	blip.desk.reader = true
+	blip.taskbarCreated = 0xC123
+	blip.show(nil)
+	blip.entries = sessions(1)
+	blip.message(0, blip.taskbarCreated, 0, 0)
+	if blip.show(sessions(1)); blip.desk.names[1] != "s0: Thinking" {
+		t.Errorf("name %q", blip.desk.names[1])
+	}
+}
+
 func TestRefresh(t *testing.T) {
 	blip := newTestTray(t)
 	for _, tt := range []struct {
