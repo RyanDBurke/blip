@@ -61,8 +61,10 @@ const (
 	NIF_MESSAGE   = 0x01
 	NIF_ICON      = 0x02
 	NIF_TIP       = 0x04
+	NIF_STATE     = 0x08 // DwState is valid, for the bits in DwStateMask
 	NIF_SHOWTIP   = 0x80
-	NOTIFYICON_V4 = 4 // NOTIFYICON_VERSION_4
+	NIS_HIDDEN    = 0x01 // DwState: the icon isn't shown
+	NOTIFYICON_V4 = 4    // NOTIFYICON_VERSION_4
 
 	// NIN_SELECT is sent (in the low word of lParam) when the icon is left-clicked.
 	NIN_SELECT = 0x0400

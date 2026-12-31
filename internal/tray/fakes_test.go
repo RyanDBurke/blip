@@ -28,7 +28,7 @@ func newTestTray(t *testing.T) testTray {
 	t.Helper()
 	t.Setenv("LOCALAPPDATA", t.TempDir()) // errors go in a log there, not the real one
 	blip := testTray{
-		desk: &fakeDesktop{icons: map[uint32]win.NOTIFYICONDATAW{}, dpi: 96},
+		desk: &fakeDesktop{icons: map[uint32]win.NOTIFYICONDATAW{}, names: map[uint32]string{}, dpi: 96},
 		prefs: &fakePreferences{perSession: true, zoom: 100,
 			blink: map[setup.Color]bool{setup.Red: true, setup.Yellow: true}},
 		opened: &[]string{},
@@ -72,7 +72,12 @@ func (watch fakeSource) Watch(changed func([]overview.Entry)) { watch(changed) }
 // what it's asked to do.
 type fakeDesktop struct {
 	icons  map[uint32]win.NOTIFYICONDATAW // in the tray now, by ID
+	names  map[uint32]string              // what screen readers call the ones that aren't hidden
 	broken bool                           // the taskbar isn't ready: every change fails
+	noHide bool                           // hiding an icon fails
+	noShow bool                           // showing a hidden one fails
+	reader bool                           // a screen reader is running
+	onBar  bool                           // the taskbar has the keyboard
 	calls  []string                       // such as "add 1", "start timer"
 	dpi    int
 
@@ -96,17 +101,35 @@ func (d *fakeDesktop) done() []string {
 }
 
 func (d *fakeDesktop) NotifyIcon(message uint32, nid *win.NOTIFYICONDATAW) error {
-	names := map[uint32]string{win.NIM_ADD: "add", win.NIM_MODIFY: "change", win.NIM_DELETE: "remove", win.NIM_SETVERSION: "version"}
-	d.did("%s %d", names[message], nid.UID)
+	did := map[uint32]string{win.NIM_ADD: "add", win.NIM_MODIFY: "change", win.NIM_DELETE: "remove", win.NIM_SETVERSION: "version"}[message]
+	hide := nid.UFlags&win.NIF_STATE != 0 && nid.DwState&nid.DwStateMask&win.NIS_HIDDEN != 0
+	show := nid.UFlags&win.NIF_STATE != 0 && !hide
+	if hide {
+		did = "hide"
+	} else if show {
+		did = "show"
+	}
+	d.did("%s %d", did, nid.UID)
 	// Windows adds only an icon that isn't there, and changes only one that is.
 	if _, there := d.icons[nid.UID]; d.broken || there == (message == win.NIM_ADD) {
 		return errFake
 	}
-	switch message {
-	case win.NIM_ADD, win.NIM_MODIFY:
+	if hide && d.noHide || show && d.noShow {
+		return errFake
+	}
+	// Windows names an icon when it's added or shown again, and not when its
+	// text changes.
+	if _, named := d.names[nid.UID]; message == win.NIM_ADD || show && !named {
+		d.names[nid.UID] = windows.UTF16ToString(nid.SzTip[:])
+	}
+	switch {
+	case hide:
+		delete(d.names, nid.UID)
+	case message == win.NIM_ADD, message == win.NIM_MODIFY:
 		d.icons[nid.UID] = *nid
-	case win.NIM_DELETE:
+	case message == win.NIM_DELETE:
 		delete(d.icons, nid.UID)
+		delete(d.names, nid.UID)
 	}
 	return nil
 }
@@ -120,6 +143,8 @@ func (d *fakeDesktop) IconRect(_ windows.HWND, id uint32) (windows.Rect, error) 
 
 func (d *fakeDesktop) WorkArea(windows.Rect) (windows.Rect, error) { return offScreen, nil }
 func (d *fakeDesktop) ScreenDPI() (int, error)                     { return d.dpi, nil }
+func (d *fakeDesktop) ScreenReader() bool                          { return d.reader }
+func (d *fakeDesktop) TaskbarFocused() bool                        { return d.onBar }
 func (d *fakeDesktop) SetTimer(windows.HWND, uintptr, uint32)      { d.did("start timer") }
 func (d *fakeDesktop) KillTimer(windows.HWND, uintptr)             { d.did("stop timer") }
 

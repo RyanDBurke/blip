@@ -54,6 +54,8 @@ type slot struct {
 	added    bool          // in the tray now
 	shown    art.Dots      // the dot or dots it shows
 	tip      string        // its hover text
+	name     string        // what screen readers call it, or "" if unknown (renameIcon)
+	hidden   bool          // renameIcon hid it and couldn't show it again
 	pinned   bool          // PinOnce has settled
 	pinTries int
 }
@@ -83,6 +85,7 @@ type Tray struct {
 	slots      [maxIcons]slot
 	frame      int  // which frame blinking dots show; shared, so they blink together
 	pulsing    bool // the pulse timer is running
+	reader     bool // a screen reader is running, so the icons' names matter
 
 	// taskbarCreated is the message Explorer broadcasts when it starts, e.g.
 	// after a crash or restart. Its tray starts empty, so we add the icons again.
@@ -232,6 +235,7 @@ func (t *Tray) refresh() {
 	if !t.loaded {
 		return // no sessions known isn't no sessions open
 	}
+	t.reader = t.desk.ScreenReader()
 	n := 1
 	if t.perSession {
 		n = maxIcons
@@ -262,6 +266,8 @@ func (t *Tray) setSlot(i int, v overview.Icon) {
 		}
 	case !sl.added:
 		t.addIcon(i) // if it fails, the next refresh tries again
+	case t.needsRename(i):
+		t.renameIcon(i)
 	case changed:
 		t.updateIcon(i)
 	}
@@ -349,7 +355,8 @@ func (t *Tray) addIcon(i int) {
 	if err := t.desk.NotifyIcon(win.NIM_ADD, &nid); err != nil {
 		// An add also fails if the icon is already there (Windows sends
 		// TaskbarCreated for some display changes too); then updating it works.
-		sl.added = t.updateIcon(i) == nil
+		// That leaves its old name, whatever it was.
+		sl.added, sl.name = t.updateIcon(i) == nil, ""
 		return
 	}
 	// Version 4: clicks arrive as WM_CONTEXTMENU / NIN_SELECT in lParam's low
@@ -357,6 +364,40 @@ func (t *Tray) addIcon(i int) {
 	nid.UVersion = win.NOTIFYICON_V4
 	t.desk.NotifyIcon(win.NIM_SETVERSION, &nid)
 	sl.added, sl.pinTries = true, 0
+	sl.name, sl.hidden = sl.tip, false
+}
+
+// needsRename reports whether icon i's name is out of date and can be put right
+// now. Only screen readers use the names. Renaming takes the keyboard focus off
+// the icon, so it waits until the user has left the taskbar; the next refresh
+// asks again. An icon that's still hidden can't wait.
+func (t *Tray) needsRename(i int) bool {
+	sl := &t.slots[i]
+	return sl.hidden || t.reader && sl.name != sl.tip && !t.desk.TaskbarFocused()
+}
+
+// renameIcon makes icon i's hover text its name too, and updates its picture.
+// Windows names an icon after the text it was added with, and changing the text
+// doesn't change that. Hiding the icon and showing it again does: Windows makes
+// it a new button, in the same place, too fast to see.
+func (t *Tray) renameIcon(i int) {
+	sl := &t.slots[i]
+	nid := t.iconData(i)
+	nid.UFlags = win.NIF_STATE
+	nid.DwState, nid.DwStateMask = win.NIS_HIDDEN, win.NIS_HIDDEN
+	if t.desk.NotifyIcon(win.NIM_MODIFY, &nid) != nil {
+		t.updateIcon(i) // the next refresh tries to rename it again
+		return
+	}
+	nid.UFlags = win.NIF_STATE | win.NIF_ICON | t.list.tipFlags()
+	nid.DwState = 0
+	nid.HIcon = t.currentIcon(i)
+	nid.SetTip(sl.tip)
+	if t.desk.NotifyIcon(win.NIM_MODIFY, &nid) != nil {
+		sl.hidden = true // the next refresh tries again
+		return
+	}
+	sl.name, sl.hidden = sl.tip, false
 }
 
 // updateIcon sends icon i's current frame and hover text to the tray.
@@ -372,7 +413,7 @@ func (t *Tray) updateIcon(i int) error {
 func (t *Tray) removeIcon(i int) {
 	nid := t.iconData(i)
 	t.desk.NotifyIcon(win.NIM_DELETE, &nid)
-	t.slots[i].added = false
+	t.slots[i].added, t.slots[i].hidden = false, false
 }
 
 // removeIcons takes every icon out of the tray, as Blip closes.
