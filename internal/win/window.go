@@ -92,7 +92,9 @@ var consoleMu sync.Mutex
 func attachConsole(pid uint32, fn func()) bool {
 	consoleMu.Lock()
 	defer consoleMu.Unlock()
-	// Issue #46: while attached, this program also gets that console's Ctrl+C and close
+	// Known limit (#46): until it detaches, under a millisecond later, a Ctrl+C,
+	// Ctrl+Break or close in that console ends this program too. A handler set
+	// beforehand wouldn't help, since attaching resets them; see docs/architecture.md.
 	r, _, _ := procAttachConsole.Call(uintptr(pid))
 	if r == 0 {
 		return false
