@@ -1,13 +1,14 @@
 // Package prefs is the user's preferences in the registry that the tray reads
 // and changes: Blip's own settings, starting with Windows and where the tray
 // icons sit. It also reads the ones of Windows that the tray follows, such as
-// light or dark. The names by which Blip's two programs find the running tray are
-// here too.
+// light or dark. What Blip's two programs share about the tray is here too: the
+// names they find the running one by, and the environment it's started with.
 package prefs
 
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -229,3 +230,15 @@ const TrayMutex = `Local\Blip.Tray`
 // TrayClass is the class of the tray's hidden window. `blip-tray --quit`,
 // install and uninstall find the running tray by it.
 const TrayClass = "BlipTrayWindow"
+
+// TrayEnv is the environment to start the tray with: only what it needs, and
+// not that of the program starting it, which may hold API keys.
+//
+// It's never empty: Go would then pass on the whole environment.
+func TrayEnv() []string {
+	env := []string{"SystemRoot=" + os.Getenv("SystemRoot")} // in the paths of many of Windows' own components
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {     // where Blip's folder is; without it, the tray asks Windows
+		env = append(env, "LOCALAPPDATA="+local)
+	}
+	return env
+}

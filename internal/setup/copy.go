@@ -137,10 +137,12 @@ func startDetached(exe string, args ...string) error {
 	return cmd.Process.Release()
 }
 
-// detachedCommand is the command startDetached starts.
+// detachedCommand is the command startDetached starts. That's only
+// ever the tray, so it gets the tray's environment.
 func detachedCommand(exe string, args ...string) *exec.Cmd {
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = filepath.Dir(exe) // not our folder, which the user may want to delete: Windows would keep it locked
+	cmd.Env = prefs.TrayEnv()   // not ours, which may hold API keys
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
 	}
