@@ -1,0 +1,36 @@
+Looking for Claude Code in WSL (A-gone, B-no-interop, C-broken, D-shared, E-full)...
+Blip can't show sessions in A-gone (WSL): the disk is missing.
+Blip can't show sessions in B-no-interop (WSL): it can't run Windows programs, which the hooks need.
+Check the [interop] and [automount] settings in its /etc/wsl.conf, then install Blip again.
+Blip can't show sessions in C-broken (WSL): /home/ann/.claude/settings.json can't be read: unexpected EOF.
+Blip can't show sessions in D-shared (WSL): it uses the same settings file as Windows, and its hooks have to be different.
+
+Blip will add hooks to Claude Code's settings, so it can see your sessions.
+
+  Settings file:  <dir>\.claude\settings.json
+  (The file doesn't exist yet; it will be created.)
+  Each hook runs: <dir>/Blip/blip.exe hook
+  Hooks added:
+    SessionStart
+    UserPromptSubmit
+    PreToolUse         only for AskUserQuestion, ExitPlanMode
+    PermissionRequest
+    Notification
+    PostToolUse
+    PostToolUseFailure
+    PostToolBatch
+    Stop
+    StopFailure
+    Interrupt
+    SessionEnd
+
+  Also in WSL:     Blip's hooks in /home/ann/.claude/settings.json in E-full
+                   (backup first: /home/ann/.claude/settings.json.blip-20261216-030405.bak)
+  Blip's programs: <dir>\Blip
+  Status files:    <dir>\Blip\sessions
+
+Install Blip? [y/N] Couldn't add Blip's hooks in E-full: write /home/ann/.claude/settings.json in E-full: disk full.
+To try again, install Blip again.
+Done. The hooks work right away, in sessions that are already open too.
+Blip appears in the tray at your next prompt.
+To undo: <dir>\Blip\blip.exe uninstall

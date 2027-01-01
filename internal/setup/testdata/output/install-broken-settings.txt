@@ -1,0 +1,1 @@
+ERROR: can't read <dir>\.claude\settings.json: unexpected EOF (nothing was changed)

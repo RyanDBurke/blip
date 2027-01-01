@@ -1,0 +1,6 @@
+Blip will:
+  - leave <dir>\.claude\settings.json alone: it isn't valid JSON (unexpected EOF)
+  - delete its session status files (<dir>\Blip\sessions)
+
+Uninstall Blip? [y/N] Done. Open Claude Code sessions stop reporting to Blip right away.
+To remove the programs too, delete <dir>\Blip

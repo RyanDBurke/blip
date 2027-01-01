@@ -1,0 +1,9 @@
+Blip will update its programs in <dir>\Blip (blip.exe, blip-tray.exe).
+
+  Blip's programs: <dir>\Blip
+  Status files:    <dir>\Blip\sessions
+
+Update Blip? [y/N] Copied Blip's programs to <dir>\Blip.
+Done.
+You can delete <dir>\Downloads\Blip-0.2.0-x64 now; Blip runs from <dir>\Blip.
+To undo: <dir>\Blip\blip.exe uninstall
