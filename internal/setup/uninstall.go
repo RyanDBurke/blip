@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,93 +28,141 @@ func Uninstall(o Options) error {
 }
 
 func uninstall(o Options) error {
-	// An unreadable or broken settings.json doesn't stop the rest: at the
-	// end, uninstall says which lines to delete by hand (hooksLeft).
-	before, exists, readErr := readSettings(o.Settings)
-	var after []byte
-	var broken error
-	if exists {
-		after, broken = RemoveHooks(before)
+	p := planUninstall(o, o.print)
+	p.print(o.Out)
+	if !o.confirm("Uninstall Blip?") {
+		fmt.Fprintln(o.Out, "Nothing was changed.")
+		return nil
 	}
-	problem := errors.Join(readErr, broken) // why Blip can't change the file
-	hasHooks := problem == nil && exists && hasBlipHooks(before)
-	startEntry := o.System.HasStartEntry()
-	savedSettings := o.System.HasSaved()
-	listed := o.System.HasApp()
-	inWSL := o.planWSLUninstall()
-	sessions := filepath.Join(o.DataDir, "sessions")
-	_, statErr := os.Stat(o.DataDir)
-	deleteFolder := statErr == nil && canDeleteDataDir(o.DataDir)
+	return p.apply(o.print)
+}
 
-	w := o.Out
+// uninstallPlan is what uninstall will do, worked out before the question.
+type uninstallPlan struct {
+	o Options
+
+	// The change to settings.json on Windows. If the file can't be read
+	// (readErr) or isn't valid JSON (broken), Blip leaves it alone.
+	readErr, broken error
+	blipsLines      bool // a broken file has lines of Blip's to delete by hand
+	hasHooks        bool // there are hooks to remove
+	before, after   []byte
+	backup          string // where the file will be backed up
+
+	inWSL []wslChange
+
+	startEntry, savedSettings, listed bool // what's in the registry
+	deleteFolder                      bool // DataDir is deleted whole, not only the status files
+}
+
+// planUninstall works out what uninstall will do, and changes nothing. It
+// reports what it's waiting for. An unreadable or broken settings.json doesn't
+// stop the rest: at the end, uninstall says which lines to delete by hand
+// (hooksLeft).
+func planUninstall(o Options, report reporter) uninstallPlan {
+	p := uninstallPlan{o: o, backup: BackupPath(o.Settings, o.Now)}
+	var exists bool
+	p.before, exists, p.readErr = readSettings(o.Settings)
+	if exists {
+		p.after, p.broken = RemoveHooks(p.before)
+		p.hasHooks = p.broken == nil && hasBlipHooks(p.before)
+		p.blipsLines = p.broken != nil && len(blipLines(p.before)) > 0
+	}
+	p.startEntry = o.System.HasStartEntry()
+	p.savedSettings = o.System.HasSaved()
+	p.listed = o.System.HasApp()
+	p.inWSL = o.planWSLUninstall(report)
+	_, err := os.Stat(o.DataDir)
+	p.deleteFolder = err == nil && canDeleteDataDir(o.DataDir)
+	return p
+}
+
+// sessions is the folder with the status files.
+func (p uninstallPlan) sessions() string { return filepath.Join(p.o.DataDir, "sessions") }
+
+// print describes the plan, for the question that follows.
+func (p uninstallPlan) print(w io.Writer) {
 	fmt.Fprintln(w, "Blip will:")
-	backup := ""
 	switch {
-	case readErr != nil:
-		fmt.Fprintf(w, "  - leave %s alone: it can't be read (%v)\n", o.Settings, readErr)
-	case broken != nil:
-		fmt.Fprintf(w, "  - leave %s alone: it isn't valid JSON (%v)\n", o.Settings, broken)
-		if len(blipLines(before)) > 0 {
+	case p.readErr != nil:
+		fmt.Fprintf(w, "  - leave %s alone: it can't be read (%v)\n", p.o.Settings, p.readErr)
+	case p.broken != nil:
+		fmt.Fprintf(w, "  - leave %s alone: it isn't valid JSON (%v)\n", p.o.Settings, p.broken)
+		if p.blipsLines {
 			fmt.Fprintln(w, "    (you'll be told which of Blip's lines to delete by hand)")
 		}
-	case hasHooks:
-		backup = BackupPath(o.Settings, o.Now)
-		fmt.Fprintf(w, "  - remove its hooks from %s\n", o.Settings)
-		fmt.Fprintf(w, "    (backup first: %s; nothing else in the file changes)\n", backup)
+	case p.hasHooks:
+		fmt.Fprintf(w, "  - remove its hooks from %s\n", p.o.Settings)
+		fmt.Fprintf(w, "    (backup first: %s; nothing else in the file changes)\n", p.backup)
 	default:
-		fmt.Fprintf(w, "  - leave %s alone: it has no Blip hooks\n", o.Settings)
+		fmt.Fprintf(w, "  - leave %s alone: it has no Blip hooks\n", p.o.Settings)
 	}
-	printWSLUninstall(w, inWSL)
-	if startEntry {
+	printWSLUninstall(w, p.inWSL)
+	if p.startEntry {
 		fmt.Fprintln(w, "  - stop Blip starting with Windows")
 	}
-	if savedSettings {
+	if p.savedSettings {
 		fmt.Fprintf(w, `  - remove its saved settings (HKCU\%s)`+"\n", prefs.Key)
 	}
-	if listed {
+	if p.listed {
 		fmt.Fprintln(w, "  - remove Blip from Settings → Apps → Installed apps")
 	}
 	fmt.Fprintln(w, "  - close Blip in the tray")
-	if deleteFolder {
-		fmt.Fprintf(w, "  - delete its folder, %s, with everything in it\n", o.DataDir)
+	if p.deleteFolder {
+		fmt.Fprintf(w, "  - delete its folder, %s, with everything in it\n", p.o.DataDir)
 		fmt.Fprintln(w, "    (its programs, session status files and log)")
 	} else {
-		fmt.Fprintf(w, "  - delete its session status files (%s)\n", sessions)
+		fmt.Fprintf(w, "  - delete its session status files (%s)\n", p.sessions())
 	}
 	fmt.Fprintln(w)
+}
 
-	if !o.confirm("Uninstall Blip?") {
-		fmt.Fprintln(w, "Nothing was changed.")
-		return nil
-	}
-	if hasHooks {
-		if problem = o.removeHooks(winFile(o.Settings), before, after, backup); errors.Is(problem, errBackup) {
+// apply does what the plan says, reporting each step.
+func (p uninstallPlan) apply(report reporter) error {
+	settings := winFile(p.o.Settings)
+	problem := errors.Join(p.readErr, p.broken) // why Blip can't change the file
+	if p.hasHooks {
+		if problem = p.o.removeHooks(settings, p.before, p.after, p.backup, report); errors.Is(problem, errBackup) {
 			return problem // nothing was changed yet
 		}
 	}
-	leftInWSL := o.uninstallWSL(inWSL) // before blip.exe, which those hooks run, is deleted
-	deleteFiles := func() error { return os.RemoveAll(sessions) }
-	if deleteFolder {
-		deleteFiles = func() error { return o.System.DeleteFolder(o.DataDir, o.BlipExe) }
-	}
-	left := errors.Join(hooksLeft(winFile(o.Settings), problem), leftInWSL)
-	if err := o.removeRest(deleteFiles); err != nil {
+	leftInWSL := p.o.uninstallWSL(p.inWSL, report) // before blip.exe, which those hooks run, is deleted
+	left := errors.Join(hooksLeft(settings, problem), leftInWSL)
+	if err := p.removeRest(); err != nil {
 		return errors.Join(err, left)
 	}
 	if left != nil {
-		fmt.Fprintln(w, "Everything else was removed.")
+		report("Everything else was removed.\n")
 		return left
 	}
-	fmt.Fprintln(w, "Done. Open Claude Code sessions stop reporting to Blip right away.")
-	if deleteFolder {
-		fmt.Fprintf(w, "Deleted %s.\n", o.DataDir)
+	report("Done. Open Claude Code sessions stop reporting to Blip right away.\n")
+	if p.deleteFolder {
+		report.printf("Deleted %s.\n", p.o.DataDir)
 	} else {
-		fmt.Fprintf(w, "To remove the programs too, delete %s\n", o.DataDir)
+		report.printf("To remove the programs too, delete %s\n", p.o.DataDir)
 	}
-	if dir := filepath.Dir(o.BlipExe); !strings.EqualFold(filepath.Clean(dir), filepath.Clean(o.DataDir)) {
-		fmt.Fprintf(w, "blip.exe itself is in %s; delete that too if you like.\n", dir)
+	if dir := filepath.Dir(p.o.BlipExe); !strings.EqualFold(filepath.Clean(dir), filepath.Clean(p.o.DataDir)) {
+		report.printf("blip.exe itself is in %s; delete that too if you like.\n", dir)
 	}
 	return nil
+}
+
+// removeRest does what's left of uninstall after the hooks. It closes the tray
+// first: while it runs, it can write its settings back and its program can't be
+// deleted. If it won't close, nothing else is removed, so the user can try
+// again. A failed delete doesn't stop the rest.
+func (p uninstallPlan) removeRest() error {
+	release, err := p.o.System.LockTray()
+	if err != nil {
+		return err
+	}
+	defer release()
+	if p.deleteFolder {
+		err = p.o.System.DeleteFolder(p.o.DataDir, p.o.BlipExe)
+	} else {
+		err = os.RemoveAll(p.sessions())
+	}
+	return errors.Join(err, p.o.System.ClearRegistry())
 }
 
 // removeHooks takes Blip's hooks out of settings.json after the question.
@@ -122,26 +171,26 @@ func uninstall(o Options) error {
 // question was open, the hooks are removed from what's there now. It returns
 // why the hooks couldn't be removed, if they couldn't; errBackup means
 // nothing was changed.
-func (o Options) removeHooks(file settingsFile, shown, planned []byte, backup string) error {
+func (o Options) removeHooks(file settingsFile, shown, planned []byte, backup string, report reporter) error {
 	latest, err := applyLatest(file, shown, planned, RemoveHooks)
 	if err != nil {
 		return err
 	}
 	if latest.changed {
 		if !hasBlipHooks(latest.before) {
-			fmt.Fprintf(o.Out, "%s changed while you were answering, and no longer has Blip's hooks.\n", file)
+			report.printf("%s changed while you were answering, and no longer has Blip's hooks.\n", file)
 			return nil
 		}
-		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were removed from the new version.\n", file)
+		report.printf("%s changed while you were answering; Blip's hooks were removed from the new version.\n", file)
 	}
 	saved, err := writeWithBackup(file, o.Now, latest.before, latest.after)
 	if err != nil {
 		return err
 	}
 	if saved != backup {
-		fmt.Fprintf(o.Out, "Backed up the settings to %s.\n", saved)
+		report.printf("Backed up the settings to %s.\n", saved)
 	}
-	fmt.Fprintf(o.Out, "Removed Blip's hooks from %s.\n", file)
+	report.printf("Removed Blip's hooks from %s.\n", file)
 	return nil
 }
 

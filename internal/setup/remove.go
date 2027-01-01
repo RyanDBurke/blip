@@ -26,19 +26,6 @@ const (
 	deleteWait = 5 * time.Second // how long it retries deleting the folder
 )
 
-// removeRest does what's left of uninstall after the hooks. It closes the tray
-// first: while it runs, it can write its settings back and its program can't be
-// deleted. If it won't close, nothing else is removed, so the user can try
-// again. A failed delete doesn't stop the rest.
-func (o Options) removeRest(deleteFiles func() error) error {
-	release, err := o.System.LockTray()
-	if err != nil {
-		return err
-	}
-	defer release()
-	return errors.Join(deleteFiles(), o.System.ClearRegistry())
-}
-
 // errTrayRunning is uninstall's error when the tray doesn't close.
 var errTrayRunning = errors.New("the Blip in the tray didn't close, so its programs and settings are still there.\n" +
 	"End blip-tray.exe in Task Manager, then uninstall again")

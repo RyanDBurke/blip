@@ -47,147 +47,246 @@ type Options struct {
 	System System
 }
 
-// finishInstall adds or updates Blip's entry in Installed apps after an
-// install. Failing isn't fatal: Blip works without it.
-func (o Options) finishInstall(blipExe string) {
-	added, err := o.System.AddApp(filepath.Dir(blipExe), o.Version, o.Now)
-	switch {
-	case err != nil:
-		fmt.Fprintf(o.Out, "Couldn't list Blip in Settings → Apps → Installed apps: %v\n", err)
-	case added:
-		fmt.Fprintln(o.Out, "Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.")
-	}
-}
+// A reporter is told what install or uninstall is doing and has done, a message
+// at a time, each ending in a newline. In a terminal it prints them.
+type reporter func(text string)
 
-// Issue #53: about 100 lines doing several jobs; split it up
+func (r reporter) printf(format string, args ...any) { r(fmt.Sprintf(format, args...)) }
+
+// print is the reporter for a terminal.
+func (o Options) print(text string) { fmt.Fprint(o.Out, text) }
 
 // Install copies Blip's programs to the install folder (DataDir) if they're
 // running from somewhere else (see installFrom), and adds Blip's hooks to
 // Claude Code's settings, in WSL too, after showing exactly what will change and
 // asking first (unless Yes).
 func Install(o Options) error {
-	// Where the hooks will run blip.exe from, and what has to be copied there.
-	src := filepath.Dir(o.BlipExe)
-	blipExe := o.BlipExe
-	var copies []string
-	if installFrom(src, o.DataDir) {
-		blipExe = filepath.Join(o.DataDir, "blip.exe")
-		var err error
-		if copies, err = toCopy(src, o.DataDir); err != nil {
-			return err
-		}
-	}
-
-	before, exists, err := readSettings(o.Settings)
+	p, err := planInstall(o, o.print)
 	if err != nil {
 		return err
 	}
-	command := HookCommand(blipExe)
-	after, err := AddHooks(before, command)
-	if err != nil {
-		return fmt.Errorf("can't read %s: %w (nothing was changed)", o.Settings, err)
-	}
-	o.checkClaude(o.Out)
-	changeHooks := !exists || !bytes.Equal(before, after)
-	inWSL := o.planWSLInstall(blipExe)
-	if !changeHooks && len(copies) == 0 && len(inWSL) == 0 {
+	if p.nothing() {
 		fmt.Fprintf(o.Out, "Blip is already installed: its hooks are in %s and its programs are up to date. Nothing to do.\n", o.Settings)
-		o.finishInstall(blipExe) // older installs get listed now
+		o.addApp(p.blipExe, o.print) // older installs get listed now
 		return nil
 	}
+	p.print(o.Out)
+	if !o.confirm(p.question()) {
+		fmt.Fprintln(o.Out, "Nothing was changed.")
+		return nil
+	}
+	return p.apply(o.print)
+}
 
-	w := o.Out
-	updating := exists && hasBlipHooks(before)
-	if len(copies) > 0 {
+// installPlan is what install will do, worked out before the question.
+type installPlan struct {
+	o       Options
+	src     string   // the folder this blip.exe is in
+	blipExe string   // the blip.exe the hooks will run
+	copies  []string // the programs to copy from src to DataDir
+	newer   bool     // they replace ones that are there
+
+	// The change to settings.json on Windows.
+	changeHooks   bool
+	before, after []byte
+	exists        bool   // the file exists
+	updating      bool   // it has Blip's hooks already, maybe older ones
+	reindented    bool   // the rest of the file is written differently
+	backup        string // where it will be backed up; "" if there's no file yet
+
+	inWSL []wslChange
+}
+
+// planInstall works out what install will do, and changes nothing. It reports
+// what it's waiting for, and anything the user should know.
+func planInstall(o Options, report reporter) (installPlan, error) {
+	p := installPlan{o: o, src: filepath.Dir(o.BlipExe), blipExe: o.BlipExe}
+	var err error
+	if installFrom(p.src, o.DataDir) {
+		p.blipExe = filepath.Join(o.DataDir, "blip.exe")
+		if p.copies, err = toCopy(p.src, o.DataDir); err != nil {
+			return installPlan{}, err
+		}
+		_, statErr := os.Stat(p.blipExe)
+		p.newer = statErr == nil
+	}
+
+	if p.before, p.exists, err = readSettings(o.Settings); err != nil {
+		return installPlan{}, err
+	}
+	if p.after, err = p.addTo(p.before); err != nil {
+		return installPlan{}, fmt.Errorf("can't read %s: %w (nothing was changed)", o.Settings, err)
+	}
+	p.changeHooks = !p.exists || !bytes.Equal(p.before, p.after)
+	if p.exists {
+		p.updating = hasBlipHooks(p.before)
+		norm, err := Normalize(p.before)
+		p.reindented = err == nil && !bytes.Equal(norm, p.before)
+		p.backup = BackupPath(o.Settings, o.Now)
+	}
+
+	o.checkClaude(report)
+	p.inWSL = o.planWSLInstall(p.blipExe, report)
+	return p, nil
+}
+
+// addTo adds Blip's hooks to the contents of a settings file on Windows.
+func (p installPlan) addTo(settings []byte) ([]byte, error) {
+	return AddHooks(settings, HookCommand(p.blipExe))
+}
+
+// nothing reports whether Blip is installed and up to date already.
+func (p installPlan) nothing() bool {
+	return !p.changeHooks && len(p.copies) == 0 && len(p.inWSL) == 0
+}
+
+func (p installPlan) question() string {
+	if p.updating || !p.changeHooks {
+		return "Update Blip?"
+	}
+	return "Install Blip?"
+}
+
+// print describes the plan, for the question that follows.
+func (p installPlan) print(w io.Writer) {
+	if len(p.copies) > 0 {
 		verb := "copy"
-		if _, err := os.Stat(blipExe); err == nil {
+		if p.newer {
 			verb = "update"
 		}
-		fmt.Fprintf(w, "Blip will %s its programs in %s (%s).\n", verb, o.DataDir, strings.Join(copies, ", "))
-		if changeHooks {
+		fmt.Fprintf(w, "Blip will %s its programs in %s (%s).\n", verb, p.o.DataDir, strings.Join(p.copies, ", "))
+		if p.changeHooks {
 			fmt.Fprintln(w)
 		}
 	}
-	backup := ""
-	if changeHooks {
-		backup = printHookChanges(w, o, before, exists, updating, command)
+	if p.changeHooks {
+		p.printHooks(w)
 	}
-	if len(copies) > 0 || changeHooks {
+	if len(p.copies) > 0 || p.changeHooks {
 		fmt.Fprintln(w)
 	}
-	printWSLInstall(w, inWSL)
-	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(blipExe))
-	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
+	printWSLInstall(w, p.inWSL)
+	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(p.blipExe))
+	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(p.o.DataDir, "sessions"))
 	fmt.Fprintln(w, "  Listed in:       Settings → Apps → Installed apps (uninstall from there)")
 	fmt.Fprintln(w)
+}
 
-	question := "Install Blip?"
-	if updating || !changeHooks {
-		question = "Update Blip?"
+// printHooks describes the change to settings.json.
+func (p installPlan) printHooks(w io.Writer) {
+	if p.updating {
+		fmt.Fprintln(w, "Blip will update its hooks in Claude Code's settings.")
+	} else {
+		fmt.Fprintln(w, "Blip will add hooks to Claude Code's settings, so it can see your sessions.")
 	}
-	if !o.confirm(question) {
-		fmt.Fprintln(w, "Nothing was changed.")
-		return nil
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "  Settings file:  %s\n", p.o.Settings)
+	if p.exists {
+		fmt.Fprintf(w, "  Backup first:   %s\n", p.backup)
+	} else {
+		fmt.Fprintln(w, "  (The file doesn't exist yet; it will be created.)")
 	}
+	fmt.Fprintf(w, "  Each hook runs: %s %s\n", HookCommand(p.blipExe), strings.Join(hookArgs, " "))
+	if p.updating {
+		fmt.Fprintln(w, "  Blip's hooks after the update (its old ones are replaced):")
+	} else {
+		fmt.Fprintln(w, "  Hooks added:")
+	}
+	for _, h := range Hooks {
+		if h.Matcher != "" {
+			fmt.Fprintf(w, "    %-18s only for %s\n", h.Event, strings.ReplaceAll(h.Matcher, "|", ", "))
+		} else {
+			fmt.Fprintf(w, "    %s\n", h.Event)
+		}
+	}
+	if p.reindented {
+		fmt.Fprintln(w, "  The rest of the file keeps its settings, but is re-indented (2 spaces).")
+	} else if p.exists {
+		fmt.Fprintln(w, "  Nothing else in the file changes.")
+	}
+}
 
-	if len(copies) > 0 {
-		// A running tray locks its program, and an older one should make way
-		// for the new copy anyway: close it, copy, then start the new one.
-		restart := o.System.TrayRunning()
-		oldClosed := true
-		if restart {
-			o.System.StopTray()
-			oldClosed = !o.System.TrayRunning()
-		}
-		// Issue #90: if this fails, the tray stays closed
-		if err := copyPrograms(copies, src, o.DataDir); err != nil {
-			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
-		}
-		fmt.Fprintf(w, "Copied Blip's programs to %s.\n", o.DataDir)
-		if restart {
-			err := errors.New("the old one didn't close")
-			if oldClosed {
-				err = o.System.StartTray(o.DataDir)
-			}
-			if err != nil {
-				fmt.Fprintf(w, "Warning: the new Blip didn't start in the tray: %v.\n", err)
-				fmt.Fprintf(w, "To start it yourself, run %s\n", HomeTray(o.DataDir))
-			}
-		}
-	}
-	if changeHooks {
-		change := func(b []byte) ([]byte, error) { return AddHooks(b, command) }
-		// Issue #90: if this fails, the error doesn't say the programs were copied
-		if err := o.addHooks(winFile(o.Settings), before, after, backup, change); err != nil {
+// apply does what the plan says, reporting each step.
+func (p installPlan) apply(report reporter) error {
+	if len(p.copies) > 0 {
+		if err := p.copyPrograms(report); err != nil {
 			return err
 		}
 	}
-	o.installWSL(inWSL)
-	if changeHooks || len(inWSL) > 0 {
-		fmt.Fprintln(w, "Done. The hooks work right away, in sessions that are already open too.")
-		fmt.Fprintln(w, "Blip appears in the tray at your next prompt.")
+	if p.changeHooks {
+		// Issue #90: if this fails, the error doesn't say the programs were copied
+		if err := p.o.addHooks(winFile(p.o.Settings), p.before, p.after, p.backup, p.addTo, report); err != nil {
+			return err
+		}
+	}
+	p.o.installWSL(p.inWSL, report)
+	if p.changeHooks || len(p.inWSL) > 0 {
+		report("Done. The hooks work right away, in sessions that are already open too.\n")
+		report("Blip appears in the tray at your next prompt.\n")
 	} else {
-		fmt.Fprintln(w, "Done.")
+		report("Done.\n")
 	}
-	o.finishInstall(blipExe)
-	if len(copies) > 0 {
-		fmt.Fprintf(w, "You can delete %s now; Blip runs from %s.\n", src, o.DataDir)
+	p.o.addApp(p.blipExe, report)
+	if len(p.copies) > 0 {
+		report.printf("You can delete %s now; Blip runs from %s.\n", p.src, p.o.DataDir)
 	}
-	fmt.Fprintf(w, "To undo: %s uninstall\n", blipExe)
+	report.printf("To undo: %s uninstall\n", p.blipExe)
 	return nil
+}
+
+// copyPrograms copies the programs to DataDir. A running tray locks its
+// program, and an older one should make way for the new copy anyway: so it's
+// closed first, and the new one started.
+func (p installPlan) copyPrograms(report reporter) error {
+	system, dir := p.o.System, p.o.DataDir
+	restart := system.TrayRunning()
+	oldClosed := true
+	if restart {
+		system.StopTray()
+		oldClosed = !system.TrayRunning()
+	}
+	// Issue #90: if this fails, the tray stays closed
+	if err := copyPrograms(p.copies, p.src, dir); err != nil {
+		return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
+	}
+	report.printf("Copied Blip's programs to %s.\n", dir)
+	if !restart {
+		return nil
+	}
+	err := errors.New("the old one didn't close")
+	if oldClosed {
+		err = system.StartTray(dir)
+	}
+	if err != nil {
+		report.printf("Warning: the new Blip didn't start in the tray: %v.\n", err)
+		report.printf("To start it yourself, run %s\n", HomeTray(dir))
+	}
+	return nil
+}
+
+// addApp adds or updates Blip's entry in Installed apps after an install.
+// Failing isn't fatal: Blip works without it.
+func (o Options) addApp(blipExe string, report reporter) {
+	added, err := o.System.AddApp(filepath.Dir(blipExe), o.Version, o.Now)
+	switch {
+	case err != nil:
+		report.printf("Couldn't list Blip in Settings → Apps → Installed apps: %v\n", err)
+	case added:
+		report("Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.\n")
+	}
 }
 
 // addHooks writes Blip's hooks to settings.json after the question. shown and
 // planned are the file before and after, as the question described them, and
 // backup the backup's planned path ("" if there was no file). If the file
 // changed while the question was open, change adds the hooks to what's there now.
-func (o Options) addHooks(file settingsFile, shown, planned []byte, backup string, change func([]byte) ([]byte, error)) error {
+func (o Options) addHooks(file settingsFile, shown, planned []byte, backup string, change func([]byte) ([]byte, error), report reporter) error {
 	latest, err := applyLatest(file, shown, planned, change)
 	if err != nil {
 		return fmt.Errorf("%w (settings not changed)", err)
 	}
 	if latest.changed {
-		fmt.Fprintf(o.Out, "%s changed while you were answering; Blip's hooks were added to the new version.\n", file)
+		report.printf("%s changed while you were answering; Blip's hooks were added to the new version.\n", file)
 		if latest.exists && bytes.Equal(latest.before, latest.after) {
 			return nil // it has them already
 		}
@@ -198,7 +297,7 @@ func (o Options) addHooks(file settingsFile, shown, planned []byte, backup strin
 			return fmt.Errorf("back up settings: %w (settings not changed)", err)
 		}
 		if saved != backup {
-			fmt.Fprintf(o.Out, "Backed up the settings to %s.\n", saved)
+			report.printf("Backed up the settings to %s.\n", saved)
 		}
 	}
 	if err := file.write(latest.after); err != nil {
@@ -231,45 +330,6 @@ func applyLatest(file settingsFile, shown, planned []byte, change func([]byte) (
 		return latestSettings{}, fmt.Errorf("%s changed while you were answering, and now can't be read: %w", file, err)
 	}
 	return latestSettings{before: now, after: after, exists: exists, changed: true}, nil
-}
-
-// printHookChanges describes the change to settings.json and returns the
-// backup file's path ("" if the file doesn't exist yet).
-func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bool, command string) (backup string) {
-	if updating {
-		fmt.Fprintln(w, "Blip will update its hooks in Claude Code's settings.")
-	} else {
-		fmt.Fprintln(w, "Blip will add hooks to Claude Code's settings, so it can see your sessions.")
-	}
-	fmt.Fprintln(w)
-	fmt.Fprintf(w, "  Settings file:  %s\n", o.Settings)
-	if exists {
-		backup = BackupPath(o.Settings, o.Now)
-		fmt.Fprintf(w, "  Backup first:   %s\n", backup)
-	} else {
-		fmt.Fprintln(w, "  (The file doesn't exist yet; it will be created.)")
-	}
-	fmt.Fprintf(w, "  Each hook runs: %s %s\n", command, strings.Join(hookArgs, " "))
-	if updating {
-		fmt.Fprintln(w, "  Blip's hooks after the update (its old ones are replaced):")
-	} else {
-		fmt.Fprintln(w, "  Hooks added:")
-	}
-	for _, h := range Hooks {
-		if h.Matcher != "" {
-			fmt.Fprintf(w, "    %-18s only for %s\n", h.Event, strings.ReplaceAll(h.Matcher, "|", ", "))
-		} else {
-			fmt.Fprintf(w, "    %s\n", h.Event)
-		}
-	}
-	if exists {
-		if norm, err := Normalize(before); err == nil && !bytes.Equal(norm, before) {
-			fmt.Fprintln(w, "  The rest of the file keeps its settings, but is re-indented (2 spaces).")
-		} else {
-			fmt.Fprintln(w, "  Nothing else in the file changes.")
-		}
-	}
-	return backup
 }
 
 // readSettings reads settings.json. A missing file isn't an error.

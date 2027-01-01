@@ -311,11 +311,11 @@ type wslChange struct {
 
 // planWSLInstall works out which distros' settings need Blip's hooks. It says
 // so for any that can't have them, but that never stops an install.
-func (o Options) planWSLInstall(blipExe string) []wslChange {
+func (o Options) planWSLInstall(blipExe string, report reporter) []wslChange {
 	var changes []wslChange
-	o.eachDistro(blipExe, func(distro string, c *wslClaude, err error) {
+	o.eachDistro(blipExe, report, func(distro string, c *wslClaude, err error) {
 		skip := func(format string, args ...any) {
-			fmt.Fprintf(o.Out, "Blip can't show sessions in %s (WSL): %s\n", distro, fmt.Sprintf(format, args...))
+			report.printf("Blip can't show sessions in %s (WSL): %s\n", distro, fmt.Sprintf(format, args...))
 		}
 		if err != nil {
 			skip("%v.", err)
@@ -337,7 +337,7 @@ func (o Options) planWSLInstall(blipExe string) []wslChange {
 			return
 		}
 		if c.version != "" && olderVersion(c.version, MinClaude) {
-			fmt.Fprintf(o.Out, "Note: %s has Claude Code %s, and Blip needs %s or later. Update it there (run: claude update).\n",
+			report.printf("Note: %s has Claude Code %s, and Blip needs %s or later. Update it there (run: claude update).\n",
 				distro, c.version, MinClaude)
 		}
 		if c.exists && bytes.Equal(c.data, after) {
@@ -354,9 +354,9 @@ func (o Options) planWSLInstall(blipExe string) []wslChange {
 
 // planWSLUninstall works out which distros' settings have Blip's hooks. Those
 // Blip can't read or change have a problem.
-func (o Options) planWSLUninstall() []wslChange {
+func (o Options) planWSLUninstall(report reporter) []wslChange {
 	var changes []wslChange
-	o.eachDistro(o.BlipExe, func(distro string, c *wslClaude, err error) {
+	o.eachDistro(o.BlipExe, report, func(distro string, c *wslClaude, err error) {
 		if err != nil {
 			f := wslFile{o.WSL, distro, "~/.claude/settings.json"}
 			changes = append(changes, wslChange{file: f, problem: err, unreachable: true})
@@ -377,7 +377,7 @@ func (o Options) planWSLUninstall() []wslChange {
 
 // eachDistro calls f with what's in each distro: Claude Code, or why Blip
 // couldn't look. Distros without Claude Code are left out.
-func (o Options) eachDistro(blipExe string, f func(distro string, c *wslClaude, err error)) {
+func (o Options) eachDistro(blipExe string, report reporter, f func(distro string, c *wslClaude, err error)) {
 	if o.WSL == nil {
 		return
 	}
@@ -386,13 +386,13 @@ func (o Options) eachDistro(blipExe string, f func(distro string, c *wslClaude, 
 		return
 	}
 	// Starting a distro takes a few seconds, so say what's happening.
-	fmt.Fprintf(o.Out, "Looking for Claude Code in WSL (%s)...\n", strings.Join(names, ", "))
+	report.printf("Looking for Claude Code in WSL (%s)...\n", strings.Join(names, ", "))
 	for _, distro := range names {
 		if c, err := o.WSL.lookIn(distro, blipExe); c != nil || err != nil {
 			f(distro, c, err)
 		}
 	}
-	fmt.Fprintln(o.Out)
+	report("\n")
 }
 
 // printWSLInstall describes the changes in WSL, as part of install's summary.
@@ -409,10 +409,10 @@ func printWSLInstall(w io.Writer, changes []wslChange) {
 
 // installWSL adds Blip's hooks in each distro. One that fails doesn't stop the
 // rest: Blip works without it.
-func (o Options) installWSL(changes []wslChange) {
+func (o Options) installWSL(changes []wslChange, report reporter) {
 	for _, c := range changes {
-		if err := o.addHooks(c.file, c.before, c.after, c.backup, c.change); err != nil {
-			fmt.Fprintf(o.Out, "Couldn't add Blip's hooks in %s: %v.\nTo try again, install Blip again.\n", c.file.distro, err)
+		if err := o.addHooks(c.file, c.before, c.after, c.backup, c.change, report); err != nil {
+			report.printf("Couldn't add Blip's hooks in %s: %v.\nTo try again, install Blip again.\n", c.file.distro, err)
 		}
 	}
 }
@@ -432,17 +432,17 @@ func printWSLUninstall(w io.Writer, changes []wslChange) {
 // uninstallWSL removes Blip's hooks in each distro. Its error says which files
 // still have them. A distro that can't be looked in isn't an error: Windows still
 // lists one whose disk is gone, say, and hooks there can't run anyway.
-func (o Options) uninstallWSL(changes []wslChange) error {
+func (o Options) uninstallWSL(changes []wslChange, report reporter) error {
 	var left []error
 	for _, c := range changes {
 		if c.unreachable {
-			fmt.Fprintf(o.Out, "Couldn't look for Blip's hooks in %s (WSL). If you still use it, delete any hook\n"+
+			report.printf("Couldn't look for Blip's hooks in %s (WSL). If you still use it, delete any hook\n"+
 				"that runs blip.exe from its %s by hand.\n", c.file.distro, c.file.path)
 			continue
 		}
 		problem := c.problem
 		if problem == nil {
-			problem = o.removeHooks(c.file, c.before, c.after, c.backup)
+			problem = o.removeHooks(c.file, c.before, c.after, c.backup, report)
 		}
 		left = append(left, hooksLeft(c.file, problem))
 	}
