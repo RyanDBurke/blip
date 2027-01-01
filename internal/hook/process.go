@@ -11,12 +11,9 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/RyanDBurke/blip/internal/prefs"
 )
-
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// trayMutex must match prefs.TrayMutex, the name blip-tray locks.
-const trayMutex = `Local\Blip.Tray`
 
 // FindClaude walks up from this process's parent until it finds claude.exe,
 // and returns its process ID and start time. Claude Code may run the hook
@@ -163,7 +160,7 @@ func trayCommand(blipExe string) *exec.Cmd {
 
 // trayRunning reports whether blip-tray holds its single-instance mutex.
 func trayRunning() bool {
-	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, windows.StringToUTF16Ptr(trayMutex))
+	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, windows.StringToUTF16Ptr(prefs.TrayMutex))
 	if err == windows.ERROR_FILE_NOT_FOUND {
 		return false
 	}

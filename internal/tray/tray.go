@@ -19,12 +19,6 @@ import (
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// ClassName is the hidden window's class. `blip-tray --quit` finds the running
-// copy by it.
-const ClassName = "BlipTrayWindow"
-
 const (
 	// maxIcons is how many tray icons Blip shows with One icon per session
 	// on: one per session up to this, and the last one
@@ -135,7 +129,7 @@ func (t *Tray) Run() error {
 	if err := windows.GetModuleHandleEx(0, nil, &inst); err != nil {
 		return fmt.Errorf("get module handle: %w", err)
 	}
-	className := windows.StringToUTF16Ptr(ClassName)
+	className := windows.StringToUTF16Ptr(prefs.TrayClass)
 	wc := win.WNDCLASSEXW{
 		WndProc:   windows.NewCallback(wndProc),
 		Instance:  inst,
@@ -547,7 +541,7 @@ func (t *Tray) Abandon() {
 
 // Quit asks a running blip-tray to close. It reports whether one was found.
 func Quit() bool {
-	hwnd := win.FindWindow(ClassName)
+	hwnd := win.FindWindow(prefs.TrayClass)
 	if hwnd == 0 {
 		return false
 	}

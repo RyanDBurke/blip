@@ -1,7 +1,8 @@
 // Package prefs is the user's preferences in the registry that the tray reads
 // and changes: Blip's own settings, starting with Windows and where the tray
 // icons sit. It also reads the ones of Windows that the tray follows, such as
-// light or dark.
+// light or dark. The names by which Blip's two programs find the running tray are
+// here too.
 package prefs
 
 import (
@@ -220,9 +221,11 @@ func DeleteSaved() error {
 	return registry.DeleteKey(registry.CURRENT_USER, Key)
 }
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
 // TrayMutex is the tray's single-instance lock, a named lock in this Windows
 // session: whichever blip-tray creates it first is the one that runs. While
 // uninstall holds it, no tray can start, and hooks don't try to start one.
 const TrayMutex = `Local\Blip.Tray`
+
+// TrayClass is the class of the tray's hidden window. `blip-tray --quit`,
+// install and uninstall find the running tray by it.
+const TrayClass = "BlipTrayWindow"

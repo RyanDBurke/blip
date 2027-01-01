@@ -88,7 +88,7 @@ cmd/blip-tray  → tray, overview, session, win, logfile, prefs
 tools/appicon  → art
 tray           → art, win, overview, focus, prefs, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art, logfile
-hook           → session, logfile
+hook           → session, prefs, logfile
 art            → assets, win
 focus          → session, win, logfile
 session        → atomicfile, home
@@ -98,7 +98,7 @@ logfile        → home
 
 - `win`, `assets`, `home`, `prefs`, `atomicfile` and `transcript` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
 - `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
-- **The tray must never import `setup`** (#53), which edits `settings.json` and deletes folders. What both need, such as the tray's lock name, is in `prefs`.
+- **The tray must never import `setup`** (#53), which edits `settings.json` and deletes folders. What both need is in `prefs`, such as the tray's lock name and window class, each defined only there (#60).
 - No import cycles (Go refuses to build them anyway).
 
 ## Dependencies
@@ -168,7 +168,7 @@ logfile        → home
 - The tray re-adds its icons on the `TaskbarCreated` broadcast (Explorer restarted). If adding one fails (say, the taskbar isn't ready at sign-in), the next refresh, at most a second later, tries again.
 - **Picking a picture** (`art.Dot`): the ready-made PNGs come in the sizes Windows asks for at its usual display scalings, 100% to 500%. A custom scaling can ask for any size from 16 to 80 px, and gets the nearest (the bigger, if halfway); Windows then scales it. So a picture's own size, not the size asked for, is what goes to `win.CreateIconFromBGRA`.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
-- Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray` (`prefs.TrayMutex`; `internal/hook` has its own copy of the name). Uninstall holds it too, to keep a tray from starting. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
+- Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray` (`prefs.TrayMutex`). Uninstall holds it too, to keep a tray from starting. `blip-tray --quit` finds the running copy by its window class (`prefs.TrayClass`) and sends it `WM_CLOSE`.
 
 ## The two programs
 
