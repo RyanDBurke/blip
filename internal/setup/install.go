@@ -143,6 +143,7 @@ func Install(o Options) error {
 			o.System.StopTray()
 			oldClosed = !o.System.TrayRunning()
 		}
+		// Issue #90: if this fails, the tray stays closed
 		if err := copyPrograms(copies, src, o.DataDir); err != nil {
 			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
 		}
@@ -160,6 +161,7 @@ func Install(o Options) error {
 	}
 	if changeHooks {
 		change := func(b []byte) ([]byte, error) { return AddHooks(b, command) }
+		// Issue #90: if this fails, the error doesn't say the programs were copied
 		if err := o.addHooks(winFile(o.Settings), before, after, backup, change); err != nil {
 			return err
 		}

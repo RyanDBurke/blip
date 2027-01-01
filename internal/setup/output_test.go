@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // TestOutput checks everything install and uninstall print, word for word,
@@ -56,6 +58,19 @@ func TestOutput(t *testing.T) {
 			install(t, o)
 			unzipped(t, o, "v2")
 			o.System.(*fakeSystem).tray = true
+		}},
+		{"install-old-tray-stays", func(t *testing.T, o *Options) {
+			unzipped(t, o, "v1")
+			s := o.System.(*fakeSystem)
+			s.tray, s.trayStays = true, true
+		}},
+		{"install-new-tray-fails", func(t *testing.T, o *Options) {
+			unzipped(t, o, "v1")
+			s := o.System.(*fakeSystem)
+			s.tray, s.startErr = true, errors.New("it hasn't appeared after 5s")
+		}},
+		{"install-installed-apps-fails", func(_ *testing.T, o *Options) {
+			o.System.(*fakeSystem).appErr = errors.New("access denied")
 		}},
 		{"install-broken-settings", func(t *testing.T, o *Options) {
 			writeFile(t, o.Settings, `{"model": `)
@@ -116,6 +131,21 @@ func TestOutput(t *testing.T) {
 		{"uninstall-from-download", func(t *testing.T, o *Options) {
 			unzipped(t, o, "v1")
 			install(t, o)
+		}},
+		{"uninstall-tray-stays", func(t *testing.T, o *Options) {
+			install(t, o)
+			o.System.(*fakeSystem).trayStays = true
+		}},
+		{"uninstall-folder-in-use", func(t *testing.T, o *Options) {
+			install(t, o)
+			o.System.(*fakeSystem).deleteErr = &folderError{o.DataDir, windows.ERROR_SHARING_VIOLATION}
+		}},
+		{"uninstall-registry-and-wsl-fail", func(t *testing.T, o *Options) {
+			d := distroWith(opus)
+			o.WSL = fakeWSL(map[string]*fakeDistro{"Ubuntu": d})
+			install(t, o)
+			d.cantWrite = errors.New("disk full")
+			o.System.(*fakeSystem).clearErr = errors.New("remove saved settings: access denied")
 		}},
 		{"uninstall-wsl", func(t *testing.T, o *Options) {
 			gone, full := distroWith(opus), distroWith(opus)

@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,34 +208,6 @@ func TestMoveAside(t *testing.T) {
 	}
 	if err := deleteFolder(dir, time.Second); err != nil {
 		t.Errorf("with the program moved out: %v", err)
-	}
-}
-
-func TestUninstallOrder(t *testing.T) {
-	failed := errors.New("failed")
-	tests := []struct {
-		name  string
-		spoil func(s *fakeSystem)
-		want  []string
-	}{
-		{"all well", func(*fakeSystem) {}, []string{"lock tray", "delete folder", "clear registry", "release tray"}},
-		{"tray won't close", func(s *fakeSystem) { s.trayStays = true }, []string{"lock tray"}},
-		{"folder in use", func(s *fakeSystem) { s.deleteErr = failed }, []string{"lock tray", "delete folder", "clear registry", "release tray"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			o, _ := testOptions(t, "y\n")
-			writeFile(t, filepath.Join(o.DataDir, "sessions", "x.json"), "{}")
-			system := o.System.(*fakeSystem)
-			tt.spoil(system)
-			err := Uninstall(o)
-			if wantErr := tt.name != "all well"; (err != nil) != wantErr {
-				t.Errorf("error: %v", err)
-			}
-			if !slices.Equal(system.did, tt.want) {
-				t.Errorf("did %q, want %q", system.did, tt.want)
-			}
-		})
 	}
 }
 

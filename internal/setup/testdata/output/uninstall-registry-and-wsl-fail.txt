@@ -1,0 +1,19 @@
+Looking for Claude Code in WSL (Ubuntu)...
+
+Blip will:
+  - remove its hooks from <dir>\.claude\settings.json
+    (backup first: <dir>\.claude\settings.json.blip-20261216-030505.bak; nothing else in the file changes)
+  - remove its hooks from /home/ann/.claude/settings.json in Ubuntu
+    (backup first: /home/ann/.claude/settings.json.blip-20261216-030505.bak; nothing else in the file changes)
+  - stop Blip starting with Windows
+  - remove its saved settings (HKCU\Software\Blip)
+  - remove Blip from Settings → Apps → Installed apps
+  - close Blip in the tray
+  - delete its folder, <dir>\Blip, with everything in it
+    (its programs, session status files and log)
+
+Uninstall Blip? [y/N] Removed Blip's hooks from <dir>\.claude\settings.json.
+ERROR: remove saved settings: access denied
+/home/ann/.claude/settings.json in Ubuntu still has Blip's hooks: Blip couldn't change it (write /home/ann/.claude/settings.json in Ubuntu: disk full).
+Delete lines 12, 29, 48, 65, 82, 99, 116, 133, 150, 167, 184, 201 by hand, with the { } entries around them, or fix the file and uninstall again
+(This message is also in <dir>\blip-uninstall.log)
