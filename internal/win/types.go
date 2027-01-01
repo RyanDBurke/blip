@@ -1,5 +1,6 @@
-// Package win declares the Windows API functions, structs and constants that
-// golang.org/x/sys/windows doesn't provide.
+// Package win declares the functions in Windows' own DLLs, and their structs and
+// constants, that golang.org/x/sys/windows doesn't provide. They're calls to
+// Windows on this PC, not network requests.
 //
 // Every raw call into a Windows DLL stays inside this package. Callers get
 // small typed Go functions that return a Go error instead.

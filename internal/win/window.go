@@ -17,14 +17,10 @@ var (
 	procGetConsoleWindow = kernel32.NewProc("GetConsoleWindow")
 )
 
-// Issue #60: needs a doc comment that starts with its name
-
-// GetWindow's relationships.
+// GW_OWNER asks GetWindow for the window that owns another.
 const GW_OWNER = 4
 
-// Issue #60: needs a doc comment that starts with its name
-
-// ShowWindow commands.
+// SW_RESTORE tells ShowWindow to put a minimized window back as it was.
 const SW_RESTORE = 9
 
 // Owner returns the window that owns hwnd, or 0 if none does.

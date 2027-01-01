@@ -25,14 +25,13 @@ type Hook struct {
 	Async   bool   // Claude Code carries on without waiting for it
 }
 
-// Issue #60: this comment is out of date
-
-// Hooks are the events Blip listens to. Notification has
-// no matcher: `blip hook` itself ignores idle reminders. PermissionRequest
-// makes "needs you" show as soon as a permission prompt appears. PostToolBatch
-// clears prompts that were denied. A turn ends with one of Stop, StopFailure
-// (an API error) and Interrupt (Esc). Interrupt needs Claude Code MinClaude;
-// older versions warn about it at every start.
+// Hooks are the events Blip listens to. PreToolUse (a question or a plan) and
+// PermissionRequest make "needs you" show as soon as Claude asks. PostToolUse and
+// PostToolUseFailure clear it once the tool has finished, and PostToolBatch
+// clears prompts that were denied. Notification has no matcher: `blip hook`
+// itself ignores idle reminders. A turn ends with one of Stop, StopFailure (an
+// API error) and Interrupt (Esc). Interrupt needs Claude Code MinClaude; older
+// versions warn about it at every start.
 //
 // UserPromptSubmit is async because Claude Code otherwise starts the turn only
 // once the hook has finished, and sends nothing if Esc is pressed before that.
