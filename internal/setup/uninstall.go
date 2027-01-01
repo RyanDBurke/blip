@@ -15,9 +15,6 @@ import (
 	"github.com/RyanDBurke/blip/internal/prefs"
 )
 
-// Issue #53: important and untested
-// Issue #53: about 100 lines doing several jobs; split it up
-
 // Uninstall removes everything Blip added: its hooks, its Start with Windows
 // entry, its saved settings and its Installed apps entry; it closes the tray,
 // and deletes Blip's folder (DataDir: the programs, status files and log).

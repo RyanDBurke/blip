@@ -27,8 +27,6 @@ import (
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
 var version = "dev"
 
-// Issue #53: about 100 lines doing several jobs; split it up
-
 func main() {
 	logfile.Prefix = "blip-tray " + version
 	// The crash message must open on the window's thread, or nothing would

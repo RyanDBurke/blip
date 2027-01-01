@@ -1,5 +1,3 @@
-// Issue #53: this package does several unrelated jobs; split it up
-
 package setup
 
 import (
