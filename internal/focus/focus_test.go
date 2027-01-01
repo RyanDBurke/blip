@@ -1,6 +1,7 @@
 package focus
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"slices"
@@ -172,5 +173,38 @@ func TestProcess(t *testing.T) {
 
 	if p, ok := process(uint32(os.Getpid())); !ok || p.name == "" || p.started.IsZero() {
 		t.Errorf("running process = %+v, %v; want its name and start time", p, ok)
+	}
+}
+
+// exited returns the ID of a process that has exited but that Windows still
+// knows, since the test holds a handle to it.
+func exited(t *testing.T) uint32 {
+	t.Helper()
+	cmd := exec.Command("cmd.exe", "/d", "/q") // runs until its input is closed
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := uint32(cmd.Process.Pid)
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err == nil {
+		t.Cleanup(func() { windows.CloseHandle(h) })
+	}
+	stdin.Close()
+	if err := errors.Join(err, cmd.Wait()); err != nil {
+		t.Fatal(err)
+	}
+	return pid
+}
+
+// The search for a window goes on past a process that has exited, unlike
+// hook.lookup.
+func TestProcessExited(t *testing.T) {
+	info, ok := process(exited(t))
+	if !ok || info.name != "" || info.parent != uint32(os.Getpid()) || info.started.IsZero() {
+		t.Errorf("got %+v, %v, want the parent and start time, without a name", info, ok)
 	}
 }

@@ -102,7 +102,7 @@ func replaceFile(path string, data []byte) error {
 
 // trayRunning reports whether a blip-tray window exists.
 func trayRunning() bool {
-	return win.FindWindow(trayClass) != 0
+	return win.FindWindow(prefs.TrayClass) != 0
 }
 
 // startTray starts blip-tray.exe from dir, detached, so it outlives us.

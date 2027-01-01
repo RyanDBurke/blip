@@ -44,31 +44,30 @@ func fixture(t *testing.T, name string) *os.File {
 // Every sample event gives the right status file, or none.
 func TestFixtures(t *testing.T) {
 	tests := []struct {
-		file   string
-		state  session.State // "" = no status file written
-		detail string
+		file  string
+		state session.State // "" = no status file written
 	}{
-		{"session-start.json", session.Ready, ""},
-		{"user-prompt-submit.json", session.Working, ""},
-		{"pre-tool-use-ask.json", session.Needs, "question"},
-		{"pre-tool-use-plan.json", session.Needs, "plan approval"},
-		{"pre-tool-use-other.json", "", ""},
-		{"permission-request.json", session.Needs, "permission: Bash"},
-		{"notification-permission.json", session.Needs, "Claude needs your permission"},
-		{"notification-idle.json", "", ""},
-		{"post-tool-use.json", session.Working, ""},
-		{"stop.json", session.Done, ""},
-		{"stop-subagent-running.json", session.Working, ""},
-		{"stop-shell-running.json", session.Done, ""},
-		{"permission-request-subagent.json", session.Needs, "permission: Bash"},
-		{"post-tool-use-subagent.json", session.Working, ""},
-		{"post-tool-batch-subagent.json", session.Working, ""},
-		{"session-start-compact.json", "", ""},
-		{"interrupt.json", session.Stopped, ""},
-		{"interrupt-early-esc.json", session.Stopped, ""},
-		{"user-prompt-submit-early-esc.json", session.Working, ""},
-		{"stop-failure.json", session.Failed, ""},
-		{"post-tool-use-failure.json", session.Working, ""},
+		{"session-start.json", session.Ready},
+		{"user-prompt-submit.json", session.Working},
+		{"pre-tool-use-ask.json", session.Needs},
+		{"pre-tool-use-plan.json", session.Needs},
+		{"pre-tool-use-other.json", ""},
+		{"permission-request.json", session.Needs},
+		{"notification-permission.json", session.Needs},
+		{"notification-idle.json", ""},
+		{"post-tool-use.json", session.Working},
+		{"stop.json", session.Done},
+		{"stop-subagent-running.json", session.Working},
+		{"stop-shell-running.json", session.Done},
+		{"permission-request-subagent.json", session.Needs},
+		{"post-tool-use-subagent.json", session.Working},
+		{"post-tool-batch-subagent.json", session.Working},
+		{"session-start-compact.json", ""},
+		{"interrupt.json", session.Stopped},
+		{"interrupt-early-esc.json", session.Stopped},
+		{"user-prompt-submit-early-esc.json", session.Working},
+		{"stop-failure.json", session.Failed},
+		{"post-tool-use-failure.json", session.Working},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -89,8 +88,8 @@ func TestFixtures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.State != tt.state || got.Detail != tt.detail {
-				t.Errorf("state %q detail %q, want %q %q", got.State, got.Detail, tt.state, tt.detail)
+			if got.State != tt.state {
+				t.Errorf("state %q, want %q", got.State, tt.state)
 			}
 			if got.Cwd != `C:\work` || !strings.HasSuffix(got.TranscriptPath, testID+".jsonl") {
 				t.Errorf("cwd %q transcript %q", got.Cwd, got.TranscriptPath)
@@ -144,7 +143,7 @@ func TestNotificationWithoutType(t *testing.T) {
 		{"Claude is waiting for your input", Ignore},
 	}
 	for _, tt := range tests {
-		got, _, _ := Decide(Event{HookEventName: "Notification", Message: tt.msg})
+		got, _ := Decide(Event{HookEventName: "Notification", Message: tt.msg})
 		if got != tt.want {
 			t.Errorf("%q: action %v, want %v", tt.msg, got, tt.want)
 		}
@@ -153,18 +152,9 @@ func TestNotificationWithoutType(t *testing.T) {
 
 func TestUnknownEventIgnored(t *testing.T) {
 	for _, name := range []string{"SubagentStop", "PreCompact", "SomethingNew"} {
-		if got, _, _ := Decide(Event{HookEventName: name}); got != Ignore {
+		if got, _ := Decide(Event{HookEventName: name}); got != Ignore {
 			t.Errorf("%s: action %v, want Ignore", name, got)
 		}
-	}
-}
-
-func TestTruncate(t *testing.T) {
-	if got := truncate("héllo", 10); got != "héllo" {
-		t.Errorf("short string changed: %q", got)
-	}
-	if got := truncate("abcdef", 4); got != "abc…" {
-		t.Errorf("truncate = %q", got)
 	}
 }
 

@@ -224,14 +224,6 @@ func (r *Reader) Entries() []Entry {
 	return entries
 }
 
-// Issue #60: has unused parts
-
-// Current is the tray's icon and hover text right now.
-func (r *Reader) Current() (art.State, string) {
-	entries := r.Entries()
-	return Overall(entries), Tip(entries)
-}
-
 // title is the session's name: its /rename or generated title, else the
 // folder it runs in.
 func (r *Reader) title(s session.Status) string {

@@ -14,24 +14,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
-
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// trayClass must match tray.ClassName: uninstall finds the running tray by it.
-const trayClass = "BlipTrayWindow"
 
 // Options are what `blip install` and `blip uninstall` work with. Tests
 // point them at a temporary folder and a fake System.
 type Options struct {
 	Settings string    // Claude Code's settings.json
-	BlipExe  string    // the blip.exe the hooks will run
-	DataDir  string    // %LOCALAPPDATA%\Blip: status files
+	BlipExe  string    // this blip.exe; the hooks run it, or install's copy of it in DataDir
+	DataDir  string    // Blip's folder, %LOCALAPPDATA%\Blip: its programs, status files and log
 	Yes      bool      // don't ask, just do it (--yes)
 	In       io.Reader // where the y/N answer is read from
 	Out      io.Writer // where everything is printed
-	Now      time.Time // names the backup file
+	Now      time.Time // names the backups, and dates the Installed apps entry and the uninstall log
 	Version  string    // Blip's version, for Installed apps
 
 	// ClaudeVersion finds the installed Claude Code's version, for install to
@@ -366,15 +362,16 @@ func (o Options) confirm(question string) bool {
 }
 
 // stopTray asks the running blip-tray to close, if there is one, and waits
-// up to 3 seconds for it to go: until then its folder watcher may recreate
-// the sessions folder that uninstall is about to delete.
+// up to 3 seconds for it to go. Until then its program can't be replaced, and its
+// folder watcher may recreate the sessions folder that uninstall is about to
+// delete.
 func stopTray() {
-	hwnd := win.FindWindow(trayClass)
+	hwnd := win.FindWindow(prefs.TrayClass)
 	if hwnd == 0 {
 		return
 	}
 	win.PostMessage(hwnd, win.WM_CLOSE, 0, 0)
-	for i := 0; i < 30 && win.FindWindow(trayClass) != 0; i++ {
+	for i := 0; i < 30 && win.FindWindow(prefs.TrayClass) != 0; i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
 	time.Sleep(200 * time.Millisecond) // the window goes just before the process ends

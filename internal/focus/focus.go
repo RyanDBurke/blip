@@ -1,5 +1,6 @@
 // Package focus brings a Claude Code session's window to the front, and its
-// tab in Windows Terminal, starting from the session's claude.exe process ID.
+// tab in Windows Terminal, starting from the session's claude.exe process ID. A
+// session in the Claude desktop app is also opened there, with a link (app.go).
 package focus
 
 import (
@@ -22,10 +23,9 @@ var ErrNotFound = errors.New("couldn't find the session's window")
 const terminalClass = "CASCADIA_HOSTING_WINDOW_CLASS"
 
 // Session brings the window running claude.exe (process pid; in WSL, the
-// session's wsl.exe) to the front,
-// restoring it if minimized. In Windows Terminal it then switches to the
-// session's tab, in the background (see switchTab); if that panics, it's
-// logged and crashed is called.
+// session's wsl.exe) to the front, restoring it if minimized. In Windows Terminal
+// it then switches to the session's tab, in the background (see switchTab). If
+// that fails, it's logged; if it panics, that's logged and crashed is called.
 func Session(pid uint32, crashed func()) error {
 	hwnd, title := find(pid, realWindows)
 	if hwnd == 0 {
@@ -130,11 +130,10 @@ func parentWindow(pid uint32, lookup func(uint32) (procInfo, bool), windowOf fun
 	return 0
 }
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
 // process asks Windows for one process's exe name, parent and start time. It
 // reports false if the process can't be opened. One that has exited but that
-// Windows still knows has no name, but does have the rest.
+// Windows still knows has no name, but does have the rest: parentWindow goes on
+// to its parent, which hook.lookup, nearly the same otherwise, doesn't.
 func process(pid uint32) (procInfo, bool) {
 	var info procInfo
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)

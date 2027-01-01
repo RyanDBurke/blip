@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/RyanDBurke/blip/internal/atomicfile"
 	"github.com/RyanDBurke/blip/internal/home"
 )
 
@@ -29,15 +30,12 @@ const (
 	Stopped State = "stopped" // the user pressed Esc
 )
 
-// Issue #60: has unused parts
-
 // Status is one status file's contents.
 type Status struct {
 	SessionID      string    `json:"sessionId"`
 	State          State     `json:"state"`
 	Event          string    `json:"event"`              // the hook event that set State
 	PromptID       string    `json:"promptId,omitempty"` // which of the user's prompts Event belongs to
-	Detail         string    `json:"detail,omitempty"`   // e.g. what permission is being asked for
 	Cwd            string    `json:"cwd"`
 	TranscriptPath string    `json:"transcriptPath"`
 	ClaudePID      uint32    `json:"claudePid,omitempty"` // the session's claude.exe, or in WSL the wsl.exe it runs under
@@ -112,11 +110,8 @@ func Path(dir, id string) string {
 	return filepath.Join(dir, id+".json")
 }
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// Write saves s as its session's status file, atomically: it writes a temp
-// file in the same folder, then renames it over the old file, so a reader
-// never sees a half-written file.
+// Write saves s as its session's status file, all at once, so a reader never
+// sees a half-written file.
 func Write(dir string, s Status) error {
 	if !ValidID(s.SessionID) {
 		return fmt.Errorf("invalid session id %q", s.SessionID)
@@ -125,46 +120,7 @@ func Write(dir string, s Status) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, s.SessionID+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.Write(data)
-	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	err = retry(changeRetry, func() error { return os.Rename(tmp.Name(), Path(dir, s.SessionID)) })
-	if err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return nil
-}
-
-// On Windows a file can't be replaced, deleted or sometimes even opened while
-// another program is using it. The tray, other hooks and virus scanners only
-// do so for a moment, so Blip tries again for this long.
-const (
-	changeRetry = 500 * time.Millisecond
-	readRetry   = 20 * time.Millisecond // short: the other sessions' dots wait for it
-)
-
-// retry runs op until it works or limit has passed, waiting a little longer
-// each time. A missing file is an answer, not a reason to try again.
-func retry(limit time.Duration, op func() error) error {
-	end := time.Now().Add(limit)
-	for wait := time.Millisecond; ; wait = min(wait*2, 16*time.Millisecond) {
-		err := op()
-		if err == nil || errors.Is(err, os.ErrNotExist) || time.Now().After(end) {
-			return err
-		}
-		time.Sleep(wait)
-	}
+	return atomicfile.Write(Path(dir, s.SessionID), data)
 }
 
 // Remove deletes a session's status file. A file that's already gone is fine.
@@ -172,18 +128,22 @@ func Remove(dir, id string) error {
 	if !ValidID(id) {
 		return fmt.Errorf("invalid session id %q", id)
 	}
-	err := retry(changeRetry, func() error { return os.Remove(Path(dir, id)) })
+	err := atomicfile.Retry(atomicfile.RetryFor, func() error { return os.Remove(Path(dir, id)) })
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
 }
 
+// readRetry is how long to keep trying to open a file that's just being
+// replaced. It's short, since the other sessions' dots wait for it.
+const readRetry = 20 * time.Millisecond
+
 // Read loads one session's status file.
 func Read(dir, id string) (Status, error) {
 	var s Status
 	var data []byte
-	err := retry(readRetry, func() (err error) {
+	err := atomicfile.Retry(readRetry, func() (err error) {
 		data, err = os.ReadFile(Path(dir, id))
 		return err
 	})

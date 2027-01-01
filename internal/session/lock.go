@@ -11,7 +11,8 @@ import (
 // Lock makes this program the only one changing a session's status file until
 // unlock is called, so reading the file, comparing and writing it is one step.
 // It waits up to wait for whoever holds the lock. If a holder crashes, Windows
-// frees the lock. The tray never takes it: it only reads.
+// frees the lock. The tray never takes it: it only reads the files, and deletes
+// those of sessions that have gone (see Prune).
 //
 // Windows ties the lock to a thread, so call unlock from the goroutine that
 // called Lock.

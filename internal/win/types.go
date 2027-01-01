@@ -1,5 +1,6 @@
-// Package win declares the Windows API functions, structs and constants that
-// golang.org/x/sys/windows doesn't provide.
+// Package win declares the functions in Windows' own DLLs, and their structs and
+// constants, that golang.org/x/sys/windows doesn't provide. They're calls to
+// Windows on this PC, not network requests.
 //
 // Every raw call into a Windows DLL stays inside this package. Callers get
 // small typed Go functions that return a Go error instead.
@@ -10,8 +11,6 @@ import (
 
 	"golang.org/x/sys/windows"
 )
-
-// Issue #60: has unused parts
 
 // Window messages.
 const (
@@ -26,7 +25,6 @@ const (
 	WM_DISPLAYCHANGE = 0x007E
 	WM_ERASEBKGND    = 0x0014
 	WM_CONTEXTMENU   = 0x007B
-	WM_COMMAND       = 0x0111
 	WM_TIMER         = 0x0113
 	WM_APP           = 0x8000
 
@@ -70,11 +68,9 @@ const (
 	NIN_SELECT = 0x0400
 	// NIN_KEYSELECT is sent when the icon is chosen with the keyboard.
 	NIN_KEYSELECT = 0x0401
-	// NIN_POPUPOPEN and NIN_POPUPCLOSE say when to show and hide the icon's own
-	// popup. They're sent only if the icon doesn't ask for the standard hover
-	// text (NIF_SHOWTIP).
-	NIN_POPUPOPEN  = 0x0406
-	NIN_POPUPCLOSE = 0x0407
+	// NIN_POPUPOPEN says when to show the icon's own popup. It's sent only if the
+	// icon doesn't ask for the standard hover text (NIF_SHOWTIP).
+	NIN_POPUPOPEN = 0x0406
 )
 
 // Menu flags.

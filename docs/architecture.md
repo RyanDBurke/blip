@@ -47,7 +47,7 @@ blip/
 │   └── blip-tray/       tray program (GUI subsystem)
 ├── internal/            all real code; can't be imported by other modules
 │   ├── hook/            parse a hook event, write the status file, start the tray
-│   ├── session/         status file format, atomic reads and writes
+│   ├── session/         the status files: their format, reading and writing them
 │   ├── transcript/      titles from Claude Code history files
 │   ├── overview/        sessions → which tray icon shows which (Layout), each icon's state + plain hover text; watches the sessions folder
 │   ├── tray/            hidden window, message loop, tray icons, the session list and the menu, timers
@@ -55,9 +55,10 @@ blip/
 │   ├── focus/           find and focus the right terminal window, and its Windows Terminal tab
 │   ├── setup/           install and uninstall: the programs, settings.json hooks on Windows and in WSL (wsl.go), Installed apps
 │   ├── prefs/           the tray's preferences in the registry: Blip's own settings, pinning, Start with Windows; Windows' light or dark
+│   ├── atomicfile/      replace a file whole, trying again while another program has it open
 │   ├── home/            find Blip's folder, %LOCALAPPDATA%\Blip
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
-│   └── win/             Windows API declarations missing from x/sys/windows
+│   └── win/             Windows system calls that x/sys/windows doesn't have
 ├── assets/              package assets: embeds icons/dot/ for any package to use
 │   ├── icons/dot/       the tray's and the menu's dots, a folder per size (see Making the art)
 │   ├── icons/16/        blip-outline.png: a small outlined Blip, for the program icon
@@ -87,17 +88,17 @@ cmd/blip-tray  → tray, overview, session, win, logfile, prefs
 tools/appicon  → art
 tray           → art, win, overview, focus, prefs, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art, logfile
-hook           → session, win, logfile
+hook           → session, prefs, logfile
 art            → assets, win
 focus          → session, win, logfile
-setup          → prefs
-setup, transcript, session → win (as needed); setup and prefs also use `x/sys/windows/registry`
-setup, session, logfile → home
+session        → atomicfile, home
+setup          → prefs, atomicfile, win, home
+logfile        → home
 ```
 
-- `win`, `assets`, `home` and `prefs` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
+- `win`, `assets`, `home`, `prefs`, `atomicfile` and `transcript` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
 - `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
-- **The tray must never import `setup`** (#53), which edits `settings.json` and deletes folders. What both need, such as the tray's lock name, is in `prefs`.
+- **The tray must never import `setup`** (#53), which edits `settings.json` and deletes folders. What both need is in `prefs`, such as the tray's lock name and window class, each defined only there (#60).
 - No import cycles (Go refuses to build them anyway).
 
 ## Dependencies
@@ -109,9 +110,9 @@ setup, session, logfile → home
   - **`honnef.co/go/tools/cmd/staticcheck`** (v0.8.2): catches bugs and dead code that `go vet` misses. Its own dependencies appear in `go.mod` as `// indirect`.
   - **`golang.org/x/vuln/cmd/govulncheck`** (v1.11.0, from the Go team): finds known vulnerabilities in the code Blip calls, Go's standard library included. Its dependencies are listed the same way.
 
-## Windows API calls
+## Windows system calls
 
-"Windows API" here means functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32, ole32, oleaut32, shcore) and UI Automation, a COM API in UIAutomationCore.dll. They are local calls; **Blip makes no network calls at all.**
+These are calls to functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32, ole32, oleaut32, shcore) and UI Automation, a COM API in UIAutomationCore.dll. They stay on this PC; **Blip makes no network calls at all.**
 
 - Use `golang.org/x/sys/windows` when it already has the function or constant.
 - Otherwise declare it in `internal/win`, loading DLLs with `windows.NewLazySystemDLL` (System32 only, never the current folder).
@@ -139,7 +140,8 @@ setup, session, logfile → home
   - **Its look** (#143): no headings, roomy rows, and each status in the color of its dot. The dots' own colors are too faint for text (yellow on light is 1.5:1), so `colors` in `list.go` has a shade of each for dark and light, all at least 4.5:1, highlighted or not (a test checks). A grayed row's status is gray too. The words alone say the status, so it doesn't depend on color.
   - **The highlight is a picture** (`roundedBox`, drawn with `Canvas.Picture`), since GDI's `RoundRect` has jagged corners. GDI+ draws smooth ones, but would need starting up and shutting down for this one shape.
   - **The rows are a standard list box** that Blip draws (`LBS_OWNERDRAWVARIABLE` with `LBS_HASSTRINGS`), so screen readers can read them and the arrow keys work. Drawing them in Blip's own window would need a hand-written UI Automation provider.
-  - **Hovering never takes the focus.** The icons are added without `NIF_SHOWTIP`, so Windows sends `NIN_POPUPOPEN` and `NIN_POPUPCLOSE` instead of showing its hover text. The second is ignored for the mouse, which may be on its way to the list: a 100 ms timer closes the list once the mouse has been away from the icon, the list and the gap between them for 300 ms.
+  - **Hovering never takes the focus.** The icons are added without `NIF_SHOWTIP`, so Windows sends `NIN_POPUPOPEN` and `NIN_POPUPCLOSE` instead of showing its hover text. The second is ignored, since the mouse may be on its way to the list: a 100 ms timer closes the list once the mouse has been away from the icon, the list and the gap between them for 300 ms.
+  - **Reaching an icon with the keyboard opens nothing** on Windows 11 (#60), only Enter does.
   - **Clicking, or Enter on the icon, gives it the focus.** It closes with Esc, or when it loses the focus. A click on its own icon takes the focus first and only then arrives, so that click is ignored (`closedByClick`), or it would open the list again. If Windows refuses it the focus, the hovering rules apply.
   - **Rows keep their places while it's open**, each tied to its session ID, so a click opens the session the user aimed at. Only their text, dot and graying change. A session that closes stays, grayed, as **Closed**, and a new one shows the next time. The size is fixed too, with room for the widest status.
   - **If its window can't be made**, Windows' hover text (`overview.Tip`, 127 characters) and a plain Windows menu (`windowsMenu`, with only the sessions and **Exit**) are used instead. That text is always set, since the icon's name for screen readers comes from it (see below).
@@ -167,7 +169,7 @@ setup, session, logfile → home
 - The tray re-adds its icons on the `TaskbarCreated` broadcast (Explorer restarted). If adding one fails (say, the taskbar isn't ready at sign-in), the next refresh, at most a second later, tries again.
 - **Picking a picture** (`art.Dot`): the ready-made PNGs come in the sizes Windows asks for at its usual display scalings, 100% to 500%. A custom scaling can ask for any size from 16 to 80 px, and gets the nearest (the bigger, if halfway); Windows then scales it. So a picture's own size, not the size asked for, is what goes to `win.CreateIconFromBGRA`.
 - Tray icons are 32-bit with **straight (not premultiplied) alpha**, built from BGRA bytes by `win.CreateIconFromBGRA`.
-- Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray` (`prefs.TrayMutex`; `internal/hook` has its own copy of the name). Uninstall holds it too, to keep a tray from starting. `blip-tray --quit` finds the running copy by its window class (`BlipTrayWindow`) and sends it `WM_CLOSE`.
+- Only one `blip-tray` runs per Windows session, enforced by the named mutex `Local\Blip.Tray` (`prefs.TrayMutex`). Uninstall holds it too, to keep a tray from starting. `blip-tray --quit` finds the running copy by its window class (`prefs.TrayClass`) and sends it `WM_CLOSE`.
 
 ## The two programs
 
@@ -194,7 +196,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 ## Files and data
 
 - Status files are JSON, one per session, in `%LOCALAPPDATA%\Blip\sessions\`.
-- **Write atomically:** write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
+- **Write atomically** (`atomicfile.Write`): write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
 - **The newest event wins** (#40): Claude Code runs hooks at the same time and sends no timestamp, so events are ordered by when their `blip.exe` started (`updated` in the status file). An older one that finishes later changes nothing except the open prompts and which window the dot goes with (next two points). A saved time in the future is ignored, since the clock must have been changed.
 - **The dot goes with the window last used** (#88). A resumed session keeps its ID but has a new `claude.exe`, and the old one may still be running, in a hidden terminal say. So `SessionStart` and `UserPromptSubmit` tie the session to the `claude.exe` that sent them (`tie` in `internal/hook/hook.go`): `claudePid` and `claudeStarted` in the status file, which clicking the dot and the clean-up go by. No other event moves it, and a `SessionEnd` from another `claude.exe` is ignored, so closing the old window leaves the dot alone. In WSL, closing a window sends its `SessionEnd` when its `wsl.exe` has already gone, so it can't say which window it was: it's ignored while the session's own `wsl.exe` is running, and if that was only just closing, the clean-up removes the session within 5 s. `claudeAt` is when the event that last tied it started: an older one that finishes later doesn't move it back, but one overtaken only by other events still counts.
   - **Known limits:** a background subagent reporting back sends `UserPromptSubmit` too, so one in the old window moves the dot there until the next prompt in the new one. Tool events from the old window still change the dot's state. Closing the window the dot is tied to removes it even if the session is open in another; it comes back at the next event there.
@@ -216,7 +218,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Background agents keep the dot yellow** (#34): when Claude stops, `background_tasks` (Claude Code 2.1.145 or later; missing means none) lists what's still running. A subagent or workflow means yellow, since it reports back and Claude carries on, which ends in another `Stop`. A shell may run forever, so it doesn't count; nor do monitors and teammates, until #105 decides. Blip doesn't use `SubagentStop`: it lists the subagent that's finishing as still running.
 - **Compacting isn't a new session** (#34): it sends a `SessionStart` with `source` `compact`, maybe in the middle of a task, which is ignored.
 - **A blank chat in the VS Code extension's panel gets no dot until its first prompt** (#102). The extension starts a `claude.exe` as soon as the panel opens, before the user types or picks a recent chat, and picking one starts a second and leaves the blank one running until the panel closes. `/clear` in the panel leaves a blank chat too, so its dot goes until the next prompt. So `blip hook` ignores a `SessionStart` with `source` `startup` or `clear` when `CLAUDE_CODE_ENTRYPOINT` is `claude-vscode` (seen in extension 2.1.353). Resumed chats, and new or cleared sessions in any terminal, VS Code's included, get their dot at once. The same goes for `claude-desktop`, the Claude desktop app (#131), which may start a chat's `claude.exe` before its first prompt.
-- **Try again when a file is in use:** Windows won't replace or delete a file while another program reads it, or always open one that's being replaced. Hooks retry for up to 500 ms, reads for about 20 ms (the other sessions' dots wait for them).
+- **Try again when a file is in use:** Windows won't replace or delete a file while another program reads it, or always open one that's being replaced. `internal/atomicfile` retries for up to 500 ms, for status files and `settings.json` alike (#60). Reading a status file retries for about 20 ms, since the other sessions' dots wait for it.
 - Treat unreadable or partial files as "skip for now", never as a crash.
 - **A status file not named after the session ID inside it is ignored** (#41), such as a copy someone made. It would show the session twice, and files are deleted by session ID, so cleaning up an old copy would delete the live session's file.
 - **Titles and folder names come from outside**, so `overview.Reader` makes each a single line without control characters before anything shows it.
@@ -230,6 +232,30 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
   - **Accept exactly what Claude Code accepts:** one JSON object, then only whitespace. Text after it, comments or trailing commas make Claude Code ignore the whole file, so Blip refuses to change it rather than drop the extra text. A UTF-8 byte order mark is fine (Claude Code accepts it) and is written back.
   - **Write through a symbolic link** to the file it points to, so the link stays (dotfiles repos). A hard link loses its other names: the atomic rename makes a new file (#96).
   - **Backups never overwrite each other:** `settings.json.blip-<date>-<time>.bak`, or `-2.bak`, `-3.bak`… if install and uninstall run in the same second (`writeBackup`).
+
+### What Blip reads and stores
+
+Everything stays on this PC. Update this list when a change adds to it.
+
+**Stored by Blip:**
+
+| Where | What |
+|---|---|
+| `%LOCALAPPDATA%\Blip\sessions\` | One file per open session: its ID, state, last event and prompt ID; the project folder; the history file's path; the process ID and start time of its `claude.exe` (or `wsl.exe`); the WSL distro; the Claude desktop app's ID for it; the open prompts, each with its agent, its tool and a hash of the tool's input; when things happened; and whether the tray failed to start |
+| `%LOCALAPPDATA%\Blip\` | The programs, and `blip.log` and `blip.log.1`: errors only, which can include file paths and session IDs |
+| Registry, under `HKCU` | Blip's settings (`Software\Blip`), Start with Windows, each icon's place on the taskbar, and the Installed apps entry |
+| Claude Code's `settings.json`, on Windows and in WSL | Blip's hooks. Before changing a file, Blip saves a backup of all of it beside it, which stays after uninstall |
+| `%TEMP%` | `blip-uninstall.log` after a failed uninstall, and for a moment the `blip.exe` that's uninstalling itself |
+
+**Only read:**
+
+| What | What Blip uses |
+|---|---|
+| Hook events from Claude Code | The fields in `hook.Event`. A tool's input is hashed and not kept, its output is dropped, and a notification's text is only searched for the word "permission" |
+| Claude Code's history files | The sessions' titles, kept in memory. Each file is read whole once, then only what's added |
+| Claude Code's `sessions\<pid>.json` | The session's ID and status, when that changed, and when the user last sent a prompt |
+| Claude Code's version and environment | `claude --version` and `CLAUDE_CONFIG_DIR` when installing; `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_HOST_SESSION_ID` in a hook |
+| Windows | Processes' names, parents and start times; windows, and the console's title and Windows Terminal's tab names when a session is clicked; light or dark, the accent color, display scaling and whether a screen reader is running; the list of WSL distros; where the user's folders are |
 
 ### Installing
 

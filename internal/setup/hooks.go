@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/RyanDBurke/blip/internal/atomicfile"
 )
 
 // Hook is one of Blip's entries in Claude Code's settings.json.
@@ -23,14 +25,13 @@ type Hook struct {
 	Async   bool   // Claude Code carries on without waiting for it
 }
 
-// Issue #60: this comment is out of date
-
-// Hooks are the events Blip listens to. Notification has
-// no matcher: `blip hook` itself ignores idle reminders. PermissionRequest
-// makes "needs you" show as soon as a permission prompt appears. PostToolBatch
-// clears prompts that were denied. A turn ends with one of Stop, StopFailure
-// (an API error) and Interrupt (Esc). Interrupt needs Claude Code MinClaude;
-// older versions warn about it at every start.
+// Hooks are the events Blip listens to. PreToolUse (a question or a plan) and
+// PermissionRequest make "needs you" show as soon as Claude asks. PostToolUse and
+// PostToolUseFailure clear it once the tool has finished, and PostToolBatch
+// clears prompts that were denied. Notification has no matcher: `blip hook`
+// itself ignores idle reminders. A turn ends with one of Stop, StopFailure (an
+// API error) and Interrupt (Esc). Interrupt needs Claude Code MinClaude; older
+// versions warn about it at every start.
 //
 // UserPromptSubmit is async because Claude Code otherwise starts the turn only
 // once the hook has finished, and sends nothing if Esc is pressed before that.
@@ -314,12 +315,9 @@ func writeBackup(settings string, now time.Time, data []byte) (string, error) {
 	return "", fmt.Errorf("%s.bak and 99 more backups like it already exist", base)
 }
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// WriteSettings replaces the settings file atomically: a temp file in the
-// same folder, renamed over the old one. If the file is a symbolic link, the
-// file it points to is replaced and the link stays. (A hard link loses its
-// other names: #96.)
+// WriteSettings replaces the settings file all at once. If it's a symbolic
+// link, the file it points to is replaced and the link stays. (A hard link loses
+// its other names: #96.)
 func WriteSettings(path string, data []byte) error {
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
 		target, err := filepath.EvalSymlinks(path)
@@ -328,24 +326,7 @@ func WriteSettings(path string, data []byte) error {
 		}
 		path = target
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "settings.json.*.tmp")
-	if err != nil {
-		return err
-	}
-	_, werr := tmp.Write(data)
-	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, data)
 }
 
 // format writes JSON the way Claude Code does: two-space indents, a newline
