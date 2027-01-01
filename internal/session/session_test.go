@@ -121,7 +121,8 @@ func TestReadAllSkipsBadFiles(t *testing.T) {
 		"wrong-shape.json": `["a","b"]`,
 		"no-id.json":       `{"state":"working"}`,
 		"bad-id.json":      `{"sessionId":"..\\evil","state":"working"}`,
-		"good.abc123.tmp":  `{"sessionId":"good","state":"working"}`,
+		"good.json.1.tmp":  `{"sessionId":"good","state":"working"}`,
+		"good.abc123.tmp":  `{"sessionId":"good","state":"working"}`, // from older versions
 		"notes.txt":        "hello",
 	}
 	for name, content := range bad {

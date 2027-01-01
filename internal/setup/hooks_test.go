@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const cmd = "C:/Users/someone/AppData/Local/Blip/blip.exe"
@@ -378,5 +381,19 @@ func TestUpdateFrom061(t *testing.T) {
 	}
 	if back, want := mustRemove(t, updated), mustNormalize(t, userSettings); back != want {
 		t.Errorf("uninstall didn't restore the settings:\n%s", back)
+	}
+}
+
+// Another program, such as an editor or a virus scanner, may have the file open
+// for a moment.
+func TestWriteSettingsInUse(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	writeFile(t, path, "old")
+	time.AfterFunc(100*time.Millisecond, hold(t, path, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE))
+	if err := WriteSettings(path, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); got != "new" {
+		t.Errorf("the file has %q, want %q", got, "new")
 	}
 }

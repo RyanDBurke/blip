@@ -47,7 +47,7 @@ blip/
 │   └── blip-tray/       tray program (GUI subsystem)
 ├── internal/            all real code; can't be imported by other modules
 │   ├── hook/            parse a hook event, write the status file, start the tray
-│   ├── session/         status file format, atomic reads and writes
+│   ├── session/         the status files: their format, reading and writing them
 │   ├── transcript/      titles from Claude Code history files
 │   ├── overview/        sessions → which tray icon shows which (Layout), each icon's state + plain hover text; watches the sessions folder
 │   ├── tray/            hidden window, message loop, tray icons, the session list and the menu, timers
@@ -55,6 +55,7 @@ blip/
 │   ├── focus/           find and focus the right terminal window, and its Windows Terminal tab
 │   ├── setup/           install and uninstall: the programs, settings.json hooks on Windows and in WSL (wsl.go), Installed apps
 │   ├── prefs/           the tray's preferences in the registry: Blip's own settings, pinning, Start with Windows; Windows' light or dark
+│   ├── atomicfile/      replace a file whole, trying again while another program has it open
 │   ├── home/            find Blip's folder, %LOCALAPPDATA%\Blip
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
 │   └── win/             Windows API declarations missing from x/sys/windows
@@ -87,15 +88,15 @@ cmd/blip-tray  → tray, overview, session, win, logfile, prefs
 tools/appicon  → art
 tray           → art, win, overview, focus, prefs, logfile; gets its sessions through the `tray.Source` interface, which `overview.Reader` satisfies
 overview       → session, transcript, art, logfile
-hook           → session, win, logfile
+hook           → session, logfile
 art            → assets, win
 focus          → session, win, logfile
-setup          → prefs
-setup, transcript, session → win (as needed); setup and prefs also use `x/sys/windows/registry`
-setup, session, logfile → home
+session        → atomicfile, home
+setup          → prefs, atomicfile, win, home
+logfile        → home
 ```
 
-- `win`, `assets`, `home` and `prefs` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
+- `win`, `assets`, `home`, `prefs`, `atomicfile` and `transcript` import nothing from this module; `logfile` imports only `home`. They're the bottom layer, which keeps import cycles out and `blip hook` fast.
 - `hook` must stay small and must **never** import `tray`, `art` or `focus`: it runs on every Claude Code tool call and has to start fast.
 - **The tray must never import `setup`** (#53), which edits `settings.json` and deletes folders. What both need, such as the tray's lock name, is in `prefs`.
 - No import cycles (Go refuses to build them anyway).
@@ -194,7 +195,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 ## Files and data
 
 - Status files are JSON, one per session, in `%LOCALAPPDATA%\Blip\sessions\`.
-- **Write atomically:** write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
+- **Write atomically** (`atomicfile.Write`): write to a temp file in the same folder, then rename over the target. Readers never see a half-written file.
 - **The newest event wins** (#40): Claude Code runs hooks at the same time and sends no timestamp, so events are ordered by when their `blip.exe` started (`updated` in the status file). An older one that finishes later changes nothing except the open prompts and which window the dot goes with (next two points). A saved time in the future is ignored, since the clock must have been changed.
 - **The dot goes with the window last used** (#88). A resumed session keeps its ID but has a new `claude.exe`, and the old one may still be running, in a hidden terminal say. So `SessionStart` and `UserPromptSubmit` tie the session to the `claude.exe` that sent them (`tie` in `internal/hook/hook.go`): `claudePid` and `claudeStarted` in the status file, which clicking the dot and the clean-up go by. No other event moves it, and a `SessionEnd` from another `claude.exe` is ignored, so closing the old window leaves the dot alone. In WSL, closing a window sends its `SessionEnd` when its `wsl.exe` has already gone, so it can't say which window it was: it's ignored while the session's own `wsl.exe` is running, and if that was only just closing, the clean-up removes the session within 5 s. `claudeAt` is when the event that last tied it started: an older one that finishes later doesn't move it back, but one overtaken only by other events still counts.
   - **Known limits:** a background subagent reporting back sends `UserPromptSubmit` too, so one in the old window moves the dot there until the next prompt in the new one. Tool events from the old window still change the dot's state. Closing the window the dot is tied to removes it even if the session is open in another; it comes back at the next event there.
@@ -216,7 +217,7 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
 - **Background agents keep the dot yellow** (#34): when Claude stops, `background_tasks` (Claude Code 2.1.145 or later; missing means none) lists what's still running. A subagent or workflow means yellow, since it reports back and Claude carries on, which ends in another `Stop`. A shell may run forever, so it doesn't count; nor do monitors and teammates, until #105 decides. Blip doesn't use `SubagentStop`: it lists the subagent that's finishing as still running.
 - **Compacting isn't a new session** (#34): it sends a `SessionStart` with `source` `compact`, maybe in the middle of a task, which is ignored.
 - **A blank chat in the VS Code extension's panel gets no dot until its first prompt** (#102). The extension starts a `claude.exe` as soon as the panel opens, before the user types or picks a recent chat, and picking one starts a second and leaves the blank one running until the panel closes. `/clear` in the panel leaves a blank chat too, so its dot goes until the next prompt. So `blip hook` ignores a `SessionStart` with `source` `startup` or `clear` when `CLAUDE_CODE_ENTRYPOINT` is `claude-vscode` (seen in extension 2.1.353). Resumed chats, and new or cleared sessions in any terminal, VS Code's included, get their dot at once. The same goes for `claude-desktop`, the Claude desktop app (#131), which may start a chat's `claude.exe` before its first prompt.
-- **Try again when a file is in use:** Windows won't replace or delete a file while another program reads it, or always open one that's being replaced. Hooks retry for up to 500 ms, reads for about 20 ms (the other sessions' dots wait for them).
+- **Try again when a file is in use:** Windows won't replace or delete a file while another program reads it, or always open one that's being replaced. `internal/atomicfile` retries for up to 500 ms, for status files and `settings.json` alike (#60). Reading a status file retries for about 20 ms, since the other sessions' dots wait for it.
 - Treat unreadable or partial files as "skip for now", never as a crash.
 - **A status file not named after the session ID inside it is ignored** (#41), such as a copy someone made. It would show the session twice, and files are deleted by session ID, so cleaning up an old copy would delete the live session's file.
 - **Titles and folder names come from outside**, so `overview.Reader` makes each a single line without control characters before anything shows it.
