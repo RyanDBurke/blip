@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"regexp"
 	"syscall"
@@ -57,19 +56,19 @@ func olderVersion(a, b string) bool {
 	return false
 }
 
-// checkClaude prints a note if Claude Code is too old for Blip, or if its
+// checkClaude reports it if Claude Code is too old for Blip, or if its
 // version can't be found. It never stops the install: Claude Code usually
 // updates itself, and the hooks work once it has.
-func (o Options) checkClaude(w io.Writer) {
+func (o Options) checkClaude(report reporter) {
 	if o.ClaudeVersion == nil {
 		return
 	}
 	version, err := o.ClaudeVersion()
 	switch {
 	case err != nil:
-		fmt.Fprintf(w, "Note: Blip needs Claude Code %s or later, and couldn't check which version you have.\n\n", MinClaude)
+		report.printf("Note: Blip needs Claude Code %s or later, and couldn't check which version you have.\n\n", MinClaude)
 	case olderVersion(version, MinClaude):
-		fmt.Fprintf(w, "Note: you have Claude Code %s, and Blip needs %s or later. Until you update it (run: claude update),\n"+
+		report.printf("Note: you have Claude Code %s, and Blip needs %s or later. Until you update it (run: claude update),\n"+
 			"Claude Code shows a settings warning when it starts, and Blip can't tell when you press Esc.\n\n", version, MinClaude)
 	}
 }

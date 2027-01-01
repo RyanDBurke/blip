@@ -144,7 +144,7 @@ func runSetup(cmd string, args []string) int {
 			ClaudeVersion: setup.ClaudeVersion,
 			WSL:           setup.SystemWSL(),
 
-			System: true,
+			System: setup.ThisPC(),
 		})
 	} else if cmd == "uninstall" {
 		err = setup.UninstallFailed(version, time.Now(), err)

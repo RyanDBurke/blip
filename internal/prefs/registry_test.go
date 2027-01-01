@@ -1,4 +1,4 @@
-package setup
+package prefs
 
 import (
 	"os"
@@ -15,7 +15,7 @@ func TestExpandKnownFolder(t *testing.T) {
 		{`{unclosed\x.exe`, `{unclosed\x.exe`},
 	}
 	for _, tt := range tests {
-		if got := expandKnownFolder(tt.in); !samePath(got, tt.want) {
+		if got := expandKnownFolder(tt.in); !SamePath(got, tt.want) {
 			t.Errorf("expandKnownFolder(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
@@ -32,10 +32,10 @@ func TestPinnedName(t *testing.T) {
 }
 
 func TestSamePath(t *testing.T) {
-	if !samePath(`C:\Users\A\Blip\blip-tray.exe`, `c:\users\a\blip\BLIP-TRAY.EXE`) {
+	if !SamePath(`C:\Users\A\Blip\blip-tray.exe`, `c:\users\a\blip\BLIP-TRAY.EXE`) {
 		t.Error("case should be ignored")
 	}
-	if samePath("", "") {
+	if SamePath("", "") {
 		t.Error("empty paths never match")
 	}
 }

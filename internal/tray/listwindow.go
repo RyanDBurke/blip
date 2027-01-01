@@ -11,7 +11,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -442,7 +442,7 @@ func (t *Tray) moveAcross(by int) {
 	}
 	switch r := l.rows[i]; r.kind {
 	case blinkRow:
-		l.highlight(i, max(1, min(len(setup.Colors), r.part+by)))
+		l.highlight(i, max(1, min(len(prefs.Colors), r.part+by)))
 	case zoomRow:
 		l.highlight(i, 0)
 		t.changeZoom(by)

@@ -10,7 +10,7 @@ import (
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/overview"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -30,7 +30,7 @@ func newTestTray(t *testing.T) testTray {
 	blip := testTray{
 		desk: &fakeDesktop{icons: map[uint32]win.NOTIFYICONDATAW{}, names: map[uint32]string{}, dpi: 96},
 		prefs: &fakePreferences{perSession: true, zoom: 100,
-			blink: map[setup.Color]bool{setup.Red: true, setup.Yellow: true}},
+			blink: map[prefs.Color]bool{prefs.Red: true, prefs.Yellow: true}},
 		opened: &[]string{},
 	}
 	blip.Tray = New(nil)
@@ -173,7 +173,7 @@ func (d *fakeDesktop) tip(id uint32) string {
 // fakePreferences keeps the settings in memory.
 type fakePreferences struct {
 	perSession, startup bool
-	blink               map[setup.Color]bool
+	blink               map[prefs.Color]bool
 	zoom                int
 	lightBar            bool
 	broken              bool // nothing can be saved
@@ -192,8 +192,8 @@ func (p *fakePreferences) IconPerSession() bool { return p.perSession }
 func (p *fakePreferences) SetIconPerSession(on bool) error {
 	return p.save(func() { p.perSession = on })
 }
-func (p *fakePreferences) Blinks(c setup.Color) bool { return p.blink[c] }
-func (p *fakePreferences) SetBlinks(c setup.Color, on bool) error {
+func (p *fakePreferences) Blinks(c prefs.Color) bool { return p.blink[c] }
+func (p *fakePreferences) SetBlinks(c prefs.Color, on bool) error {
 	return p.save(func() { p.blink[c] = on })
 }
 func (p *fakePreferences) Zoom() int                     { return p.zoom }

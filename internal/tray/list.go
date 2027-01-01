@@ -9,7 +9,7 @@ import (
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/overview"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -72,7 +72,7 @@ func (r listRow) text() string {
 		if r.part == 0 {
 			return r.title
 		}
-		return r.title + ", " + blinkLabels[setup.Colors[r.part-1]] + onOff(r.blink[r.part-1])
+		return r.title + ", " + blinkLabels[prefs.Colors[r.part-1]] + onOff(r.blink[r.part-1])
 	case zoomRow:
 		return fmt.Sprintf("%s, %d%%, Left and Right change it", r.title, r.zoom.now)
 	}

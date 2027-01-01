@@ -19,6 +19,7 @@ func testOptions(t *testing.T, answer string) (Options, *strings.Builder) {
 		In:       strings.NewReader(answer),
 		Out:      out,
 		Now:      time.Date(2026, 12, 16, 3, 4, 5, 0, time.UTC),
+		System:   &fakeSystem{root: dir},
 	}, out
 }
 

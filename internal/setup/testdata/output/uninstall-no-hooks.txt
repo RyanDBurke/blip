@@ -1,0 +1,11 @@
+Blip will:
+  - leave <dir>\.claude\settings.json alone: it has no Blip hooks
+  - stop Blip starting with Windows
+  - remove its saved settings (HKCU\Software\Blip)
+  - remove Blip from Settings → Apps → Installed apps
+  - close Blip in the tray
+  - delete its folder, <dir>\Blip, with everything in it
+    (its programs, session status files and log)
+
+Uninstall Blip? [y/N] Done. Open Claude Code sessions stop reporting to Blip right away.
+Deleted <dir>\Blip.

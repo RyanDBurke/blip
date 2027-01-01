@@ -5,18 +5,18 @@ import (
 	"testing"
 
 	"github.com/RyanDBurke/blip/internal/art"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 )
 
 func TestBlinkFrames(t *testing.T) {
-	defaults := map[setup.Color]bool{setup.Red: true, setup.Yellow: true}
+	defaults := map[prefs.Color]bool{prefs.Red: true, prefs.Yellow: true}
 	one := func(s art.State) art.Dots { return art.Dots{Front: s} }
 	two := func(front, back art.State) art.Dots { return art.Dots{Front: front, Two: true, Back: back} }
 	bright := frame{}
 	tests := []struct {
 		name  string
 		dots  art.Dots
-		blink map[setup.Color]bool
+		blink map[prefs.Color]bool
 		want  []frame
 	}{
 		{"one dot that blinks", one(art.Working), defaults, []frame{bright, {frontDim: true}}},
@@ -27,7 +27,7 @@ func TestBlinkFrames(t *testing.T) {
 		{"both blink", two(art.Working, art.Needs), defaults, []frame{bright, {frontDim: true, backDim: true}}},
 		{"neither blinks", two(art.Done, art.Sleeping), defaults, []frame{bright}},
 		{"both turned off", two(art.Working, art.Needs), nil, []frame{bright}},
-		{"green turned on", two(art.Done, art.Working), map[setup.Color]bool{setup.Green: true}, []frame{bright, {frontDim: true}}},
+		{"green turned on", two(art.Done, art.Working), map[prefs.Color]bool{prefs.Green: true}, []frame{bright, {frontDim: true}}},
 	}
 	for _, tt := range tests {
 		if got := blinkFrames(tt.dots, tt.blink); !slices.Equal(got, tt.want) {
@@ -53,7 +53,7 @@ func TestBlinkFramesHavePictures(t *testing.T) {
 		}
 	}
 	for n := range 8 { // every combination of the three settings
-		blink := map[setup.Color]bool{setup.Red: n&1 != 0, setup.Yellow: n&2 != 0, setup.Green: n&4 != 0}
+		blink := map[prefs.Color]bool{prefs.Red: n&1 != 0, prefs.Yellow: n&2 != 0, prefs.Green: n&4 != 0}
 		blinks := func(s art.State) bool {
 			c, colored := dotColor(s)
 			return colored && blink[c]

@@ -1,0 +1,29 @@
+Blip will add hooks to Claude Code's settings, so it can see your sessions.
+
+  Settings file:  <dir>\.claude\settings.json
+  Backup first:   <dir>\.claude\settings.json.blip-20261216-030405.bak
+  Each hook runs: <dir>/Blip/blip.exe hook
+  Hooks added:
+    SessionStart
+    UserPromptSubmit
+    PreToolUse         only for AskUserQuestion, ExitPlanMode
+    PermissionRequest
+    Notification
+    PostToolUse
+    PostToolUseFailure
+    PostToolBatch
+    Stop
+    StopFailure
+    Interrupt
+    SessionEnd
+  The rest of the file keeps its settings, but is re-indented (2 spaces).
+
+  Blip's programs: <dir>\Blip
+  Status files:    <dir>\Blip\sessions
+  Listed in:       Settings → Apps → Installed apps (uninstall from there)
+
+Install Blip? [y/N] <dir>\.claude\settings.json changed while you were answering; Blip's hooks were added to the new version.
+Done. The hooks work right away, in sessions that are already open too.
+Blip appears in the tray at your next prompt.
+Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.
+To undo: <dir>\Blip\blip.exe uninstall

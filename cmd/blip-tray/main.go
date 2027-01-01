@@ -18,16 +18,14 @@ import (
 
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/session"
-	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/tray"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
 // version is set at build time by build.ps1 (-ldflags -X main.version=...).
 var version = "dev"
-
-// Issue #53: about 100 lines doing several jobs; split it up
 
 func main() {
 	logfile.Prefix = "blip-tray " + version
@@ -79,7 +77,7 @@ func main() {
 // takeTurn takes the single-instance lock and returns it, or returns 0 if
 // another copy holds it.
 func takeTurn() windows.Handle {
-	h, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(setup.TrayMutex))
+	h, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(prefs.TrayMutex))
 	if err == nil {
 		return h
 	}

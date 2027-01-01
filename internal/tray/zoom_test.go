@@ -3,7 +3,7 @@ package tray
 import (
 	"testing"
 
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -45,7 +45,7 @@ func TestZoomStep(t *testing.T) {
 func TestZoomFitsScreen(t *testing.T) {
 	blip := openTestMenu(t)
 	for _, scaling := range []int{100, 125, 150, 200} {
-		for _, zoom := range setup.Zooms {
+		for _, zoom := range prefs.Zooms {
 			for _, menu := range []bool{false, true} {
 				for _, n := range []int{0, 1, 15, 40} {
 					bar := int32(48 * scaling / 100)

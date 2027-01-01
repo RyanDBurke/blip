@@ -2,7 +2,7 @@ package tray
 
 import (
 	"github.com/RyanDBurke/blip/internal/logfile"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -34,7 +34,7 @@ type zooming struct {
 // the one the user picked, or the biggest that fits. 100% always does.
 func chooseZoom(picked, dpi, width, height int) zooming {
 	z := zooming{now: 100, most: 100}
-	for _, zoom := range setup.Zooms {
+	for _, zoom := range prefs.Zooms {
 		if zoom > 100 && !zoomFits(dpi*zoom/100, width, height) {
 			break
 		}
@@ -62,9 +62,9 @@ func zoomFits(dpi, width, height int) bool {
 // step is the zoom one step up (by 1) or down (by -1), or the same one if there
 // is none.
 func (z zooming) step(by int) int {
-	for i, zoom := range setup.Zooms {
-		if next := i + by; zoom == z.now && next >= 0 && next < len(setup.Zooms) && setup.Zooms[next] <= z.most {
-			return setup.Zooms[next]
+	for i, zoom := range prefs.Zooms {
+		if next := i + by; zoom == z.now && next >= 0 && next < len(prefs.Zooms) && prefs.Zooms[next] <= z.most {
+			return prefs.Zooms[next]
 		}
 	}
 	return z.now

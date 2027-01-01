@@ -1,0 +1,30 @@
+Note: you have Claude Code 2.1.334, and Blip needs 2.1.335 or later. Until you update it (run: claude update),
+Claude Code shows a settings warning when it starts, and Blip can't tell when you press Esc.
+
+Blip will add hooks to Claude Code's settings, so it can see your sessions.
+
+  Settings file:  <dir>\.claude\settings.json
+  (The file doesn't exist yet; it will be created.)
+  Each hook runs: <dir>/Blip/blip.exe hook
+  Hooks added:
+    SessionStart
+    UserPromptSubmit
+    PreToolUse         only for AskUserQuestion, ExitPlanMode
+    PermissionRequest
+    Notification
+    PostToolUse
+    PostToolUseFailure
+    PostToolBatch
+    Stop
+    StopFailure
+    Interrupt
+    SessionEnd
+
+  Blip's programs: <dir>\Blip
+  Status files:    <dir>\Blip\sessions
+  Listed in:       Settings → Apps → Installed apps (uninstall from there)
+
+Install Blip? [y/N] Done. The hooks work right away, in sessions that are already open too.
+Blip appears in the tray at your next prompt.
+Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.
+To undo: <dir>\Blip\blip.exe uninstall

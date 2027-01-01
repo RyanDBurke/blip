@@ -8,8 +8,8 @@ import (
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/overview"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/session"
-	"github.com/RyanDBurke/blip/internal/setup"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -416,7 +416,7 @@ func TestMenuSettings(t *testing.T) {
 		t.Errorf("Start with Windows: saved %v, shown %v", blip.prefs.startup, row(startupRow).on)
 	}
 
-	for i, c := range setup.Colors {
+	for i, c := range prefs.Colors {
 		was := blip.prefs.blink[c]
 		blip.clickControl(t, blinkRow, i+1)
 		if blip.prefs.blink[c] == was || blip.blink[c] == was || row(blinkRow).blink[i] == was {
