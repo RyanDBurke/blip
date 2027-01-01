@@ -107,8 +107,19 @@ try {
     Copy-Item (Join-Path $out 'blip.exe'), (Join-Path $out 'blip-tray.exe') $dest -Force
     Write-Host "Installed to $dest"
 
-    # In its own folder: Windows won't delete a folder a running program was started in.
-    Start-Process $destTray -WorkingDirectory $dest
+    # With only the variables it needs (prefs.TrayEnv), not this shell's, which
+    # may hold API keys: the others are removed while it starts. Empty ones stay,
+    # since PowerShell can't put those back.
+    $others = @{}
+    Get-ChildItem env: | Where-Object { $_.Value -and $_.Name -notin 'LOCALAPPDATA', 'SystemRoot' } |
+        ForEach-Object { $others[$_.Name] = $_.Value }
+    try {
+        foreach ($name in $others.Keys) { [Environment]::SetEnvironmentVariable($name, $null) }
+        # In its own folder: Windows won't delete a folder a running program was started in.
+        Start-Process $destTray -WorkingDirectory $dest
+    } finally {
+        foreach ($name in $others.Keys) { [Environment]::SetEnvironmentVariable($name, $others[$name]) }
+    }
     Write-Host 'Started Blip.'
 
     # Add Blip's hooks to Claude Code's settings (asks first; does nothing once done).

@@ -3,6 +3,7 @@ package prefs
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -37,5 +38,28 @@ func TestSamePath(t *testing.T) {
 	}
 	if SamePath("", "") {
 		t.Error("empty paths never match")
+	}
+}
+
+func TestTrayEnv(t *testing.T) {
+	t.Setenv("SystemRoot", `C:\Windows`)
+	t.Setenv("BLIP_TEST_SECRET", "secret")
+	for _, tt := range []struct {
+		local string
+		want  []string
+	}{
+		{`C:\Users\A\AppData\Local`, []string{`SystemRoot=C:\Windows`, `LOCALAPPDATA=C:\Users\A\AppData\Local`}},
+		{"", []string{`SystemRoot=C:\Windows`}},
+	} {
+		t.Setenv("LOCALAPPDATA", tt.local)
+		if got := TrayEnv(); !slices.Equal(got, tt.want) {
+			t.Errorf("with LOCALAPPDATA %q: %q, want %q", tt.local, got, tt.want)
+		}
+	}
+
+	// Go passes on everything if the list is empty.
+	t.Setenv("SystemRoot", "")
+	if len(TrayEnv()) == 0 {
+		t.Error("empty without any variables set")
 	}
 }

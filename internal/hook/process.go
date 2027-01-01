@@ -153,7 +153,8 @@ func EnsureTray() error {
 func trayCommand(blipExe string) *exec.Cmd {
 	dir := filepath.Dir(blipExe)
 	cmd := exec.Command(filepath.Join(dir, "blip-tray.exe"))
-	cmd.Dir = dir // not the hook's folder (the user's project): Windows would keep it locked
+	cmd.Dir = dir             // not the hook's folder (the user's project): Windows would keep it locked
+	cmd.Env = prefs.TrayEnv() // not Claude Code's, which may hold API keys
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP,
 	}

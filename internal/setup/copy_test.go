@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,7 +167,7 @@ func TestDetachedLeavesFolderFree(t *testing.T) {
 	}
 
 	cmd := detachedCommand(exe, "-test.run=^TestDetachedLeavesFolderFree$")
-	cmd.Env = append(os.Environ(), "BLIP_TEST_CHILD=1")
+	cmd.Env = append(cmd.Env, "BLIP_TEST_CHILD=1")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -196,6 +197,19 @@ func TestDetachedLeavesFolderFree(t *testing.T) {
 
 	if err := os.Remove(dir); err != nil {
 		t.Errorf("folder is locked while the program runs: %v", err)
+	}
+}
+
+// The tray must not get the installer's environment, which may hold API keys.
+// (internal/hook checks the same with a real program.)
+func TestDetachedEnvironment(t *testing.T) {
+	local := t.TempDir()
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("BLIP_TEST_SECRET", "secret")
+	got := detachedCommand(`C:\Blip\blip-tray.exe`).Env
+	want := []string{"SystemRoot=" + os.Getenv("SystemRoot"), "LOCALAPPDATA=" + local}
+	if !slices.Equal(got, want) {
+		t.Errorf("the tray gets %q, want %q", got, want)
 	}
 }
 

@@ -2,9 +2,13 @@ package hook
 
 import (
 	"errors"
+	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +25,44 @@ func TestTrayCommandFolder(t *testing.T) {
 	}
 	if cmd.Dir != home {
 		t.Errorf("starts in %q, want %q", cmd.Dir, home)
+	}
+}
+
+// The tray must not get Claude Code's environment, which may hold API keys.
+// This starts a real program the way the tray is started, and checks which
+// variables it gets.
+func TestTrayCommandEnvironment(t *testing.T) {
+	if flag.Arg(0) == "started" {
+		// This is the started program.
+		for _, v := range os.Environ() {
+			name, _, _ := strings.Cut(v, "=")
+			fmt.Println("variable:", strings.ToUpper(name))
+		}
+		return
+	}
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("BLIP_TEST_SECRET", "secret")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := trayCommand(exe)
+	cmd.Path = exe // there's no blip-tray.exe next to the test
+	cmd.Args = []string{exe, "-test.run=^TestTrayCommandEnvironment$", "started"}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	var got []string
+	for line := range strings.Lines(string(out)) {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "variable: "); ok {
+			got = append(got, name)
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"LOCALAPPDATA", "SYSTEMROOT"}; !slices.Equal(got, want) {
+		t.Errorf("the tray gets %q, want %q", got, want)
 	}
 }
 
