@@ -130,11 +130,10 @@ func parentWindow(pid uint32, lookup func(uint32) (procInfo, bool), windowOf fun
 	return 0
 }
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
 // process asks Windows for one process's exe name, parent and start time. It
 // reports false if the process can't be opened. One that has exited but that
-// Windows still knows has no name, but does have the rest.
+// Windows still knows has no name, but does have the rest: parentWindow goes on
+// to its parent, which hook.lookup, nearly the same otherwise, doesn't.
 func process(pid uint32) (procInfo, bool) {
 	var info procInfo
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)

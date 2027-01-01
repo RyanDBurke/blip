@@ -1,9 +1,14 @@
 package hook
 
 import (
+	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // The tray must not run in the hook's working directory, the user's project:
@@ -54,5 +59,40 @@ func TestIsClaude(t *testing.T) {
 		if got := isClaude(tt.name); got != tt.want {
 			t.Errorf("isClaude(%q) = %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+// exited returns the ID of a process that has exited but that Windows still
+// knows, since the test holds a handle to it.
+func exited(t *testing.T) uint32 {
+	t.Helper()
+	cmd := exec.Command("cmd.exe", "/d", "/q") // runs until its input is closed
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := uint32(cmd.Process.Pid)
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err == nil {
+		t.Cleanup(func() { windows.CloseHandle(h) })
+	}
+	stdin.Close()
+	if err := errors.Join(err, cmd.Wait()); err != nil {
+		t.Fatal(err)
+	}
+	return pid
+}
+
+// The search for claude.exe stops at a process that has exited, unlike
+// focus.process.
+func TestLookupExited(t *testing.T) {
+	if info, ok := lookup(uint32(os.Getpid())); !ok || info.name == "" || info.parent == 0 {
+		t.Errorf("this process: %+v, %v", info, ok)
+	}
+	if info, ok := lookup(exited(t)); ok {
+		t.Errorf("found a process that has exited: %+v", info)
 	}
 }

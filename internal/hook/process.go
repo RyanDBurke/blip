@@ -95,9 +95,13 @@ type procInfo struct {
 	started time.Time // when the process started
 }
 
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// lookup asks Windows for one process's exe name, parent and start time.
+// lookup asks Windows for one process's exe name, parent and start time. It
+// reports false if the process can't be opened or has exited.
+//
+// focus.process is nearly the same, but still describes a process that has exited,
+// so that its parent can be looked at. They're separate on purpose: findAncestor
+// doesn't check that a parent started before its child, as focus does, so going on
+// could tie the session to the wrong claude.exe.
 func lookup(pid uint32) (procInfo, bool) {
 	var info procInfo
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
