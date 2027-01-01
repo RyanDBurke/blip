@@ -115,65 +115,60 @@ const (
 	Delete               // remove the file (session ended)
 )
 
-// Issue #60: this comment is out of date
-
-// Decide maps an event to what happens to the session's status file, and
-// for Write, the new state and a short detail for the hover text. The state is
-// the event's own: a prompt that's still open (see track) keeps it at Needs.
-func Decide(e Event) (Action, session.State, string) {
+// Decide maps an event to what happens to the session's status file and, for
+// Write, the new state. That's the event's own: a prompt that's still open (see
+// track) keeps the session at Needs.
+func Decide(e Event) (Action, session.State) {
 	switch e.HookEventName {
 	case "SessionStart":
 		if e.Source == "compact" {
-			return Ignore, "", "" // the same conversation, shortened; Claude may be mid-task
+			return Ignore, "" // the same conversation, shortened; Claude may be mid-task
 		}
-		return Write, session.Ready, ""
+		return Write, session.Ready
 	case "UserPromptSubmit":
-		return Write, session.Working, ""
+		return Write, session.Working
 	case "PreToolUse":
 		// Only tools that stop and wait for the user. The settings.json
 		// matcher already filters to these; this guards against a broad one.
-		switch e.ToolName {
-		case "AskUserQuestion":
-			return Write, session.Needs, "question"
-		case "ExitPlanMode":
-			return Write, session.Needs, "plan approval"
+		if asksUser(e.ToolName) {
+			return Write, session.Needs
 		}
-		return Ignore, "", ""
+		return Ignore, ""
 	case "PermissionRequest":
 		// Sent just before a permission prompt appears, so "needs you" shows at
 		// once. (The permission_prompt Notification only comes ~6 s later.)
 		// `blip hook` prints nothing, so Claude Code asks the user as usual.
 		// Nothing is sent on approval; the tray notices it by itself
 		// (internal/overview/claudefile.go).
-		return Write, session.Needs, "permission: " + e.ToolName
+		return Write, session.Needs
 	case "Notification":
 		if needsUser(e) {
-			return Write, session.Needs, e.Message
+			return Write, session.Needs
 		}
-		return Ignore, "", ""
+		return Ignore, ""
 	case "PostToolUse", "PostToolUseFailure", "PostToolBatch":
 		// PostToolBatch comes after a set of tool calls, including denied ones,
 		// which send neither of the others.
-		return Write, session.Working, ""
+		return Write, session.Working
 	case "Interrupt":
 		// Esc, or No at a prompt.
-		return Write, session.Stopped, ""
+		return Write, session.Stopped
 	case "StopFailure":
 		// An API error ended the turn, instead of a Stop. Claude Code retries
 		// first, and sends nothing while it does.
 		if e.AgentID != "" {
-			return Ignore, "", "" // a subagent's turn; the main one goes on
+			return Ignore, "" // a subagent's turn; the main one goes on
 		}
-		return Write, session.Failed, ""
+		return Write, session.Failed
 	case "Stop":
 		if e.running("subagent", "workflow") {
-			return Write, session.Working, "" // they report back, then Claude carries on
+			return Write, session.Working // they report back, then Claude carries on
 		}
-		return Write, session.Done, ""
+		return Write, session.Done
 	case "SessionEnd":
-		return Delete, "", ""
+		return Delete, ""
 	}
-	return Ignore, "", ""
+	return Ignore, ""
 }
 
 // running reports whether a background task of one of these types is running.
@@ -207,7 +202,7 @@ func blankChat(e Event, entrypoint string) bool {
 }
 
 // needsUser reports whether a Notification asks the user for something now,
-// as opposed to an "still waiting" idle reminder.
+// as opposed to a "still waiting" idle reminder.
 func needsUser(e Event) bool {
 	switch e.NotificationType {
 	case "permission_prompt", "elicitation_dialog":

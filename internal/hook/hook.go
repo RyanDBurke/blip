@@ -93,11 +93,11 @@ func Handle(r io.Reader, d Deps) error {
 	if !session.ValidID(e.SessionID) {
 		return fmt.Errorf("hook event has invalid session id %q", e.SessionID)
 	}
-	action, state, detail := Decide(e)
+	action, state := Decide(e)
 	if action == Ignore || blankChat(e, d.Entrypoint) {
 		return nil
 	}
-	wrote, err := update(e, action, state, detail, d)
+	wrote, err := update(e, action, state, d)
 	if wrote {
 		if trayErr := d.EnsureTray(); trayErr != nil && firstTrayFailure(e.SessionID, d) {
 			err = errors.Join(err, trayErr)
@@ -129,7 +129,7 @@ func firstTrayFailure(id string, d Deps) bool {
 // update writes or deletes the session's status file. If a newer event already
 // has, only the open prompts and the claude.exe can change. It reports whether it
 // wrote the file.
-func update(e Event, action Action, state session.State, detail string, d Deps) (wrote bool, err error) {
+func update(e Event, action Action, state session.State, d Deps) (wrote bool, err error) {
 	// Hooks of one session take turns. If another is stuck, carry on without
 	// the lock: they might clash, but giving up would surely lose this event.
 	if unlock, err := session.Lock(e.SessionID, lockWait); err == nil {
@@ -183,8 +183,8 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		return updateLate(prev, e, started, tied, d)
 	}
 	track(&prev, e, started)
-	if len(prev.Waiting) > 0 && state != session.Needs {
-		state, detail = session.Needs, prev.Detail
+	if len(prev.Waiting) > 0 {
+		state = session.Needs
 	}
 
 	err = session.Write(d.Dir, session.Status{
@@ -192,7 +192,6 @@ func update(e Event, action Action, state session.State, detail string, d Deps) 
 		State:          state,
 		Event:          e.HookEventName,
 		PromptID:       e.PromptID,
-		Detail:         truncate(detail, 200),
 		Cwd:            e.Cwd,
 		TranscriptPath: e.TranscriptPath,
 		ClaudePID:      prev.ClaudePID,
@@ -288,13 +287,4 @@ func drain(r io.Reader) {
 	case <-done:
 	case <-time.After(drainWait):
 	}
-}
-
-// truncate shortens s to at most n runes.
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
 }

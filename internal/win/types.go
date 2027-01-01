@@ -11,8 +11,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Issue #60: has unused parts
-
 // Window messages.
 const (
 	WM_NULL    = 0x0000
@@ -26,7 +24,6 @@ const (
 	WM_DISPLAYCHANGE = 0x007E
 	WM_ERASEBKGND    = 0x0014
 	WM_CONTEXTMENU   = 0x007B
-	WM_COMMAND       = 0x0111
 	WM_TIMER         = 0x0113
 	WM_APP           = 0x8000
 

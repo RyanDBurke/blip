@@ -29,8 +29,8 @@ func TestValidID(t *testing.T) {
 	}
 }
 
-// Open prompts survive a round trip, and files from before they were saved
-// still load.
+// Open prompts survive a round trip. Files from older versions still load: some
+// have no prompts, and some have a "detail", which is no longer saved.
 func TestWaiting(t *testing.T) {
 	dir := t.TempDir()
 	at := time.Date(2026, 12, 16, 18, 40, 5, 123, time.UTC)
@@ -45,7 +45,7 @@ func TestWaiting(t *testing.T) {
 		t.Errorf("read back %+v (%v), want %+v", got, err, s)
 	}
 
-	old := `{"sessionId":"old","state":"needs","event":"PermissionRequest","cwd":"","transcriptPath":"","updated":"2026-12-16T18:40:05Z"}`
+	old := `{"sessionId":"old","state":"needs","event":"PermissionRequest","detail":"permission: Bash","cwd":"","transcriptPath":"","updated":"2026-12-16T18:40:05Z"}`
 	if err := os.WriteFile(Path(dir, "old"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}

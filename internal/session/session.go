@@ -30,15 +30,12 @@ const (
 	Stopped State = "stopped" // the user pressed Esc
 )
 
-// Issue #60: has unused parts
-
 // Status is one status file's contents.
 type Status struct {
 	SessionID      string    `json:"sessionId"`
 	State          State     `json:"state"`
 	Event          string    `json:"event"`              // the hook event that set State
 	PromptID       string    `json:"promptId,omitempty"` // which of the user's prompts Event belongs to
-	Detail         string    `json:"detail,omitempty"`   // e.g. what permission is being asked for
 	Cwd            string    `json:"cwd"`
 	TranscriptPath string    `json:"transcriptPath"`
 	ClaudePID      uint32    `json:"claudePid,omitempty"` // the session's claude.exe, or in WSL the wsl.exe it runs under

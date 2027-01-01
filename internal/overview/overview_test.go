@@ -86,8 +86,8 @@ func TestReaderTitles(t *testing.T) {
 	writeStatus(t, dir, session.Status{SessionID: "bbbb2222", State: session.Needs,
 		TranscriptPath: "../transcript/testdata/renamed.jsonl", Cwd: `C:\work\blip`, Updated: t0})
 	r := Reader{Dir: dir}
-	icon, tip := r.Current()
-	if icon != art.Needs || tip != "[blip]: Needs your input\napi: Thinking" {
+	entries := r.Entries()
+	if icon, tip := Overall(entries), Tip(entries); icon != art.Needs || tip != "[blip]: Needs your input\napi: Thinking" {
 		t.Errorf("got %v %q", icon, tip)
 	}
 }
@@ -139,8 +139,8 @@ func TestReaderStopped(t *testing.T) {
 		}
 	}
 	r := Reader{Dir: dir}
-	icon, tip := r.Current()
-	if icon != art.Stopped || tip != "api: Stopped\nweb: Done" {
+	entries := r.Entries()
+	if icon, tip := Overall(entries), Tip(entries); icon != art.Stopped || tip != "api: Stopped\nweb: Done" {
 		t.Errorf("got %v %q", icon, tip)
 	}
 }
