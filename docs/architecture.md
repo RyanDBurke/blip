@@ -58,7 +58,7 @@ blip/
 │   ├── atomicfile/      replace a file whole, trying again while another program has it open
 │   ├── home/            find Blip's folder, %LOCALAPPDATA%\Blip
 │   ├── logfile/         append errors to %LOCALAPPDATA%\Blip\blip.log
-│   └── win/             Windows API declarations missing from x/sys/windows
+│   └── win/             Windows system calls that x/sys/windows doesn't have
 ├── assets/              package assets: embeds icons/dot/ for any package to use
 │   ├── icons/dot/       the tray's and the menu's dots, a folder per size (see Making the art)
 │   ├── icons/16/        blip-outline.png: a small outlined Blip, for the program icon
@@ -110,9 +110,9 @@ logfile        → home
   - **`honnef.co/go/tools/cmd/staticcheck`** (v0.8.2): catches bugs and dead code that `go vet` misses. Its own dependencies appear in `go.mod` as `// indirect`.
   - **`golang.org/x/vuln/cmd/govulncheck`** (v1.11.0, from the Go team): finds known vulnerabilities in the code Blip calls, Go's standard library included. Its dependencies are listed the same way.
 
-## Windows API calls
+## Windows system calls
 
-"Windows API" here means functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32, ole32, oleaut32, shcore) and UI Automation, a COM API in UIAutomationCore.dll. They are local calls; **Blip makes no network calls at all.**
+These are calls to functions inside Windows' own DLLs (user32, shell32, gdi32, kernel32, advapi32, ole32, oleaut32, shcore) and UI Automation, a COM API in UIAutomationCore.dll. They stay on this PC; **Blip makes no network calls at all.**
 
 - Use `golang.org/x/sys/windows` when it already has the function or constant.
 - Otherwise declare it in `internal/win`, loading DLLs with `windows.NewLazySystemDLL` (System32 only, never the current folder).
@@ -232,6 +232,30 @@ Why two: a GUI program can't print to the terminal or ask `y/N`, and a console p
   - **Accept exactly what Claude Code accepts:** one JSON object, then only whitespace. Text after it, comments or trailing commas make Claude Code ignore the whole file, so Blip refuses to change it rather than drop the extra text. A UTF-8 byte order mark is fine (Claude Code accepts it) and is written back.
   - **Write through a symbolic link** to the file it points to, so the link stays (dotfiles repos). A hard link loses its other names: the atomic rename makes a new file (#96).
   - **Backups never overwrite each other:** `settings.json.blip-<date>-<time>.bak`, or `-2.bak`, `-3.bak`… if install and uninstall run in the same second (`writeBackup`).
+
+### What Blip reads and stores
+
+Everything stays on this PC. Update this list when a change adds to it.
+
+**Stored by Blip:**
+
+| Where | What |
+|---|---|
+| `%LOCALAPPDATA%\Blip\sessions\` | One file per open session: its ID, state, last event and prompt ID; the project folder; the history file's path; the process ID and start time of its `claude.exe` (or `wsl.exe`); the WSL distro; the Claude desktop app's ID for it; the open prompts, each with its agent, its tool and a hash of the tool's input; when things happened; and whether the tray failed to start |
+| `%LOCALAPPDATA%\Blip\` | The programs, and `blip.log` and `blip.log.1`: errors only, which can include file paths and session IDs |
+| Registry, under `HKCU` | Blip's settings (`Software\Blip`), Start with Windows, each icon's place on the taskbar, and the Installed apps entry |
+| Claude Code's `settings.json`, on Windows and in WSL | Blip's hooks. Before changing a file, Blip saves a backup of all of it beside it, which stays after uninstall |
+| `%TEMP%` | `blip-uninstall.log` after a failed uninstall, and for a moment the `blip.exe` that's uninstalling itself |
+
+**Only read:**
+
+| What | What Blip uses |
+|---|---|
+| Hook events from Claude Code | The fields in `hook.Event`. A tool's input is hashed and not kept, its output is dropped, and a notification's text is only searched for the word "permission" |
+| Claude Code's history files | The sessions' titles, kept in memory. Each file is read whole once, then only what's added |
+| Claude Code's `sessions\<pid>.json` | The session's ID and status, when that changed, and when the user last sent a prompt |
+| Claude Code's version and environment | `claude --version` and `CLAUDE_CONFIG_DIR` when installing; `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_HOST_SESSION_ID` in a hook |
+| Windows | Processes' names, parents and start times; windows, and the console's title and Windows Terminal's tab names when a session is clicked; light or dark, the accent color, display scaling and whether a screen reader is running; the list of WSL distros; where the user's folders are |
 
 ### Installing
 
