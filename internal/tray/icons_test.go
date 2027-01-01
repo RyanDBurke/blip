@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/overview"
@@ -335,8 +336,12 @@ func TestLeftClickWithoutFocus(t *testing.T) {
 	blip.desk.refuse = true
 	blip.show(sessions(7))
 	blip.event(5, win.NIN_SELECT)
-	if l := &blip.list; !l.open || l.focused || !l.byMouse {
-		t.Errorf("open %v, focused %v, by mouse %v", l.open, l.focused, l.byMouse)
+	if l := &blip.list; !l.open || l.focused {
+		t.Fatalf("open %v, focused %v", l.open, l.focused)
+	}
+	blip.list.away = time.Now().Add(-hoverGrace)
+	if blip.list.checkMouse(); blip.list.open {
+		t.Error("the list stayed open")
 	}
 }
 

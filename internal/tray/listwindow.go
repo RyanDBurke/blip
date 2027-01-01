@@ -71,7 +71,6 @@ type sessionList struct {
 	open    bool
 	menu    bool // it's the right-click menu
 	focused bool // opened with a click or the keyboard, so it has the focus
-	byMouse bool // opened by hovering with the mouse
 	slot    int  // the icon it's for
 	icon    windows.Rect
 	work    windows.Rect // its screen, less the taskbar
@@ -143,9 +142,9 @@ func (l *sessionList) tipFlags() uint32 {
 	return win.NIF_TIP | win.NIF_SHOWTIP
 }
 
-// hoverList opens icon i's list because the mouse rests on the icon, or the
-// keyboard has reached it. It leaves alone the menu, and a list the user is busy
-// with.
+// hoverList opens icon i's list because the mouse rests on the icon. (Reaching it
+// with the keyboard opens nothing on Windows 11; Enter is a click.) It leaves
+// alone the menu, and a list the user is busy with.
 func (t *Tray) hoverList(i int) {
 	l := &t.list
 	if l.hwnd == 0 || l.open && (l.menu || l.focused || mouseIn(l.rect)) {
@@ -199,7 +198,7 @@ func (t *Tray) showList(icon, work windows.Rect, entries []overview.Entry, menu 
 	l := &t.list
 	l.open, l.menu, l.focused = true, menu, false
 	l.icon, l.work, l.all = icon, work, entries
-	l.byMouse, l.pressed, l.away = mouseIn(icon), false, time.Time{}
+	l.pressed, l.away = false, time.Time{}
 	l.mouse, _ = win.GetCursorPos()
 	l.stuck = 0
 	l.light = t.prefs.LightApps()
@@ -208,9 +207,7 @@ func (t *Tray) showList(icon, work windows.Rect, entries []overview.Entry, menu 
 	if err := t.fitList(); err != nil {
 		return err
 	}
-	if l.byMouse {
-		win.SetTimer(l.hwnd, hoverTimer, hoverMs)
-	}
+	win.SetTimer(l.hwnd, hoverTimer, hoverMs) // until it gets the focus, if it does
 	return nil
 }
 
@@ -319,13 +316,11 @@ func (l *sessionList) boxRow(r listRow) win.Row {
 }
 
 // focusList gives an open list the focus, so that the keyboard works in it and
-// a click elsewhere closes it. If Windows refuses, nothing would say when to
-// close it, so it goes on as if opened by hovering.
+// a click elsewhere closes it. If Windows refuses, it stays as if opened by
+// hovering, and checkMouse closes it.
 func (t *Tray) focusList() {
 	l := &t.list
 	if !t.desk.TakeForeground(l.hwnd) {
-		l.byMouse = true
-		win.SetTimer(l.hwnd, hoverTimer, hoverMs)
 		return
 	}
 	l.focused = true
@@ -515,10 +510,10 @@ func (t *Tray) openRow(i int) {
 	}
 }
 
-// checkMouse closes a list opened by hovering once the mouse has been away
-// from it and its icon for a moment.
+// checkMouse closes a list without the focus, such as one opened by hovering,
+// once the mouse has been away from it and its icon for a moment.
 func (l *sessionList) checkMouse() {
-	if !l.open || l.focused || !l.byMouse {
+	if !l.open || l.focused {
 		return
 	}
 	p, err := win.GetCursorPos()

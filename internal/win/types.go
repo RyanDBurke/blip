@@ -67,11 +67,9 @@ const (
 	NIN_SELECT = 0x0400
 	// NIN_KEYSELECT is sent when the icon is chosen with the keyboard.
 	NIN_KEYSELECT = 0x0401
-	// NIN_POPUPOPEN and NIN_POPUPCLOSE say when to show and hide the icon's own
-	// popup. They're sent only if the icon doesn't ask for the standard hover
-	// text (NIF_SHOWTIP).
-	NIN_POPUPOPEN  = 0x0406
-	NIN_POPUPCLOSE = 0x0407
+	// NIN_POPUPOPEN says when to show the icon's own popup. It's sent only if the
+	// icon doesn't ask for the standard hover text (NIF_SHOWTIP).
+	NIN_POPUPOPEN = 0x0406
 )
 
 // Menu flags.

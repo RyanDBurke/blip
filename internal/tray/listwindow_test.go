@@ -377,7 +377,6 @@ func TestMenuFits(t *testing.T) {
 // Moving away from a list opened by hovering closes it, but not at once.
 func TestListMouseAway(t *testing.T) {
 	blip := openTestList(t)
-	blip.list.byMouse = true // the real mouse can't be off screen
 	blip.list.checkMouse()
 	if !blip.list.open || blip.list.away.IsZero() {
 		t.Fatalf("open %v, away since %v just after the mouse left", blip.list.open, blip.list.away)
@@ -388,6 +387,24 @@ func TestListMouseAway(t *testing.T) {
 	}
 	blip.list.icon, blip.list.away = rect(0, 0, 0, 0), time.Now().Add(-hoverGrace)
 	if blip.list.checkMouse(); blip.list.open {
+		t.Error("the list stayed open")
+	}
+}
+
+// A list opened by hovering closes by itself even if the mouse was never there.
+func TestHoverMouseElsewhere(t *testing.T) {
+	blip := newTestWindow(t)
+	blip.show(sessions(3))
+	blip.event(1, win.NIN_POPUPOPEN)
+	l := &blip.list
+	if !l.open || l.focused {
+		t.Fatalf("open %v, focused %v", l.open, l.focused)
+	}
+	if l.checkMouse(); !l.open || l.away.IsZero() {
+		t.Fatalf("open %v, away since %v at the first check", l.open, l.away)
+	}
+	l.away = l.away.Add(-hoverGrace)
+	if l.checkMouse(); l.open {
 		t.Error("the list stayed open")
 	}
 }

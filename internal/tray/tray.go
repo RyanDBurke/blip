@@ -471,11 +471,8 @@ func (t *Tray) message(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) ui
 			t.openMenu(i)
 		case win.NIN_POPUPOPEN: // the mouse rests on the icon
 			t.hoverList(i)
-		case win.NIN_POPUPCLOSE:
-			// The mouse may be on its way to the list: checkMouse closes that.
-			if !l.focused && !l.byMouse {
-				l.closeList()
-			}
+			// NIN_POPUPCLOSE, sent when the mouse leaves the icon, is ignored:
+			// it may be on its way to the list. checkMouse closes that.
 		}
 		return 0
 	case wmRefresh:
