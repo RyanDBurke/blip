@@ -14,18 +14,12 @@ import (
 	"unicode/utf16"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
+
+	"github.com/RyanDBurke/blip/internal/prefs"
 )
 
 // What `blip uninstall` does once the hooks are gone: close the tray for good,
 // delete Blip's folder, and clear the registry.
-
-// Issue #60: a copy of code or a name in another package; nothing checks they match
-
-// TrayMutex is the tray's single-instance lock, a named lock in this Windows
-// session: whichever blip-tray creates it first is the one that runs. While
-// uninstall holds it, no tray can start, and hooks don't try to start one.
-const TrayMutex = `Local\Blip.Tray`
 
 const (
 	trayWait   = 5 * time.Second // how long uninstall waits for the tray to close
@@ -231,11 +225,11 @@ func clearRegistry() error {
 			errs = append(errs, fmt.Errorf("remove %s: %w", what, err))
 		}
 	}
-	if hasStartEntry() {
-		add("Start with Windows", deleteStartEntry())
+	if prefs.HasStartEntry() {
+		add("Start with Windows", prefs.DeleteStartEntry())
 	}
-	if hasBlipKey() {
-		add("saved settings", registry.DeleteKey(registry.CURRENT_USER, blipKey))
+	if prefs.HasSaved() {
+		add("saved settings", prefs.DeleteSaved())
 	}
 	add("the Installed apps entry", unregisterApp())
 	return errors.Join(errs...)

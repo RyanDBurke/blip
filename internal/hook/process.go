@@ -15,7 +15,7 @@ import (
 
 // Issue #60: a copy of code or a name in another package; nothing checks they match
 
-// trayMutex must match setup.TrayMutex, the name blip-tray locks.
+// trayMutex must match prefs.TrayMutex, the name blip-tray locks.
 const trayMutex = `Local\Blip.Tray`
 
 // FindClaude walks up from this process's parent until it finds claude.exe,

@@ -1,4 +1,4 @@
-package setup
+package prefs
 
 import (
 	"image/color"

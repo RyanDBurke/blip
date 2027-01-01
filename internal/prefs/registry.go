@@ -1,9 +1,8 @@
-// Issue #60: this comment is out of date
-// Issue #53: this package does several unrelated jobs; split it up
-
-// Package setup changes Windows and Claude Code settings for Blip: pinning
-// the tray icon, starting with Windows, and (later) Claude Code's hooks.
-package setup
+// Package prefs is the user's preferences in the registry that the tray reads
+// and changes: Blip's own settings, starting with Windows and where the tray
+// icons sit. It also reads the ones of Windows that the tray follows, such as
+// light or dark.
+package prefs
 
 import (
 	"errors"
@@ -24,8 +23,8 @@ const (
 	// value is the "show on taskbar" switch in Settings.
 	iconsKey = `Control Panel\NotifyIconSettings`
 
-	// blipKey is where Blip remembers its own settings.
-	blipKey = `Software\Blip`
+	// Key is where Blip remembers its own settings.
+	Key = `Software\Blip`
 	// pinnedValue records that Blip pinned his first tray icon once, so if
 	// the user later moves it back into the ^ overflow, it stays there. The
 	// other icons have their own: PinnedOnce2 to PinnedOnce5.
@@ -49,7 +48,7 @@ func StartsWithWindows(exe string) bool {
 	}
 	defer k.Close()
 	v, _, err := k.GetStringValue(runValue)
-	return err == nil && samePath(strings.Trim(v, `"`), exe)
+	return err == nil && SamePath(strings.Trim(v, `"`), exe)
 }
 
 // SetStartWithWindows turns starting exe at sign-in on or off.
@@ -76,7 +75,7 @@ func SetStartWithWindows(exe string, on bool) error {
 // before; false if Windows hasn't recorded the icon yet (it does shortly
 // after the icon first appears), so try again later.
 func PinOnce(exe string, uid uint32) bool {
-	blip, _, err := registry.CreateKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	blip, _, err := registry.CreateKey(registry.CURRENT_USER, Key, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return true // can't remember it, so don't keep trying
 	}
@@ -131,7 +130,7 @@ func iconKeys(icons registry.Key, exe string) map[uint32][]string {
 			continue
 		}
 		path, _, err := k.GetStringValue("ExecutablePath")
-		if err == nil && samePath(expandKnownFolder(path), exe) {
+		if err == nil && SamePath(expandKnownFolder(path), exe) {
 			if uid, _, err := k.GetIntegerValue("UID"); err == nil {
 				keys[uint32(uid)] = append(keys[uint32(uid)], name)
 			}
@@ -180,7 +179,50 @@ func expandKnownFolder(path string) string {
 	return dir + path[end+1:]
 }
 
-// samePath compares two file paths the way Windows does: ignoring case.
-func samePath(a, b string) bool {
+// SamePath compares two file paths the way Windows does: ignoring case.
+func SamePath(a, b string) bool {
 	return a != "" && strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
+
+// HasStartEntry reports whether any Blip is set to start with Windows.
+func HasStartEntry() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	_, _, err = k.GetStringValue(runValue)
+	return err == nil
+}
+
+// DeleteStartEntry stops Blip starting with Windows.
+func DeleteStartEntry() error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.DeleteValue(runValue)
+}
+
+// HasSaved reports whether Blip has saved any settings of its own.
+func HasSaved() bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, Key, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	k.Close()
+	return true
+}
+
+// DeleteSaved removes all of Blip's own settings.
+func DeleteSaved() error {
+	return registry.DeleteKey(registry.CURRENT_USER, Key)
+}
+
+// Issue #60: a copy of code or a name in another package; nothing checks they match
+
+// TrayMutex is the tray's single-instance lock, a named lock in this Windows
+// session: whichever blip-tray creates it first is the one that runs. While
+// uninstall holds it, no tray can start, and hooks don't try to start one.
+const TrayMutex = `Local\Blip.Tray`

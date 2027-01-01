@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -26,7 +27,7 @@ var Programs = []string{"blip.exe", "blip-tray.exe"}
 //     to): copy the programs to dst, so the download can be deleted and Blip
 //     always lives in the same place.
 func installFrom(src, dst string) (copyThem bool) {
-	return !samePath(src, dst)
+	return !prefs.SamePath(src, dst)
 }
 
 // HomeTray is the tray program in Blip's home folder.

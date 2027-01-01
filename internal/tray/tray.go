@@ -15,7 +15,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/art"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -80,7 +80,7 @@ type Tray struct {
 	lightBar   bool                 // icons are drawn for a light taskbar
 	dpi        int                  // and for this display scaling: 96 is 100%
 	perSession bool                 // an icon per session, not one for all
-	blink      map[setup.Color]bool // which dot colors blink
+	blink      map[prefs.Color]bool // which dot colors blink
 	zoom       int                  // the zoom the user picked, in percent
 	slots      [maxIcons]slot
 	frame      int  // which frame blinking dots show; shared, so they blink together
@@ -106,7 +106,7 @@ var current *Tray
 // New makes a tray that shows the sessions src gives. Run starts it.
 func New(src Source) *Tray {
 	return &Tray{desk: realDesktop{}, prefs: realPreferences{}, open: focusSession,
-		src: src, blink: map[setup.Color]bool{}}
+		src: src, blink: map[prefs.Color]bool{}}
 }
 
 // makeIcons builds the icons for the taskbar's color and scaling.
@@ -192,7 +192,7 @@ func (t *Tray) Run() error {
 func (t *Tray) loadSettings() {
 	t.perSession = t.prefs.IconPerSession()
 	t.zoom = t.prefs.Zoom()
-	for _, c := range setup.Colors {
+	for _, c := range prefs.Colors {
 		t.blink[c] = t.prefs.Blinks(c)
 	}
 }
@@ -299,14 +299,14 @@ func (t *Tray) iconData(i int) win.NOTIFYICONDATAW {
 
 // dotColor is the blink setting that applies to a state's dot, and false for
 // Sleeping's gray, which never blinks.
-func dotColor(s art.State) (setup.Color, bool) {
+func dotColor(s art.State) (prefs.Color, bool) {
 	switch s {
 	case art.Done, art.Stopped:
-		return setup.Green, true
+		return prefs.Green, true
 	case art.Working:
-		return setup.Yellow, true
+		return prefs.Yellow, true
 	case art.Needs:
-		return setup.Red, true
+		return prefs.Red, true
 	}
 	return 0, false
 }
@@ -319,7 +319,7 @@ type frame struct {
 
 // blinkFrames is the frames d takes turns showing: all bright, then with each
 // dot whose color blinks dim. If none blinks, there's only the bright one.
-func blinkFrames(d art.Dots, blink map[setup.Color]bool) []frame {
+func blinkFrames(d art.Dots, blink map[prefs.Color]bool) []frame {
 	blinks := func(s art.State) bool {
 		c, ok := dotColor(s)
 		return ok && blink[c]

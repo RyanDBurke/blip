@@ -1,6 +1,4 @@
-// Issue #53: this package does several unrelated jobs; split it up
-
-package setup
+package prefs
 
 import (
 	"errors"
@@ -27,7 +25,7 @@ var Zooms = []int{100, 125, 150, 175, 200}
 
 // Zoom is the one the user picked.
 func Zoom() int {
-	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
+	k, err := registry.OpenKey(registry.CURRENT_USER, Key, registry.QUERY_VALUE)
 	if err != nil {
 		return 100
 	}
@@ -55,7 +53,7 @@ func SetZoom(percent int) error {
 	if percent == 100 {
 		return setFlag(zoomValue, false)
 	}
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, blipKey, registry.SET_VALUE)
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, Key, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}
@@ -180,7 +178,7 @@ func themeSetting(name string, missing bool) bool {
 
 // flag reports whether a value under HKCU\Software\Blip is 1.
 func flag(name string) bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
+	k, err := registry.OpenKey(registry.CURRENT_USER, Key, registry.QUERY_VALUE)
 	if err != nil {
 		return false
 	}
@@ -191,7 +189,7 @@ func flag(name string) bool {
 
 // setFlag sets a value under HKCU\Software\Blip to 1, or removes it.
 func setFlag(name string, on bool) error {
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, blipKey, registry.SET_VALUE)
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, Key, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}

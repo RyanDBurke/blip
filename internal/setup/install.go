@@ -1,3 +1,5 @@
+// Package setup installs and uninstalls Blip: its programs, Claude Code's hooks
+// on Windows and in WSL, and its entry in Installed apps.
 package setup
 
 import (
@@ -15,8 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/windows/registry"
-
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -304,8 +305,8 @@ func uninstall(o Options) error {
 	}
 	problem := errors.Join(readErr, broken) // why Blip can't change the file
 	hasHooks := problem == nil && exists && hasBlipHooks(before)
-	startEntry := o.System && hasStartEntry()
-	savedSettings := o.System && hasBlipKey()
+	startEntry := o.System && prefs.HasStartEntry()
+	savedSettings := o.System && prefs.HasSaved()
 	listed := o.System && appRegistered()
 	inWSL := o.planWSLUninstall()
 	sessions := filepath.Join(o.DataDir, "sessions")
@@ -335,7 +336,7 @@ func uninstall(o Options) error {
 		fmt.Fprintln(w, "  - stop Blip starting with Windows")
 	}
 	if savedSettings {
-		fmt.Fprintf(w, `  - remove its saved settings (HKCU\%s)`+"\n", blipKey)
+		fmt.Fprintf(w, `  - remove its saved settings (HKCU\%s)`+"\n", prefs.Key)
 	}
 	if listed {
 		fmt.Fprintln(w, "  - remove Blip from Settings → Apps → Installed apps")
@@ -367,7 +368,7 @@ func uninstall(o Options) error {
 		clearRegistry: func() error { return nil },
 	}
 	if o.System {
-		steps.closeTray = func() (func(), error) { return lockTray(TrayMutex, stopTray, trayWait) }
+		steps.closeTray = func() (func(), error) { return lockTray(prefs.TrayMutex, stopTray, trayWait) }
 		steps.clearRegistry = clearRegistry
 	}
 	if deleteFolder {
@@ -525,34 +526,6 @@ func (o Options) confirm(question string) bool {
 		return true
 	}
 	return false
-}
-
-func hasStartEntry() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	_, _, err = k.GetStringValue(runValue)
-	return err == nil
-}
-
-func deleteStartEntry() error {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
-	if err != nil {
-		return err
-	}
-	defer k.Close()
-	return k.DeleteValue(runValue)
-}
-
-func hasBlipKey() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, blipKey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	k.Close()
-	return true
 }
 
 // stopTray asks the running blip-tray to close, if there is one, and waits

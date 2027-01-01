@@ -5,7 +5,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -51,8 +51,8 @@ type menuItem struct {
 type preferences interface {
 	IconPerSession() bool
 	SetIconPerSession(on bool) error
-	Blinks(c setup.Color) bool
-	SetBlinks(c setup.Color, on bool) error
+	Blinks(c prefs.Color) bool
+	SetBlinks(c prefs.Color, on bool) error
 	Zoom() int
 	SetZoom(percent int) error
 	StartsWithWindows(exe string) bool
@@ -138,17 +138,17 @@ func (realDesktop) PickFromMenu(hwnd windows.HWND, items []menuItem) int {
 // realPreferences is the user's settings, in the registry.
 type realPreferences struct{}
 
-func (realPreferences) IconPerSession() bool                   { return setup.IconPerSession() }
-func (realPreferences) SetIconPerSession(on bool) error        { return setup.SetIconPerSession(on) }
-func (realPreferences) Blinks(c setup.Color) bool              { return setup.Blinks(c) }
-func (realPreferences) SetBlinks(c setup.Color, on bool) error { return setup.SetBlinks(c, on) }
-func (realPreferences) Zoom() int                              { return setup.Zoom() }
-func (realPreferences) SetZoom(percent int) error              { return setup.SetZoom(percent) }
-func (realPreferences) StartsWithWindows(exe string) bool      { return setup.StartsWithWindows(exe) }
+func (realPreferences) IconPerSession() bool                   { return prefs.IconPerSession() }
+func (realPreferences) SetIconPerSession(on bool) error        { return prefs.SetIconPerSession(on) }
+func (realPreferences) Blinks(c prefs.Color) bool              { return prefs.Blinks(c) }
+func (realPreferences) SetBlinks(c prefs.Color, on bool) error { return prefs.SetBlinks(c, on) }
+func (realPreferences) Zoom() int                              { return prefs.Zoom() }
+func (realPreferences) SetZoom(percent int) error              { return prefs.SetZoom(percent) }
+func (realPreferences) StartsWithWindows(exe string) bool      { return prefs.StartsWithWindows(exe) }
 func (realPreferences) SetStartWithWindows(exe string, on bool) error {
-	return setup.SetStartWithWindows(exe, on)
+	return prefs.SetStartWithWindows(exe, on)
 }
-func (realPreferences) PinOnce(exe string, uid uint32) bool { return setup.PinOnce(exe, uid) }
-func (realPreferences) LightTaskbar() bool                  { return setup.LightTaskbar() }
-func (realPreferences) LightApps() bool                     { return setup.LightApps() }
-func (realPreferences) Accent(light bool) color.NRGBA       { return setup.Accent(light) }
+func (realPreferences) PinOnce(exe string, uid uint32) bool { return prefs.PinOnce(exe, uid) }
+func (realPreferences) LightTaskbar() bool                  { return prefs.LightTaskbar() }
+func (realPreferences) LightApps() bool                     { return prefs.LightApps() }
+func (realPreferences) Accent(light bool) color.NRGBA       { return prefs.Accent(light) }

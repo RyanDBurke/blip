@@ -10,7 +10,7 @@ import (
 	"github.com/RyanDBurke/blip/internal/focus"
 	"github.com/RyanDBurke/blip/internal/logfile"
 	"github.com/RyanDBurke/blip/internal/overview"
-	"github.com/RyanDBurke/blip/internal/setup"
+	"github.com/RyanDBurke/blip/internal/prefs"
 	"github.com/RyanDBurke/blip/internal/win"
 )
 
@@ -20,17 +20,17 @@ import (
 
 // blinkLabels names each color under Blinking dots by the states it stands for,
 // for screen readers and the log.
-var blinkLabels = map[setup.Color]string{
-	setup.Red:    "Needs your input or API error",
-	setup.Yellow: "Thinking",
-	setup.Green:  "Done or stopped",
+var blinkLabels = map[prefs.Color]string{
+	prefs.Red:    "Needs your input or API error",
+	prefs.Yellow: "Thinking",
+	prefs.Green:  "Done or stopped",
 }
 
 // blinkDots is the dot for each of them.
-var blinkDots = map[setup.Color]art.State{
-	setup.Red:    art.Needs,
-	setup.Yellow: art.Working,
-	setup.Green:  art.Done,
+var blinkDots = map[prefs.Color]art.State{
+	prefs.Red:    art.Needs,
+	prefs.Yellow: art.Working,
+	prefs.Green:  art.Done,
 }
 
 // maxMenuTitle is how many characters of a title a menu or the session list shows.
@@ -44,7 +44,7 @@ type settings struct {
 	zoom       zooming
 }
 
-// blinking says which dot colors blink, by setup.Color.
+// blinking says which dot colors blink, by prefs.Color.
 type blinking [3]bool
 
 // settingRows is the menu's rows below the sessions.
@@ -61,7 +61,7 @@ func settingRows(s settings) []listRow {
 // currentSettings is the settings as they are now.
 func (t *Tray) currentSettings() settings {
 	s := settings{perSession: t.perSession, startup: t.prefs.StartsWithWindows(t.exe), zoom: t.list.zoom}
-	for _, c := range setup.Colors {
+	for _, c := range prefs.Colors {
 		s.blink[c] = t.blink[c]
 	}
 	return s
@@ -131,7 +131,7 @@ func (t *Tray) activate(i int) {
 		}
 	case blinkRow:
 		if r.part > 0 {
-			c := setup.Colors[r.part-1]
+			c := prefs.Colors[r.part-1]
 			t.setBlinks(c, !t.blink[c])
 		}
 	case zoomRow:
@@ -152,7 +152,7 @@ func (t *Tray) activate(i int) {
 
 // setBlinks turns blinking on or off for one dot color,
 // remembering the choice and applying it at once.
-func (t *Tray) setBlinks(c setup.Color, on bool) {
+func (t *Tray) setBlinks(c prefs.Color, on bool) {
 	if err := t.prefs.SetBlinks(c, on); err != nil {
 		logfile.Printf("blink %s (%v): %v", blinkLabels[c], on, err)
 		return
@@ -280,7 +280,7 @@ func menuText(s string) string {
 
 // pinOnce puts each of Blip's icons on the taskbar, next to the ^ overflow,
 // the first time it appears (Windows puts new tray icons in the overflow);
-// see setup.PinOnce. Windows only records an icon shortly after it first
+// see prefs.PinOnce. Windows only records an icon shortly after it first
 // appears, so this is retried on each refresh for a while. After that, where
 // the icon sits is up to the user.
 func (t *Tray) pinOnce() {
@@ -311,7 +311,7 @@ func (l *sessionList) controls(k rowKind, width int) []span {
 		return nil
 	}
 	w := l.scaled(chipWidth)
-	spans := make([]span, len(setup.Colors))
+	spans := make([]span, len(prefs.Colors))
 	x := width - l.scaled(listPad) - len(spans)*w - (len(spans)-1)*gap
 	for i := range spans {
 		spans[i] = span{x, w}
@@ -381,7 +381,7 @@ func (l *sessionList) drawSetting(c win.Canvas, r listRow, top int, back color.N
 				edge = pal.control
 			}
 			l.drawBox(c, s.x, y, s.w, h, l.scaled(listRound), fill, edge, back)
-			c.Icon(s.x+(s.w-dot)/2, top+(l.rowHeight-dot)/2, dot, l.listDot(blinkDots[setup.Colors[i]]))
+			c.Icon(s.x+(s.w-dot)/2, top+(l.rowHeight-dot)/2, dot, l.listDot(blinkDots[prefs.Colors[i]]))
 		}
 	case zoomRow:
 		h := l.scaled(controlHeight)
