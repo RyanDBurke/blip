@@ -26,7 +26,9 @@ Blip will add hooks to Claude Code's settings, so it can see your sessions.
                    (backup first: /home/ann/.claude/settings.json.blip-20261216-030405.bak)
   Blip's programs: <dir>\Blip
   Status files:    <dir>\Blip\sessions
+  Listed in:       Settings → Apps → Installed apps (uninstall from there)
 
 Install Blip? [y/N] Done. The hooks work right away, in sessions that are already open too.
 Blip appears in the tray at your next prompt.
+Blip is listed in Settings → Apps → Installed apps; you can uninstall it there.
 To undo: <dir>\Blip\blip.exe uninstall

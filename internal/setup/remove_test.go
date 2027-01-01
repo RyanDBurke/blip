@@ -212,34 +212,29 @@ func TestMoveAside(t *testing.T) {
 	}
 }
 
-func TestUninstallSteps(t *testing.T) {
+func TestUninstallOrder(t *testing.T) {
 	failed := errors.New("failed")
 	tests := []struct {
-		name            string
-		trayErr, delErr error
-		want            []string
+		name  string
+		spoil func(s *fakeSystem)
+		want  []string
 	}{
-		{"all well", nil, nil, []string{"close tray", "delete files", "clear registry", "release"}},
-		{"tray won't close", failed, nil, []string{"close tray"}},
-		{"folder in use", nil, failed, []string{"close tray", "delete files", "clear registry", "release"}},
+		{"all well", func(*fakeSystem) {}, []string{"lock tray", "delete folder", "clear registry", "release tray"}},
+		{"tray won't close", func(s *fakeSystem) { s.trayStays = true }, []string{"lock tray"}},
+		{"folder in use", func(s *fakeSystem) { s.deleteErr = failed }, []string{"lock tray", "delete folder", "clear registry", "release tray"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var did []string
-			do := func(what string) { did = append(did, what) }
-			err := uninstallSteps{
-				closeTray: func() (func(), error) {
-					do("close tray")
-					return func() { do("release") }, tt.trayErr
-				},
-				deleteFiles:   func() error { do("delete files"); return tt.delErr },
-				clearRegistry: func() error { do("clear registry"); return nil },
-			}.run()
-			if wantErr := tt.trayErr != nil || tt.delErr != nil; (err != nil) != wantErr {
+			o, _ := testOptions(t, "y\n")
+			writeFile(t, filepath.Join(o.DataDir, "sessions", "x.json"), "{}")
+			system := o.System.(*fakeSystem)
+			tt.spoil(system)
+			err := Uninstall(o)
+			if wantErr := tt.name != "all well"; (err != nil) != wantErr {
 				t.Errorf("error: %v", err)
 			}
-			if !slices.Equal(did, tt.want) {
-				t.Errorf("did %q, want %q", did, tt.want)
+			if !slices.Equal(system.did, tt.want) {
+				t.Errorf("did %q, want %q", system.did, tt.want)
 			}
 		})
 	}

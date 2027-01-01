@@ -55,6 +55,7 @@ func TestOutput(t *testing.T) {
 			unzipped(t, o, "v1")
 			install(t, o)
 			unzipped(t, o, "v2")
+			o.System.(*fakeSystem).tray = true
 		}},
 		{"install-broken-settings", func(t *testing.T, o *Options) {
 			writeFile(t, o.Settings, `{"model": `)
@@ -91,7 +92,12 @@ func TestOutput(t *testing.T) {
 		{"uninstall-no-hooks", func(t *testing.T, o *Options) {
 			writeFile(t, o.Settings, opus)
 		}},
-		{"uninstall-no-settings", func(*testing.T, *Options) {}},
+		{"uninstall-nothing-there", func(t *testing.T, o *Options) {
+			if err := os.RemoveAll(o.DataDir); err != nil {
+				t.Fatal(err)
+			}
+			*o.System.(*fakeSystem) = fakeSystem{root: filepath.Dir(o.DataDir)}
+		}},
 		{"uninstall-broken-settings", func(t *testing.T, o *Options) {
 			writeFile(t, o.Settings, brokenHooks)
 		}},
@@ -122,12 +128,15 @@ func TestOutput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			o, out := testOptions(t, "y\n")
-			tt.setUp(t, &o)
-			out.Reset()
 			run := Install
 			if what, _, _ := strings.Cut(tt.name, "-"); what == "uninstall" {
 				run = Uninstall
+				writeFile(t, filepath.Join(o.DataDir, "sessions", "x.json"), "{}")
+				system := o.System.(*fakeSystem)
+				system.tray, system.startup, system.saved, system.apps = true, true, true, true
 			}
+			tt.setUp(t, &o)
+			out.Reset()
 			err := run(o)
 			got := out.String()
 			if err != nil {

@@ -1,8 +1,14 @@
 Blip will:
   - leave <dir>\.claude\settings.json alone: it isn't valid JSON (invalid character '}' looking for beginning of value)
     (you'll be told which of Blip's lines to delete by hand)
-  - delete its session status files (<dir>\Blip\sessions)
+  - stop Blip starting with Windows
+  - remove its saved settings (HKCU\Software\Blip)
+  - remove Blip from Settings → Apps → Installed apps
+  - close Blip in the tray
+  - delete its folder, <dir>\Blip, with everything in it
+    (its programs, session status files and log)
 
 Uninstall Blip? [y/N] Everything else was removed.
 ERROR: <dir>\.claude\settings.json still has Blip's hooks: Blip couldn't change it (invalid character '}' looking for beginning of value).
 Delete line 4 by hand, with the { } entry around it, or fix the file and uninstall again
+(This message is also in <dir>\blip-uninstall.log)

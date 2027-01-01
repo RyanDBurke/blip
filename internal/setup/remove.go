@@ -26,24 +26,17 @@ const (
 	deleteWait = 5 * time.Second // how long it retries deleting the folder
 )
 
-// uninstallSteps are the parts of uninstall that touch the tray, the folder
-// and the registry, so tests can swap them out.
-type uninstallSteps struct {
-	closeTray     func() (release func(), err error)
-	deleteFiles   func() error
-	clearRegistry func() error
-}
-
-// run closes the tray first: while it runs, it can write its settings back and
-// its program can't be deleted. If it won't close, nothing else is removed, so
-// the user can try again. A failed delete doesn't stop the rest.
-func (s uninstallSteps) run() error {
-	release, err := s.closeTray()
+// removeRest does what's left of uninstall after the hooks. It closes the tray
+// first: while it runs, it can write its settings back and its program can't be
+// deleted. If it won't close, nothing else is removed, so the user can try
+// again. A failed delete doesn't stop the rest.
+func (o Options) removeRest(deleteFiles func() error) error {
+	release, err := o.System.LockTray()
 	if err != nil {
 		return err
 	}
 	defer release()
-	return errors.Join(s.deleteFiles(), s.clearRegistry())
+	return errors.Join(deleteFiles(), o.System.ClearRegistry())
 }
 
 // errTrayRunning is uninstall's error when the tray doesn't close.

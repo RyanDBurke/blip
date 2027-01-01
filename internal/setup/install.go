@@ -27,7 +27,7 @@ import (
 const trayClass = "BlipTrayWindow"
 
 // Options are what `blip install` and `blip uninstall` work with. Tests
-// point them at a temporary folder and leave System off.
+// point them at a temporary folder and a fake System.
 type Options struct {
 	Settings string    // Claude Code's settings.json
 	BlipExe  string    // the blip.exe the hooks will run
@@ -46,18 +46,15 @@ type Options struct {
 	// leave WSL alone.
 	WSL *WSL
 
-	// System lets install and uninstall touch the registry, stop and start
-	// the tray, and (uninstall) delete DataDir.
-	System bool
+	// System is how install and uninstall reach the tray and the registry, and
+	// how uninstall deletes DataDir.
+	System System
 }
 
 // finishInstall adds or updates Blip's entry in Installed apps after an
 // install. Failing isn't fatal: Blip works without it.
 func (o Options) finishInstall(blipExe string) {
-	if !o.System {
-		return
-	}
-	added, err := registerApp(filepath.Dir(blipExe), o.Version, o.Now)
+	added, err := o.System.AddApp(filepath.Dir(blipExe), o.Version, o.Now)
 	switch {
 	case err != nil:
 		fmt.Fprintf(o.Out, "Couldn't list Blip in Settings → Apps → Installed apps: %v\n", err)
@@ -125,9 +122,7 @@ func Install(o Options) error {
 	printWSLInstall(w, inWSL)
 	fmt.Fprintf(w, "  Blip's programs: %s\n", filepath.Dir(blipExe))
 	fmt.Fprintf(w, "  Status files:    %s\n", filepath.Join(o.DataDir, "sessions"))
-	if o.System {
-		fmt.Fprintln(w, "  Listed in:       Settings → Apps → Installed apps (uninstall from there)")
-	}
+	fmt.Fprintln(w, "  Listed in:       Settings → Apps → Installed apps (uninstall from there)")
 	fmt.Fprintln(w)
 
 	question := "Install Blip?"
@@ -142,11 +137,11 @@ func Install(o Options) error {
 	if len(copies) > 0 {
 		// A running tray locks its program, and an older one should make way
 		// for the new copy anyway: close it, copy, then start the new one.
-		restart := o.System && trayRunning()
+		restart := o.System.TrayRunning()
 		oldClosed := true
 		if restart {
-			stopTray()
-			oldClosed = !trayRunning()
+			o.System.StopTray()
+			oldClosed = !o.System.TrayRunning()
 		}
 		if err := copyPrograms(copies, src, o.DataDir); err != nil {
 			return fmt.Errorf("%w (Claude Code's settings were not changed)", err)
@@ -155,7 +150,7 @@ func Install(o Options) error {
 		if restart {
 			err := errors.New("the old one didn't close")
 			if oldClosed {
-				err = waitForTray(func() error { return startTray(o.DataDir) }, trayRunning, trayStartWait)
+				err = o.System.StartTray(o.DataDir)
 			}
 			if err != nil {
 				fmt.Fprintf(w, "Warning: the new Blip didn't start in the tray: %v.\n", err)
@@ -285,13 +280,10 @@ func printHookChanges(w io.Writer, o Options, before []byte, exists, updating bo
 // Uninstall removes everything Blip added: its hooks, its Start with Windows
 // entry, its saved settings and its Installed apps entry; it closes the tray,
 // and deletes Blip's folder (DataDir: the programs, status files and log).
-// Without System, only the hooks and status files. It returns an error unless
-// everything is gone; with System, uninstallLog then holds the message too.
+// It returns an error unless everything is gone; System.UninstallLog then holds
+// the message too.
 func Uninstall(o Options) error {
-	if !o.System {
-		return uninstall(o)
-	}
-	return withErrorFile(uninstallLog(), o.Version, o.Now, func() error { return uninstall(o) })
+	return withErrorFile(o.System.UninstallLog(), o.Version, o.Now, func() error { return uninstall(o) })
 }
 
 func uninstall(o Options) error {
@@ -305,13 +297,13 @@ func uninstall(o Options) error {
 	}
 	problem := errors.Join(readErr, broken) // why Blip can't change the file
 	hasHooks := problem == nil && exists && hasBlipHooks(before)
-	startEntry := o.System && prefs.HasStartEntry()
-	savedSettings := o.System && prefs.HasSaved()
-	listed := o.System && appRegistered()
+	startEntry := o.System.HasStartEntry()
+	savedSettings := o.System.HasSaved()
+	listed := o.System.HasApp()
 	inWSL := o.planWSLUninstall()
 	sessions := filepath.Join(o.DataDir, "sessions")
 	_, statErr := os.Stat(o.DataDir)
-	deleteFolder := o.System && statErr == nil && canDeleteDataDir(o.DataDir)
+	deleteFolder := statErr == nil && canDeleteDataDir(o.DataDir)
 
 	w := o.Out
 	fmt.Fprintln(w, "Blip will:")
@@ -341,9 +333,7 @@ func uninstall(o Options) error {
 	if listed {
 		fmt.Fprintln(w, "  - remove Blip from Settings → Apps → Installed apps")
 	}
-	if o.System {
-		fmt.Fprintln(w, "  - close Blip in the tray")
-	}
+	fmt.Fprintln(w, "  - close Blip in the tray")
 	if deleteFolder {
 		fmt.Fprintf(w, "  - delete its folder, %s, with everything in it\n", o.DataDir)
 		fmt.Fprintln(w, "    (its programs, session status files and log)")
@@ -362,20 +352,12 @@ func uninstall(o Options) error {
 		}
 	}
 	leftInWSL := o.uninstallWSL(inWSL) // before blip.exe, which those hooks run, is deleted
-	steps := uninstallSteps{
-		closeTray:     func() (func(), error) { return func() {}, nil },
-		deleteFiles:   func() error { return os.RemoveAll(sessions) },
-		clearRegistry: func() error { return nil },
-	}
-	if o.System {
-		steps.closeTray = func() (func(), error) { return lockTray(prefs.TrayMutex, stopTray, trayWait) }
-		steps.clearRegistry = clearRegistry
-	}
+	deleteFiles := func() error { return os.RemoveAll(sessions) }
 	if deleteFolder {
-		steps.deleteFiles = func() error { return removeDataDir(o.DataDir, o.BlipExe) }
+		deleteFiles = func() error { return o.System.DeleteFolder(o.DataDir, o.BlipExe) }
 	}
 	left := errors.Join(hooksLeft(winFile(o.Settings), problem), leftInWSL)
-	if err := steps.run(); err != nil {
+	if err := o.removeRest(deleteFiles); err != nil {
 		return errors.Join(err, left)
 	}
 	if left != nil {
