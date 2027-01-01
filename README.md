@@ -63,7 +63,7 @@ Each Claude Code session gets its own dot in your taskbar, or they can all share
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/yellow-on-dark.png"><img src="assets/icons/dot/48/yellow-on-light.png" width="18" align="absmiddle" alt="Yellow dot"></picture> **YELLOW** is thinking
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-on-dark.png"><img src="assets/icons/dot/48/green-on-light.png" width="18" align="absmiddle" alt="Green dot"></picture> **GREEN** is done
 - <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/gray-on-dark.png"><img src="assets/icons/dot/48/gray-on-light.png" width="18" align="absmiddle" alt="Gray dot"></picture> **GRAY** is waiting for its first prompt, or no sessions are open
-- <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-over-yellow-on-dark.png"><img src="assets/icons/dot/48/green-over-yellow-on-light.png" width="20" align="absmiddle" alt="A green dot in front of a yellow one"></picture> **OVERLAPPING** is several sessions sharing one dot
+- <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dot/48/green-over-yellow-on-dark.png"><img src="assets/icons/dot/48/green-over-yellow-on-light.png" width="20" align="absmiddle" alt="A green dot in front of a yellow one"></picture> **OVERLAPPING** is several sessions sharing one dot spot
 
 <!-- keeps the two lists apart -->
 
@@ -74,9 +74,7 @@ Each Claude Code session gets its own dot in your taskbar, or they can all share
 
 ## Install
 
-[![Latest release](https://img.shields.io/github/v/release/RyanDBurke/blip?include_prereleases&label=latest%20release)](https://github.com/RyanDBurke/blip/releases)
-
-1. **DOWNLOAD** the `x64` zip, or the `arm64` one for ARM PCs such as Snapdragon
+1. **DOWNLOAD** the [![Latest release](https://img.shields.io/github/v/release/RyanDBurke/blip?include_prereleases&label=latest%20release)](https://github.com/RyanDBurke/blip/releases) `x64` zip or the `arm64` zip
 2. **EXTRACT** the zipped folder
 3. **DOUBLE-CLICK** `blip.exe`, then type `y` to install
 
@@ -108,7 +106,10 @@ Settings
    ```
 
 > [!NOTE]
-> How to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md), and design conventions are in [`docs/architecture.md`](docs/architecture.md)
+> How to contribute is in [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+> [!NOTE]
+> Design conventions are in [`docs/architecture.md`](docs/architecture.md)
 
 ## License
 
